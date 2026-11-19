@@ -1,0 +1,621 @@
+/* ============================================================
+   主题色板 A：玉筏 / 绛绯（技术栈与界面风格说明 3.3 的第一个方案）
+   规则：浅色铺大面积（页面、卡片底），深色只做点缀（主按钮、进度、关键数字）。
+        强调色面积很小：主按钮、完成态、进度条、每日卡片那道短线，各一处即可。
+        背景保持纯色，不叠渐变；阴影极轻，只用来区分前后层级。
+   换主题时只改下面「八个角色色」，其余派生变量会自动跟着变。
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* —— 八个角色色，与文档 3.3 表格逐行对应 —— */
+  --bg: #fdf5dc;          /* 页面底色   玉筏   暖米白纸底 */
+  --card: #fdf8ec;        /* 卡片底色   比页面底略亮一档 */
+  --text: #252824;        /* 主文字     深灰而非纯黑 */
+  --text-sub: #6b6f68;    /* 次文字     说明与辅助信息 */
+  --line: #e4ded1;        /* 分隔线     不用粗线条分区 */
+  --accent: #d50e3d;      /* 强调色     绛绯，全站唯一实心主按钮色 */
+  --warn: #b5472e;        /* 提醒色     绛绯暗一档，用于超标与待办 */
+  --info: #6e8a99;        /* 信息色     雾蓝，用于说明性标签 */
+
+  /* —— 由上面八支派生的浅色，不引入新色相 —— */
+  --text-faint: #73766d;                       /* 免责声明等最弱文字，仍保证 4.5:1 */
+  --line-strong: #d8cfba;                      /* 线稿与控件描边 */
+  --accent-soft: rgba(213, 14, 61, 0.07);      /* 选中态的极浅底 */
+  --accent-line: rgba(213, 14, 61, 0.3);       /* 聚焦描边 */
+  --warn-soft: rgba(181, 71, 46, 0.1);
+  --info-soft: rgba(110, 138, 153, 0.12);
+  --info-ink: #5c7784;                         /* 标签文字，比信息色深一档 */
+  --track: #f0e7d0;                            /* 进度条轨道，比卡片底深一档 */
+  --media-bg: #f4ebd6;                         /* 图片未就位时的纸底 */
+  --input-bg: #fffcf2;                         /* 表单填充，比卡片底再亮一点 */
+  --input-focus: #fffdf7;
+  --tabbar-bg: rgba(253, 248, 236, 0.94);
+  --toast-bg: rgba(37, 40, 36, 0.92);
+  --toast-text: #ffffff;
+  --on-accent: #ffffff;                        /* 实心绛绯上的文字 */
+
+  --radius-card: 14px;
+  --radius-sm: 8px;
+  /* 软光感：贴近纸页的一层极轻投影，不做悬浮 */
+  --shadow: 0 1px 2px rgba(37, 40, 36, 0.05);
+  --shadow-lift: 0 2px 6px rgba(37, 40, 36, 0.05), 0 14px 28px -22px rgba(37, 40, 36, 0.4);
+
+  --font: "PingFang SC", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif;
+}
+
+/* ============================================================
+   深色：同一套玉筏 / 绛绯在低光下的对应色
+   纸底换成暖黑，文字换成米白，绛绯提亮一档（#d50e3d 在深底上偏闷）；
+   浅色仍铺大面积，绛绯仍只做点缀。不引入蓝紫，不铺渐变。
+   切换由 html[data-theme] 控制，见 src/theme.ts。
+   ============================================================ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #191713;          /* 暖黑纸底，不用纯黑 */
+  --card: #221f1a;        /* 卡片比页面底亮一档 */
+  --text: #f2ecdf;
+  --text-sub: #a7a29a;
+  --line: #38332a;
+  --accent: #f2637c;      /* 绛绯提亮，保证深底上可读 */
+  --warn: #e8825f;
+  --info: #9ab3c0;
+
+  --text-faint: #8b877c;
+  --line-strong: #4b4539;
+  --accent-soft: rgba(242, 99, 124, 0.14);
+  --accent-line: rgba(242, 99, 124, 0.45);
+  --warn-soft: rgba(232, 130, 95, 0.14);
+  --info-soft: rgba(154, 179, 192, 0.14);
+  --info-ink: #9ab3c0;
+  --track: #302b23;
+  --media-bg: #2b2419;
+  --input-bg: #1e1b16;
+  --input-focus: #26221a;
+  --tabbar-bg: rgba(25, 23, 19, 0.94);
+  --toast-bg: #f2ecdf;
+  --toast-text: #191713;
+  --on-accent: #1a1714;   /* 提亮后的绛绯配深色文字 */
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.4), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  /* 深浅切换时让底色轻轻过渡，不闪 */
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+/* 布局：窄屏居中，像一张立起来的日程卡 */
+.app {
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 0 0 88px;
+  background: var(--bg);
+}
+
+.app-header {
+  padding: 28px 20px 12px;
+}
+
+.app-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.app-date {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.page {
+  padding: 0 20px;
+}
+
+.section {
+  margin-bottom: 18px;
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-sub);
+  margin: 0 0 8px;
+}
+
+.card {
+  background: var(--card);
+  border: 0.5px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+.card + .card {
+  margin-top: 12px;
+}
+
+/* ---------- 每日卡片：一张图 + 一段安静的文字 ----------
+   图片在上，文字落在暖米白纸底上，绛绯只做一小道短线。
+   图片未就位时退回纯色纸底 + 极轻线稿，不用渐变。 */
+.daily-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.daily-card-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: var(--media-bg);
+  border-bottom: 0.5px solid var(--line);
+  overflow: hidden;
+}
+
+/* 配图还没放进来时收矮一档，当成空状态线稿，不占满首屏 */
+.daily-card-media:has(.card-media-fallback) {
+  aspect-ratio: 16 / 8;
+}
+
+.daily-card-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-media-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--media-bg);
+  color: var(--line-strong);
+}
+
+.daily-card-body {
+  padding: 16px 16px 0;
+}
+
+.daily-card-quote {
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* 全卡唯一的一处绛绯点缀 */
+.daily-card-quote::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 2px;
+  margin-bottom: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.daily-card-lines {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-sub);
+}
+
+.daily-card-foot {
+  padding: 12px 16px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mood-picker {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mood-btn {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--text-sub);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.mood-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mood-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------- 热量进度：单色填充 + 浅色轨道 ---------- */
+.kcal-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.kcal-number {
+  font-size: 30px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.kcal-unit {
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.kcal-target {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.progress {
+  margin-top: 12px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.progress-bar.over {
+  background: var(--warn);
+}
+
+.meal-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.meal-cell {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.meal-cell b {
+  display: block;
+  font-size: 15px;
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 提醒 ---------- */
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.reminder + .reminder {
+  border-top: 0.5px solid var(--line);
+}
+
+.reminder-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-label {
+  font-size: 14px;
+}
+
+.reminder-time {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.icon-btn {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-primary {
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+  padding: 11px 18px;
+  font-size: 14px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+/* ---------- 隐私说明：页面底部固定三段式 ---------- */
+.privacy {
+  margin: 24px 0 8px;
+  padding-top: 16px;
+  border-top: 0.5px solid var(--line);
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.7;
+}
+
+.privacy-tagline {
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.privacy-disclaimer {
+  color: var(--text-faint);
+}
+
+/* ---------- 底部导航 ---------- */
+.tabbar {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: var(--tabbar-bg);
+  border-top: 0.5px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+
+.tab {
+  text-align: center;
+  padding: 10px 0 12px;
+  font-size: 11px;
+  color: var(--text-sub);
+  border-top: 2px solid transparent;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.tab.active {
+  color: var(--accent);
+  border-top-color: var(--accent);
+}
+
+/* ---------- 表单 ---------- */
+.field {
+  margin-bottom: 14px;
+}
+
+.field label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 6px;
+}
+
+.input,
+.select {
+  width: 100%;
+  border: 0.5px solid var(--line);
+  background: var(--input-bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text);
+  font-family: inherit;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.input:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  background: var(--input-focus);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 6px;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--text-sub);
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---------- 候选菜品 ---------- */
+.dish-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.dish-row + .dish-row {
+  border-top: 0.5px solid var(--line);
+}
+
+.dish-name {
+  font-size: 14px;
+}
+
+.dish-meta {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--info-ink);
+  margin-left: 6px;
+}
+
+.badge.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.empty {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+
+/* ---------- 时间轴 ---------- */
+.timeline {
+  position: relative;
+  padding-left: 18px;
+}
+
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  bottom: 6px;
+  width: 0.5px;
+  background: var(--line);
+}
+
+.timeline-item {
+  position: relative;
+  padding: 8px 0;
+}
+
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.timeline-time {
+  font-size: 12px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-title {
+  font-size: 14px;
+}
+
+/* ---------- 轻提示 ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  font-size: 13px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  z-index: 20;
+}
+
+/* 系统关闭动效时直接到位 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
