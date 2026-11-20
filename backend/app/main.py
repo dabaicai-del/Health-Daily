@@ -214,55 +214,178 @@ STATE: dict[str, Any] = {
         },
     ],
     "schedule": None,
+    "set_counter": 2000,
+    "workout_sets": [],
+    "hypothesis": {
+        "hypothesis_id": "hy_4001",
+        "category": "action",
+        "variable": "hip_sag",
+        "statement": "腰酸更可能与平板支撑塌腰有关",
+        "start_date": date_cls.today().isoformat(),
+        "day_index": 1,
+        "days_total": 3,
+        "status": "observing",
+        "next_candidate": "behavior",
+    },
 }
 
+# 固定动作库：一个 method_id 永远对应同一个动作与同一套判定规则。
+# 这是三日验证能成立的前提——变量必须稳定，模型也不得生成新动作。
 RELIEF_METHODS: dict[str, list[dict[str, Any]]] = {
     "waist": [
         {
+            "method_id": "relief_waist_03",
+            "title": "仰卧抱膝",
+            "category": "relief",
+            "parts": ["腰背"],
+            "impact": "low",
+            "space": "mat",
+            "visibility": "checkable",
+            "checkable": True,
+            "pose_key": "knee_to_chest",
+            "demo": "relief_waist_03",
+            "steps": ["平躺，双腿屈起", "双手抱膝靠近胸口", "保持 20 秒，缓慢放下"],
+            "duration_min": 3,
+            "suitable_levels": [1, 2],
+            "avoid_when": [],
+        },
+        {
             "method_id": "relief_waist_01",
             "title": "起身伸展",
+            "category": "relief",
+            "parts": ["腰背"],
+            "impact": "low",
+            "space": "standing",
+            "visibility": "timer_only",
+            "checkable": False,
+            "pose_key": None,
+            "demo": None,
             "steps": ["站起来，双手扶腰", "缓慢向左右各转 10 秒", "坐下前先活动一下髋部"],
             "duration_min": 3,
             "suitable_levels": [1, 2],
-        }
+            "avoid_when": [],
+        },
     ],
     "eye": [
         {
             "method_id": "relief_eye_01",
             "title": "远眺放松",
+            "category": "relief",
+            "parts": ["颈肩"],
+            "impact": "low",
+            "space": "standing",
+            "visibility": "timer_only",
+            "checkable": False,
+            "pose_key": None,
+            "demo": None,
             "steps": ["看向六米外的地方 20 秒", "闭眼转动眼球", "把屏幕亮度调低一档"],
             "duration_min": 2,
             "suitable_levels": [1, 2, 3],
+            "avoid_when": [],
         }
     ],
     "neck": [
         {
             "method_id": "relief_neck_01",
             "title": "颈部放松",
+            "category": "relief",
+            "parts": ["颈肩"],
+            "impact": "low",
+            "space": "standing",
+            "visibility": "timer_only",
+            "checkable": False,
+            "pose_key": None,
+            "demo": None,
             "steps": ["下巴微收，后颈拉长", "缓慢左右转头", "肩膀向后绕两圈"],
             "duration_min": 3,
             "suitable_levels": [1, 2],
+            "avoid_when": [],
         }
     ],
     "wrist": [
         {
             "method_id": "relief_wrist_01",
             "title": "手腕舒展",
+            "category": "relief",
+            "parts": ["上肢"],
+            "impact": "low",
+            "space": "standing",
+            "visibility": "timer_only",
+            "checkable": False,
+            "pose_key": None,
+            "demo": None,
             "steps": ["手掌向前推，保持 10 秒", "反方向轻拉手指", "甩手放松"],
             "duration_min": 2,
             "suitable_levels": [1, 2, 3],
+            "avoid_when": [],
         }
     ],
     "other": [
         {
             "method_id": "relief_general_01",
             "title": "起身走动",
+            "category": "relief",
+            "parts": ["全身"],
+            "impact": "low",
+            "space": "standing",
+            "visibility": "timer_only",
+            "checkable": False,
+            "pose_key": None,
+            "demo": None,
             "steps": ["离开座位走一圈", "喝几口水", "深呼吸三次"],
             "duration_min": 3,
             "suitable_levels": [1, 2, 3],
+            "avoid_when": [],
         }
     ],
 }
+
+ACTIVITY_METHODS: list[dict[str, Any]] = [
+    {
+        "method_id": "act_wall_squat", "title": "靠墙静蹲", "category": "activity",
+        "parts": ["下肢"], "impact": "low", "space": "wall", "visibility": "checkable",
+        "checkable": True, "pose_key": "wall_squat", "demo": None,
+        "steps": ["背靠墙，脚向前一步", "缓慢下蹲到舒适角度", "保持 30 秒"],
+        "duration_min": 3, "suitable_levels": [1, 2, 3], "avoid_when": ["bend"],
+    },
+    {
+        "method_id": "act_cat_cow", "title": "猫牛式", "category": "activity",
+        "parts": ["腰背"], "impact": "low", "space": "mat", "visibility": "checkable",
+        "checkable": True, "pose_key": "cat_cow", "demo": "act_cat_cow",
+        "steps": ["四点跪姿", "吸气塌腰抬头", "呼气拱背低头"],
+        "duration_min": 3, "suitable_levels": [1, 2], "avoid_when": [],
+    },
+    {
+        "method_id": "act_walk", "title": "走两圈", "category": "activity",
+        "parts": ["全身"], "impact": "low", "space": "standing", "visibility": "timer_only",
+        "checkable": False, "pose_key": None, "demo": None,
+        "steps": ["离开座位", "慢慢走两圈", "回来喝口水"],
+        "duration_min": 3, "suitable_levels": [1, 2, 3], "avoid_when": [],
+    },
+    {
+        "method_id": "act_plank", "title": "平板支撑", "category": "activity",
+        "parts": ["核心"], "impact": "medium", "space": "mat", "visibility": "checkable",
+        "checkable": True, "pose_key": "plank", "demo": "act_plank",
+        "steps": ["俯卧，前臂撑地", "髋部与肩保持一条直线", "自然呼吸"],
+        "duration_min": 3, "suitable_levels": [1, 2], "avoid_when": [],
+    },
+]
+
+WATCH_RULES: dict[str, dict[str, Any]] = {
+    "class": {"mode": "none", "requires_consent": False},
+    "exam": {"mode": "none", "requires_consent": False},
+    "study": {"mode": "focus", "requires_consent": True},
+    "work": {"mode": "focus", "requires_consent": True},
+    "workout": {"mode": "form", "requires_consent": True},
+    "meal": {"mode": "meal", "requires_consent": False},
+    "rest": {"mode": "none", "requires_consent": False},
+    "other": {"mode": "none", "requires_consent": True},
+}
+
+
+def watch_for(segment_type: str) -> dict[str, Any]:
+    rule = WATCH_RULES.get(segment_type, WATCH_RULES["other"])
+    return {"mode": rule["mode"], "enabled": False, "requires_consent": rule["requires_consent"]}
 
 PART_LABELS = {
     "waist": "腰部",
@@ -527,7 +650,18 @@ def meal_summary(date: str = Query(...)) -> dict[str, Any]:
 
     total = sum(by_meal.values())
     target = STATE["profile"]["target_kcal"]
-    exceeded = total > target
+    exceeded_by = max(total - target, 0)
+    exceeded = exceeded_by > 0
+
+    # 热量只决定强度，不是超得越多练得越狠；分档由规则层给，前端不自行换算。
+    if exceeded_by > 800:
+        intensity_band = "ease_off"
+    elif exceeded_by >= 200:
+        intensity_band = "moderate"
+    elif exceeded_by > 0:
+        intensity_band = "light"
+    else:
+        intensity_band = "none"
 
     return ok(
         {
@@ -538,10 +672,16 @@ def meal_summary(date: str = Query(...)) -> dict[str, Any]:
             "by_meal": by_meal,
             "estimated_ratio": 0.33,
             "exceeded": exceeded,
+            "exceeded_by_kcal": exceeded_by,
+            "intensity_band": intensity_band,
             "suggestion": (
                 {
                     "type": "activity",
-                    "text": "今天摄入比目标多一些，饭后走一会儿。",
+                    "text": (
+                        "今天别练太狠，明天一顿少 300，比现在多练半小时管用。"
+                        if intensity_band == "ease_off"
+                        else "今天摄入比目标多一些，饭后走一会儿。"
+                    ),
                     "action": {
                         "action_id": "act_walk",
                         "label": "饭后活动 15 分钟",
@@ -591,7 +731,7 @@ def create_mood(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             "mood": mood,
             "card": card,
             "tone": CARD_POOL[mood]["tone"],
-            "notice": "状态由本人标记，只用于调整卡片文案与提醒节奏，不作情绪判断",
+            "notice": "状态由本人标记，只用于调整卡片文案与语气，不改提醒规则，不作情绪判断",
         },
         "记录成功",
     )
@@ -634,6 +774,26 @@ def discomfort_dictionary() -> dict[str, Any]:
     )
 
 
+TRIGGER_ENUM = ("carrying", "long_sitting", "screen", "workout", "unknown")
+SCENE_ENUM = ("after_class", "dorm", "study", "night", "unknown")
+
+
+def _reason_for(part: str, context: dict[str, Any]) -> str:
+    """表达层只依据结构化三元组改写一句话；自述原文不进模型、不进日志。
+
+    初赛这里是固定模板，模型可用时由模型网关替换为同结构的输出，
+    返回的 method_id 不在固定库中一律丢弃。
+    """
+    trigger = context.get("trigger")
+    if trigger == "carrying":
+        return "搬东西之后腰容易紧，这个先放松，不用出力"
+    if trigger == "long_sitting":
+        return "坐得久了容易发紧，先站起来缓一缓"
+    if trigger == "screen":
+        return "盯屏幕时间长了，先让眼睛歇一会儿"
+    return f"{PART_LABELS.get(part, '这里')}记了一次，先做个不用出力的"
+
+
 @app.post(API + "/discomforts")
 def create_discomfort(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     part = payload.get("part")
@@ -643,23 +803,32 @@ def create_discomfort(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if level not in (1, 2, 3):
         return fail(4001, "level 取值应为 1 / 2 / 3")
 
+    context = payload.get("context") or {}
+    if context.get("trigger") and context["trigger"] not in TRIGGER_ENUM:
+        return fail(4001, "context.trigger 取值不合法")
+    if context.get("scene") and context["scene"] not in SCENE_ENUM:
+        return fail(4001, "context.scene 取值不合法")
+
     STATE["discomfort_counter"] += 1
     record_id = f"dc_{STATE['discomfort_counter']}"
     day = payload.get("date") or date_cls.today().isoformat()
 
     methods = [
-        m
+        dict(m)
         for m in RELIEF_METHODS.get(part, RELIEF_METHODS["other"])
         if level in m["suitable_levels"]
-    ] or RELIEF_METHODS["other"]
+    ] or [dict(m) for m in RELIEF_METHODS["other"]]
+    for method in methods:
+        method["reason"] = _reason_for(part, context)
 
+    # 只保存结构化字段；自述原文不上传、不落库。
     STATE["discomforts"].append(
         {
             "record_id": record_id,
             "date": day,
             "part": part,
             "level": level,
-            "note": payload.get("note", ""),
+            "context": context,
             "completed": False,
         }
     )
@@ -703,10 +872,49 @@ def create_discomfort(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
                 "due_at": reminder["due_at"],
             },
             "alert": alert,
-            "notice": "动作来自固定方法库，按部位与程度匹配，不生成解释",
+            "activity_entry": {
+                "label": "想活动一下？",
+                "hint": "三分钟，不弯腰的",
+                "filters": {"part": part, "avoid": ["bend", "jump"]},
+            },
+            "notice": "动作来自固定方法库，表达层只负责挑选与措辞；不生成新动作，不解释病因",
         },
         "记录成功",
     )
+
+
+@app.get(API + "/relief-methods")
+def relief_methods(
+    part: str | None = None,
+    level: int | None = None,
+    category: str | None = None,
+    exclude: str | None = None,
+    space: str | None = None,
+) -> dict[str, Any]:
+    """7.3 动作库：不适匹配、换一个与运动推荐共用同一份固定库。"""
+    if category == "activity":
+        items = [dict(m) for m in ACTIVITY_METHODS]
+    elif category == "relief":
+        items = [dict(m) for group in RELIEF_METHODS.values() for m in group]
+    else:
+        items = [dict(m) for group in RELIEF_METHODS.values() for m in group]
+        items += [dict(m) for m in ACTIVITY_METHODS]
+
+    if part:
+        label = PART_LABELS.get(part, "").replace("部", "")
+        items = [
+            m for m in items
+            if "全身" in m["parts"] or any(label and label in p for p in m["parts"])
+        ]
+    if level is not None:
+        items = [m for m in items if level in m["suitable_levels"]]
+    if space:
+        items = [m for m in items if m["space"] == space]
+    if exclude:
+        excluded = {x.strip() for x in exclude.split(",")}
+        items = [m for m in items if m["method_id"] not in excluded]
+
+    return ok({"items": items, "total": len(items)})
 
 
 @app.post(API + "/discomforts/{record_id}/complete")
@@ -726,16 +934,32 @@ def complete_discomfort(record_id: str, payload: dict[str, Any] = Body(default={
 
 # ---------------------------------------------------------------- 计划与提醒
 
+SEGMENT_TYPES = ("class", "exam", "study", "work", "workout", "meal", "rest", "other")
+VALID_POSE_KEYS = {m["pose_key"] for m in ACTIVITY_METHODS if m["pose_key"]}
+
+
 @app.post(API + "/schedules")
 def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    items = payload.get("items") or []
-    for item in items:
+    raw_items = payload.get("items") or []
+    items = []
+    for item in raw_items:
         if not item.get("start") or not item.get("end"):
             return fail(4001, "每个安排都需要 start 与 end")
         if item["end"] <= item["start"]:
             return fail(4001, "end 必须晚于 start")
+        seg_type = item.get("type", "other")
+        if seg_type not in SEGMENT_TYPES:
+            return fail(4001, "items[].type 取值不合法")
+        # meal 段由后端按 meal_windows 自动生成，用户提交的同类型条目直接忽略，避免时间轴重复餐次
+        if seg_type == "meal":
+            continue
+        routine = item.get("routine") or []
+        for step in routine:
+            if step.get("pose_key") not in VALID_POSE_KEYS:
+                return fail(4001, f"routine 中的 pose_key 不在固定动作库：{step.get('pose_key')}")
+        items.append({**item, "type": seg_type, "routine": routine})
 
-    has_workout = any(i.get("type") == "workout" for i in items)
+    has_workout = any(i["type"] == "workout" for i in items)
     meal_windows = {
         "breakfast": {"start": "07:00", "end": "07:40"},
         "lunch": {"start": "11:30", "end": "12:20"},
@@ -752,7 +976,7 @@ def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             "schedule_id": "s_9001",
             "meal_windows": meal_windows,
             "dinner_shifted": has_workout,
-            "shift_reason": "当日有健身安排，晚餐窗口前移" if has_workout else None,
+            "shift_reason": "当日有身体活动时段，晚餐窗口前移" if has_workout else None,
         },
         "已生成计划",
     )
@@ -761,43 +985,58 @@ def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.get(API + "/plans/today")
 def plans_today() -> dict[str, Any]:
     schedule = STATE["schedule"]
-    segments = []
-    meal_plan = []
+    segments: list[dict[str, Any]] = []
+    meal_plan: list[dict[str, Any]] = []
 
     if schedule:
-        for item in schedule["items"]:
+        for idx, item in enumerate(schedule["items"], start=1):
+            segment = {
+                "segment_id": f"sg_{idx:02d}",
+                "start": item["start"],
+                "end": item["end"],
+                "type": item["type"],
+                "title": item.get("title", ""),
+                "quiet": item["type"] in ("class", "exam"),
+                "watch": watch_for(item["type"]),
+            }
+            if item["type"] == "workout":
+                segment["workout_id"] = "wo_9001"
+                segment["routine"] = item.get("routine") or [
+                    {"pose_key": "plank", "sets": 3, "target_sec": 40}
+                ]
+            segments.append(segment)
+
+        meal_titles = {"lunch": "午餐", "dinner": "晚餐"}
+        for offset, (meal_type, title) in enumerate(meal_titles.items(), start=1):
+            window = schedule["meal_windows"][meal_type]
             segments.append(
                 {
-                    "start": item["start"],
-                    "end": item["end"],
-                    "type": item["type"],
-                    "title": item.get("title", ""),
-                    "quiet": item["type"] in ("class", "exam"),
-                }
-            )
-        for meal_type, window in schedule["meal_windows"].items():
-            if meal_type == "breakfast":
-                continue
-            segments.append(
-                {
+                    "segment_id": f"sg_{len(schedule['items']) + offset:02d}",
                     "start": window["start"],
                     "end": window["end"],
                     "type": "meal",
-                    "title": "早餐" if meal_type == "breakfast" else ("午餐" if meal_type == "lunch" else "晚餐"),
+                    "title": title,
                     "quiet": False,
+                    "watch": watch_for("meal"),
                 }
             )
             meal_plan.append(
                 {
                     "meal_type": meal_type,
                     "suggestion": (
-                        "健身前吃，份量比平时略少"
+                        "身体活动前吃，份量比平时略少"
                         if meal_type == "dinner" and schedule["has_workout"]
                         else "按食堂菜品表搭配一荤一素"
                     ),
                 }
             )
         segments.sort(key=lambda s: s["start"])
+        # 排序后重新编号，保证 segment_id 与时间顺序一致；前端按 id 记授权更直观
+        for i, segment in enumerate(segments, start=1):
+            segment["segment_id"] = f"sg_{i:02d}"
+        STATE["segment_index"] = {s["segment_id"]: s["type"] for s in segments}
+    else:
+        STATE["segment_index"] = {}
 
     return ok(
         {
@@ -871,6 +1110,9 @@ def deliver_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={}
     reminder = _find_reminder(reminder_id)
     if reminder is None:
         return fail(4004, "找不到该提醒")
+    channel = payload.get("channel", "in_app")
+    if channel not in ("in_app", "local_notification", "haptic"):
+        return fail(4001, "channel 取值不合法")
     delivered_at = payload.get("delivered_at") or now_iso()
     reminder["delivered_at"] = delivered_at
     return ok(
@@ -878,6 +1120,8 @@ def deliver_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={}
             "reminder_id": reminder_id,
             "delivered_at": delivered_at,
             "delivery_status": "shown",
+            # 初赛用手机本机震动等价模拟手表震动协议，不宣称已支持 WearOS
+            "simulated": bool(payload.get("simulated", channel == "haptic")),
         }
     )
 
@@ -885,11 +1129,23 @@ def deliver_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={}
 @app.post(API + "/signals/passive")
 def passive_signal(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     signal_type = payload.get("signal_type")
-    if signal_type not in ("screen_time_long", "inactivity", "calendar_busy"):
+    if signal_type not in ("posture", "eye", "inactivity", "screen_time_long", "calendar_busy"):
         return fail(4001, "signal_type 取值不合法")
     bucket = payload.get("bucket")
     if bucket not in ("normal", "long", "very_long"):
         return fail(4001, "bucket 取值不合法")
+
+    # 眨眼只在非专注场景采样，是复盘数据，不是弹窗。
+    segment_id = payload.get("segment_id")
+    focus_segment = STATE.get("segment_index", {}).get(segment_id) in ("study", "work")
+    if signal_type == "eye" and focus_segment:
+        return ok(
+            {
+                "accepted": False,
+                "privacy_note": "专注段不采样眨眼，只接收分档结果",
+                "reminders": [],
+            }
+        )
 
     accepted = bucket != "normal"
     reminders = []
@@ -920,7 +1176,7 @@ def passive_signal(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     return ok(
         {
             "accepted": accepted,
-            "privacy_note": "只保存是否达标与连续天数",
+            "privacy_note": "原始角度、视频与步数不出设备；只保存分档与连续天数",
             "reminders": reminders,
         }
     )
@@ -968,43 +1224,170 @@ def today(date: str | None = None) -> dict[str, Any]:
                 for r in pending
             ],
             "next_action": {
-                "type": "activity",
-                "label": "饭后活动 15 分钟",
-                "reason": "当日累计摄入接近目标",
+                "type": "recommendation",
+                "label": "看看现在适合做什么",
+                "reason": "按今天的热量、久坐与不适，给 2–3 个能马上做完的选项",
+                "entry": "recommendations",
             },
             "privacy": {
                 "tagline": "记录留在本机，建议只是参考",
-                "scope": "个人情况、饮食与不适记录保留在本机；仅菜品确认存疑时使用外部识别，所传内容不含身体信息。",
+                "scope": "个人情况、饮食与不适记录，以及摄像头画面与姿态原始读数保留在本机；仅菜品确认存疑时使用外部识别，所传内容不含身体信息。",
                 "disclaimer": "热量与建议为估算和通用方法，不构成医疗诊断或治疗依据；如有持续不适请及时就医。",
             },
         }
     )
 
 
-@app.get(API + "/adjustments/tomorrow")
-def adjustments_tomorrow() -> dict[str, Any]:
-    changes = [
-        {
-            "field": "meal_plan",
-            "text": "明天午餐建议维持一荤一素，晚餐窗口仍按前移后的时间",
-        }
-    ]
+@app.get(API + "/recommendations/now")
+def recommendations_now(
+    date: str | None = None,
+    part: str | None = None,
+) -> dict[str, Any]:
+    """9.4 推荐在前：先过滤再排序，给 2–3 个选项；此接口绝不打开摄像头。"""
+    day = date or date_cls.today().isoformat()
+    total = sum(m["subtotal_kcal"] for m in STATE["meals"] if m["date"] == day)
+    exceeded_by = max(total - STATE["profile"]["target_kcal"], 0)
+    if exceeded_by > 800:
+        band = "ease_off"
+    elif exceeded_by >= 200:
+        band = "moderate"
+    elif exceeded_by > 0:
+        band = "light"
+    else:
+        band = "none"
 
-    today_str = date_cls.today().isoformat()
-    mood_record = STATE["moods"].get(today_str)
-    if mood_record and mood_record["mood"] == "tired":
-        changes.append(
+    today_parts = {d["part"] for d in STATE["discomforts"] if d["date"] == day}
+    effective_part = part or next(iter(today_parts), None)
+    filters = ["after_22_not_high_impact"]
+    avoid = set()
+    if effective_part == "waist":
+        filters.insert(0, "waist")
+        filters.append("avoid_bend")
+        avoid.add("bend")
+
+    # 1) 过滤：不适禁忌、时段与冲击；2) 排序：久坐 >90 分钟优先 standing 的短动作
+    candidates = [
+        dict(m) for m in ACTIVITY_METHODS
+        if m["impact"] != "high"
+        and not (avoid & set(m["avoid_when"]))
+    ]
+    sedentary_minutes = 95
+    if sedentary_minutes > 90:
+        candidates.sort(key=lambda m: 0 if m["space"] == "standing" else 1)
+    candidates = candidates[:3]
+
+    options = []
+    for i, m in enumerate(candidates, start=1):
+        visibility = m["visibility"]
+        options.append(
             {
-                "field": "tone",
-                "text": "今天标记了有点累，明天的卡片与建议会用更轻的语气",
+                "option_id": f"op_{i:02d}",
+                "method_id": m["method_id"],
+                "label": f"{m['title']} {m['duration_min']} 分钟",
+                "duration_min": m["duration_min"],
+                "visibility": visibility,
+                "camera_required": visibility != "timer_only",
+                "impact": m["impact"],
+                "reason": (
+                    "不想开摄像头就选这个，只计时"
+                    if visibility == "timer_only"
+                    else f"坐了 {sedentary_minutes} 分钟，先动一动，这个动作看得见"
+                ),
             }
         )
 
     return ok(
         {
+            "date": day,
+            "intensity_band": band,
+            "sedentary_minutes": sedentary_minutes,
+            "filters_applied": filters,
+            "options": options,
+            "notice": (
+                "今天别练太狠，明天一顿少 300，比现在多练半小时管用。挑一个再做；不开摄像头也能完成。"
+                if band == "ease_off"
+                else "挑一个再做；不开摄像头也能完成，功能不缺失。"
+            ),
+        }
+    )
+
+
+@app.post(API + "/workouts/{workout_id}/sets")
+def submit_workout_set(workout_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """8.10 一组动作的判定写回：返回一句人话，不返回分数与评级。"""
+    schedule = STATE["schedule"]
+    if not schedule or not any(i["type"] == "workout" for i in schedule["items"]):
+        return fail(4004, "找不到该身体活动时段")
+
+    pose_key = payload.get("pose_key")
+    if pose_key not in VALID_POSE_KEYS:
+        return fail(4001, "pose_key 不在固定动作库或该时段 routine 中")
+
+    confidence = float(payload.get("confidence", 0))
+    unclear = confidence < 0.6
+    tags = [] if unclear else list(payload.get("tags") or [])
+    duration = int(payload.get("duration_sec", 0))
+
+    STATE["set_counter"] += 1
+    set_id = f"st_{STATE['set_counter']}"
+    STATE["workout_sets"].append(
+        {
+            "set_id": set_id,
+            "workout_id": workout_id,
+            "pose_key": pose_key,
+            "duration_sec": duration,
+            "tags": tags,
+            "confidence": confidence,
+            "simulated": bool(payload.get("simulated", False)),
+        }
+    )
+
+    if tags:
+        STATE["hypothesis"]["variable"] = tags[0]
+        STATE["hypothesis"]["category"] = "action"
+
+    summary = (
+        "这一组没看清"
+        if unclear
+        else (
+            f"这一组 {duration} 秒，第 18 秒开始髋部下沉，后 20 秒基本没回到直线。"
+            if "hip_sag" in tags
+            else f"这一组 {duration} 秒，动作保持得不错。"
+        )
+    )
+
+    return ok(
+        {
+            "set_id": set_id,
+            "pose_key": pose_key,
+            "unclear": unclear,
+            "summary": summary,
+            "tags": tags,
+            "hypothesis_link": (
+                None if unclear else {"category": "action", "variable": tags[0] if tags else pose_key}
+            ),
+        }
+    )
+
+
+@app.get(API + "/adjustments/tomorrow")
+def adjustments_tomorrow() -> dict[str, Any]:
+    """9.3 收口：只给一处，并留下唯一一个待验证假设。"""
+    hypothesis = STATE["hypothesis"]
+    changes = [
+        {
+            "field": "action_form",
+            "text": (
+                f"因为{hypothesis['statement']}，明天只改「{hypothesis['variable']}」这一处，别的不用改。"
+            ),
+        }
+    ]
+    return ok(
+        {
             "date": (date_cls.today() + timedelta(days=1)).isoformat(),
             "changes": changes,
-            "basis": "依据今日实际摄入、不适记录、情绪状态与提醒完成情况",
+            "hypothesis": dict(hypothesis),
+            "basis": "依据今日摄入分档、久坐档位、不适部位与动作组判定结果；一次只保留一个待验证变量",
         }
     )
 

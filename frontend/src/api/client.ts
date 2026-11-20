@@ -4,13 +4,17 @@ import type {
   DiscomfortDictionary,
   DiscomfortResult,
   MealResult,
+  MealSummary,
   Mood,
   MoodResult,
   PlanToday,
   Profile,
   RecognizeData,
+  RecommendationData,
+  ReliefMethodsData,
   TodayData,
   TomorrowAdjustment,
+  WorkoutSetResult,
 } from './types'
 import { mockApi } from './mock'
 
@@ -88,6 +92,19 @@ export type RecognizeResponse =
   | { reliable: true; data: RecognizeData }
   | { reliable: false; message: string; reason: string }
 
+export interface DiscomfortContext {
+  trigger?: 'carrying' | 'long_sitting' | 'screen' | 'workout' | 'unknown'
+  scene?: 'after_class' | 'dorm' | 'study' | 'night' | 'unknown'
+}
+
+export interface WorkoutSetPayload {
+  pose_key: string
+  duration_sec: number
+  tags?: string[]
+  confidence: number
+  simulated?: boolean
+}
+
 export const api = {
   today(): Promise<TodayData> {
     return USE_MOCK ? mockApi.today() : request<TodayData>('/today')
@@ -156,19 +173,49 @@ export const api = {
     })
   },
 
+  mealSummary(): Promise<MealSummary> {
+    if (USE_MOCK) return mockApi.mealSummary()
+    return request<MealSummary>(`/meals/summary?date=${new Date().toISOString().slice(0, 10)}`)
+  },
+
   discomfortDictionary(): Promise<DiscomfortDictionary> {
     return USE_MOCK ? mockApi.discomfortDictionary() : request<DiscomfortDictionary>('/discomfort/dictionary')
   },
 
-  createDiscomfort(part: string, level: number): Promise<DiscomfortResult> {
-    if (USE_MOCK) return mockApi.createDiscomfort(part, level)
+  /** context 是前端本机从自述里提取的结构化三元组，原文不上传。 */
+  createDiscomfort(part: string, level: number, context?: DiscomfortContext): Promise<DiscomfortResult> {
+    if (USE_MOCK) return mockApi.createDiscomfort(part, level, context)
     return request<DiscomfortResult>('/discomforts', {
       method: 'POST',
-      body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), part, level }),
+      body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), part, level, context }),
     })
   },
 
-  createSchedule(items: { type: string; title: string; start: string; end: string }[]) {
+  reliefMethods(params: { part?: string; category?: string; exclude?: string } = {}): Promise<ReliefMethodsData> {
+    if (USE_MOCK) return mockApi.reliefMethods(params)
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => { if (v) query.set(k, v) })
+    return request<ReliefMethodsData>(`/relief-methods?${query.toString()}`)
+  },
+
+  /** 第③步：给 2–3 个选项，但绝不在这里打开摄像头。 */
+  recommendations(part?: string): Promise<RecommendationData> {
+    if (USE_MOCK) return mockApi.recommendations(part)
+    const query = new URLSearchParams({ date: new Date().toISOString().slice(0, 10) })
+    if (part) query.set('part', part)
+    return request<RecommendationData>(`/recommendations/now?${query.toString()}`)
+  },
+
+  /** 第④步：一组做完写回判定；看不清时后端返回「这一组没看清」。 */
+  submitWorkoutSet(workoutId: string, payload: WorkoutSetPayload): Promise<WorkoutSetResult> {
+    if (USE_MOCK) return mockApi.submitWorkoutSet(payload)
+    return request<WorkoutSetResult>(`/workouts/${workoutId}/sets`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  createSchedule(items: { type: string; title: string; start: string; end: string; routine?: { pose_key: string; sets: number; target_sec: number }[] }[]) {
     if (USE_MOCK) return mockApi.createSchedule(items)
     return request<{ meal_windows: unknown; dinner_shifted: boolean; shift_reason: string | null }>('/schedules', {
       method: 'POST',

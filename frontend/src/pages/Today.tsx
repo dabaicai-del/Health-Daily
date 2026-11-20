@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { Mood, TodayData, TomorrowAdjustment } from '../api/types'
+import type { Mood, RecommendationData, TodayData, TomorrowAdjustment } from '../api/types'
 import { CardImage, Privacy, Toast } from '../components/Common'
 
 const MOODS: { value: Mood; label: string }[] = [
@@ -9,11 +9,20 @@ const MOODS: { value: Mood; label: string }[] = [
   { value: 'tired', label: '有点累' },
 ]
 
+const VISIBILITY_LABEL: Record<string, string> = {
+  checkable: '能看动作',
+  countable: '只计数',
+  timer_only: '只计时',
+}
+
 export default function Today() {
   const [data, setData] = useState<TodayData | null>(null)
   const [mood, setMood] = useState<Mood | null>(null)
   const [moodId, setMoodId] = useState<string | null>(null)
   const [tomorrow, setTomorrow] = useState<TomorrowAdjustment | null>(null)
+  const [recommendation, setRecommendation] = useState<RecommendationData | null>(null)
+  const [showOptions, setShowOptions] = useState(false)
+  const [selected, setSelected] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -73,6 +82,25 @@ export default function Today() {
     }
   }
 
+  async function openRecommendations() {
+    if (showOptions) {
+      setShowOptions(false)
+      return
+    }
+    try {
+      const result = await api.recommendations()
+      setRecommendation(result)
+      setShowOptions(true)
+    } catch {
+      setToast('选项暂时没取到，稍后再试')
+    }
+  }
+
+  function chooseOption(optionId: string, label: string, cameraRequired: boolean) {
+    setSelected(optionId)
+    setToast(cameraRequired ? `已选「${label}」，点「跟着做」才开摄像头` : `已选「${label}」，只计时，不用开摄像头`)
+  }
+
   if (!data) {
     return <div className="empty">正在读取今天的数据…</div>
   }
@@ -118,7 +146,7 @@ export default function Today() {
           </div>
         </div>
         <div className="hint" style={{ marginTop: 8 }}>
-          状态由你标记，只调整卡片与建议的语气，不参与任何数值判断。
+          状态由你标记，只调整卡片与建议的语气；不改提醒条数、间隔与任何数值。
         </div>
       </section>
 
@@ -160,15 +188,50 @@ export default function Today() {
       </section>
 
       <section className="section">
-        <h2 className="section-title">下一件小事</h2>
+        <h2 className="section-title">现在适合做什么</h2>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 15 }}>{data.next_action.label}</div>
               <div className="dish-meta">{data.next_action.reason}</div>
             </div>
-            <span className="badge">马上能做完</span>
+            <button className="btn-primary" style={{ padding: '7px 12px' }} onClick={openRecommendations}>
+              {showOptions ? '收起' : '看看选项'}
+            </button>
           </div>
+
+          {showOptions && recommendation && (
+            <div style={{ marginTop: 14 }}>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                久坐 {recommendation.sedentary_minutes} 分钟 · 先过滤（{recommendation.filters_applied.length} 条）再排序 · 只给 {recommendation.options.length} 个选项
+              </div>
+              {recommendation.options.map((option) => (
+                <div
+                  key={option.option_id}
+                  className="reminder"
+                  style={{ borderTop: '1px solid var(--line)' }}
+                >
+                  <div className="reminder-main">
+                    <div className="reminder-label">
+                      {option.label}
+                      <span className="badge" style={{ verticalAlign: '1px' }}>
+                        {VISIBILITY_LABEL[option.visibility]}
+                      </span>
+                    </div>
+                    <div className="dish-meta">{option.reason}</div>
+                  </div>
+                  <button
+                    className={selected === option.option_id ? 'btn-primary' : 'icon-btn'}
+                    style={{ padding: '7px 12px' }}
+                    onClick={() => chooseOption(option.option_id, option.label, option.camera_required)}
+                  >
+                    {selected === option.option_id ? '已选' : '选这个'}
+                  </button>
+                </div>
+              ))}
+              <div className="hint" style={{ marginTop: 8 }}>{recommendation.notice}</div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -205,12 +268,21 @@ export default function Today() {
         <section className="section">
           <h2 className="section-title">明天会怎么变</h2>
           <div className="card">
-            {tomorrow.changes.map((change) => (
-              <div key={change.text} style={{ display: 'flex', gap: 10, padding: '5px 0' }}>
-                <span style={{ color: 'var(--accent)', fontSize: 12 }}>·</span>
-                <span style={{ fontSize: 14 }}>{change.text}</span>
+            {tomorrow.changes.length === 0 ? (
+              <div className="empty">今天证据还不够，先不改。</div>
+            ) : (
+              tomorrow.changes.map((change) => (
+                <div key={change.text} style={{ display: 'flex', gap: 10, padding: '5px 0' }}>
+                  <span style={{ color: 'var(--accent)', fontSize: 12 }}>·</span>
+                  <span style={{ fontSize: 14 }}>{change.text}</span>
+                </div>
+              ))
+            )}
+            {tomorrow.hypothesis && (
+              <div className="hint" style={{ marginTop: 8 }}>
+                正在验证：{tomorrow.hypothesis.statement}（第 {tomorrow.hypothesis.day_index} / {tomorrow.hypothesis.days_total} 天，一次只改一个变量）
               </div>
-            ))}
+            )}
             <div className="hint">{tomorrow.basis}</div>
           </div>
         </section>

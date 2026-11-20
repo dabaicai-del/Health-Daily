@@ -1,21 +1,27 @@
 import type {
-  ApiEnvelope,
   DailyCard,
   Dish,
   DiscomfortDictionary,
   DiscomfortResult,
+  Hypothesis,
   MealResult,
+  MealSummary,
   Mood,
   MoodResult,
   PlanToday,
   Profile,
+  RecommendationData,
   RecognizeData,
+  ReliefMethod,
+  ReliefMethodsData,
   TodayData,
   TomorrowAdjustment,
+  WatchConfig,
+  WorkoutSetResult,
 } from './types'
 
 /* 本地演示数据层。
-   后端没起的时候前端也能跑通整条主线；接口字段与后端保持完全一致，
+   后端没起的时候前端也能跑通整条主线；接口字段与《接口文档_健康日常管理》一致，
    接真后端时把 VITE_USE_MOCK 去掉即可，页面代码不用改。 */
 
 const todayStr = () => new Date().toISOString().slice(0, 10)
@@ -114,17 +120,108 @@ const store = {
   ],
   discomforts: [] as { part: string; level: number; date: string }[],
   schedule: null as null | { items: any[]; meal_windows: any; has_workout: boolean },
+  setCounter: 2000,
 }
 
-const RELIEF: Record<string, { method_id: string; title: string; steps: string[]; duration_min: number }[]> = {
-  waist: [{ method_id: 'relief_waist_01', title: '起身伸展', steps: ['站起来，双手扶腰', '缓慢向左右各转 10 秒', '坐下前先活动一下髋部'], duration_min: 3 }],
-  eye: [{ method_id: 'relief_eye_01', title: '远眺放松', steps: ['看向六米外的地方 20 秒', '闭眼转动眼球', '把屏幕亮度调低一档'], duration_min: 2 }],
-  neck: [{ method_id: 'relief_neck_01', title: '颈部放松', steps: ['下巴微收，后颈拉长', '缓慢左右转头', '肩膀向后绕两圈'], duration_min: 3 }],
-  wrist: [{ method_id: 'relief_wrist_01', title: '手腕舒展', steps: ['手掌向前推，保持 10 秒', '反方向轻拉手指', '甩手放松'], duration_min: 2 }],
-  other: [{ method_id: 'relief_general_01', title: '起身走动', steps: ['离开座位走一圈', '喝几口水', '深呼吸三次'], duration_min: 3 }],
+/* 固定动作库：一个 method_id 永远对应同一个动作与同一套判定规则，
+   这是三日验证能成立的前提（变量必须稳定）。 */
+const RELIEF: Record<string, ReliefMethod[]> = {
+  waist: [
+    {
+      method_id: 'relief_waist_03', title: '仰卧抱膝',
+      reason: '搬东西之后腰容易紧，这个先放松，不用出力',
+      steps: ['平躺，双腿屈起', '双手抱膝靠近胸口', '保持 20 秒，缓慢放下'],
+      duration_min: 3, category: 'relief', parts: ['腰背'], impact: 'low', space: 'mat',
+      visibility: 'checkable', checkable: true, pose_key: 'knee_to_chest',
+      demo: 'relief_waist_03', suitable_levels: [1, 2], avoid_when: [],
+    },
+    {
+      method_id: 'relief_waist_01', title: '起身伸展',
+      steps: ['站起来，双手扶腰', '缓慢向左右各转 10 秒', '坐下前先活动一下髋部'],
+      duration_min: 3, category: 'relief', parts: ['腰背'], impact: 'low', space: 'standing',
+      visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+      suitable_levels: [1, 2], avoid_when: [],
+    },
+  ],
+  eye: [
+    {
+      method_id: 'relief_eye_01', title: '远眺放松',
+      steps: ['看向六米外的地方 20 秒', '闭眼转动眼球', '把屏幕亮度调低一档'],
+      duration_min: 2, category: 'relief', parts: ['颈肩'], impact: 'low', space: 'standing',
+      visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+      suitable_levels: [1, 2, 3], avoid_when: [],
+    },
+  ],
+  neck: [
+    {
+      method_id: 'relief_neck_01', title: '颈部放松',
+      steps: ['下巴微收，后颈拉长', '缓慢左右转头', '肩膀向后绕两圈'],
+      duration_min: 3, category: 'relief', parts: ['颈肩'], impact: 'low', space: 'standing',
+      visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+      suitable_levels: [1, 2], avoid_when: [],
+    },
+  ],
+  wrist: [
+    {
+      method_id: 'relief_wrist_01', title: '手腕舒展',
+      steps: ['手掌向前推，保持 10 秒', '反方向轻拉手指', '甩手放松'],
+      duration_min: 2, category: 'relief', parts: ['上肢'], impact: 'low', space: 'standing',
+      visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+      suitable_levels: [1, 2, 3], avoid_when: [],
+    },
+  ],
+  other: [
+    {
+      method_id: 'relief_general_01', title: '起身走动',
+      steps: ['离开座位走一圈', '喝几口水', '深呼吸三次'],
+      duration_min: 3, category: 'relief', parts: ['全身'], impact: 'low', space: 'standing',
+      visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+      suitable_levels: [1, 2, 3], avoid_when: [],
+    },
+  ],
 }
+
+const ACTIVITY_METHODS: ReliefMethod[] = [
+  {
+    method_id: 'act_wall_squat', title: '靠墙静蹲', steps: ['背靠墙，脚向前一步', '缓慢下蹲到舒适角度', '保持 30 秒'],
+    duration_min: 3, category: 'activity', parts: ['下肢'], impact: 'low', space: 'wall',
+    visibility: 'checkable', checkable: true, pose_key: 'wall_squat', demo: null,
+    suitable_levels: [1, 2, 3], avoid_when: ['bend'],
+  },
+  {
+    method_id: 'act_cat_cow', title: '猫牛式', steps: ['四点跪姿', '吸气塌腰抬头', '呼气拱背低头'],
+    duration_min: 3, category: 'activity', parts: ['腰背'], impact: 'low', space: 'mat',
+    visibility: 'checkable', checkable: true, pose_key: 'cat_cow', demo: 'act_cat_cow',
+    suitable_levels: [1, 2], avoid_when: [],
+  },
+  {
+    method_id: 'act_walk', title: '走两圈', steps: ['离开座位', '慢慢走两圈', '回来喝口水'],
+    duration_min: 3, category: 'activity', parts: ['全身'], impact: 'low', space: 'standing',
+    visibility: 'timer_only', checkable: false, pose_key: null, demo: null,
+    suitable_levels: [1, 2, 3], avoid_when: [],
+  },
+  {
+    method_id: 'act_plank', title: '平板支撑', steps: ['俯卧，前臂撑地', '髋部与肩保持一条直线', '自然呼吸'],
+    duration_min: 3, category: 'activity', parts: ['核心'], impact: 'medium', space: 'mat',
+    visibility: 'checkable', checkable: true, pose_key: 'plank', demo: 'act_plank',
+    suitable_levels: [1, 2], avoid_when: [],
+  },
+]
 
 const PART_LABELS: Record<string, string> = { waist: '腰部', eye: '眼部', neck: '颈部', wrist: '手腕', other: '其他' }
+
+const VISIBILITY_LABEL: Record<string, string> = {
+  checkable: '能看动作',
+  countable: '只计数',
+  timer_only: '只计时',
+}
+
+function watchFor(type: string): WatchConfig {
+  if (type === 'study' || type === 'work') return { mode: 'focus', enabled: false, requires_consent: true }
+  if (type === 'workout') return { mode: 'form', enabled: false, requires_consent: true }
+  if (type === 'meal') return { mode: 'meal', enabled: false, requires_consent: false }
+  return { mode: 'none', enabled: false, requires_consent: false }
+}
 
 function delay<T>(data: T, ms = 180): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(data), ms))
@@ -143,10 +240,15 @@ export const mockApi = {
       discomfort_count: store.discomforts.filter((d) => d.date === todayStr()).length,
       alert: null,
       pending_reminders: pending.map((r) => ({ reminder_id: r.reminder_id, label: r.label, due_at: r.due_at })),
-      next_action: { type: 'activity', label: '饭后活动 15 分钟', reason: '当日累计摄入接近目标' },
+      next_action: {
+        type: 'recommendation',
+        label: '看看现在适合做什么',
+        reason: '按今天的热量、久坐与不适，给 2–3 个能马上做完的选项',
+        entry: 'recommendations',
+      },
       privacy: {
         tagline: '记录留在本机，建议只是参考',
-        scope: '个人情况、饮食与不适记录保留在本机；仅菜品确认存疑时使用外部识别，所传内容不含身体信息。',
+        scope: '个人情况、饮食与不适记录，以及摄像头画面与姿态原始读数保留在本机；仅菜品确认存疑时使用外部识别，所传内容不含身体信息。',
         disclaimer: '热量与建议为估算和通用方法，不构成医疗诊断或治疗依据；如有持续不适请及时就医。',
       },
     })
@@ -161,7 +263,7 @@ export const mockApi = {
       mood,
       card,
       tone: CARD_POOL[mood].tone,
-      notice: '状态由本人标记，只用于调整卡片文案与提醒节奏，不作情绪判断',
+      notice: '状态由本人标记，只用于调整卡片文案与语气，不改提醒规则，不作情绪判断',
     })
   },
 
@@ -219,6 +321,22 @@ export const mockApi = {
     })
   },
 
+  mealSummary(): Promise<MealSummary> {
+    const by_meal: Record<string, number> = { breakfast: 0, lunch: 0, dinner: 0, snack: 0 }
+    store.meals.forEach((m) => { by_meal[m.meal_type] = (by_meal[m.meal_type] ?? 0) + m.subtotal_kcal })
+    const total = Object.values(by_meal).reduce((s, v) => s + v, 0)
+    const target = store.profile.target_kcal
+    const exceededBy = Math.max(total - target, 0)
+    const band = exceededBy > 800 ? 'ease_off' : exceededBy >= 200 ? 'moderate' : exceededBy > 0 ? 'light' : 'none'
+    return delay({
+      date: todayStr(), total_kcal: total, target_kcal: target,
+      remaining_kcal: Math.max(target - total, 0), by_meal,
+      estimated_ratio: 0.33, exceeded: exceededBy > 0,
+      exceeded_by_kcal: exceededBy, intensity_band: band,
+      suggestion: exceededBy > 0 ? { type: 'activity', text: '今天摄入比目标多一些，饭后走一会儿。' } : null,
+    } as MealSummary)
+  },
+
   discomfortDictionary(): Promise<DiscomfortDictionary> {
     return delay({
       parts: Object.entries(PART_LABELS).map(([code, label]) => ({ code, label })),
@@ -231,9 +349,20 @@ export const mockApi = {
     })
   },
 
-  createDiscomfort(part: string, level: number): Promise<DiscomfortResult> {
+  createDiscomfort(
+    part: string,
+    level: number,
+    context?: { trigger?: string; scene?: string },
+  ): Promise<DiscomfortResult> {
     store.discomforts.push({ part, level, date: todayStr() })
-    const method = RELIEF[part][0]
+    const pool = RELIEF[part] ?? RELIEF.other
+    const method: ReliefMethod = { ...pool[0] }
+    // 表达层只依据结构化三元组改写 reason；自述原文不进请求。
+    if (context?.trigger === 'carrying') {
+      method.reason = '搬东西之后腰容易紧，这个先放松，不用出力'
+    } else if (!method.reason) {
+      method.reason = `${PART_LABELS[part]}记了一次，先做个不用出力的`
+    }
     return delay({
       record_id: `dc_${7000 + store.discomforts.length}`,
       matched_methods: [method],
@@ -243,11 +372,78 @@ export const mockApi = {
         due_at: new Date(Date.now() + 3 * 60000).toISOString(),
       },
       alert: null,
-      notice: '动作来自固定方法库，按部位与程度匹配，不生成解释',
+      activity_entry: {
+        label: '想活动一下？',
+        hint: '三分钟，不弯腰的',
+        filters: { part, avoid: ['bend', 'jump'] },
+      },
+      notice: '动作来自固定方法库，表达层只负责挑选与措辞；不生成新动作，不解释病因',
     })
   },
 
-  createSchedule(items: { type: string; title: string; start: string; end: string }[]): Promise<{ meal_windows: any; dinner_shifted: boolean; shift_reason: string | null }> {
+  reliefMethods(params: { part?: string; category?: string; exclude?: string } = {}): Promise<ReliefMethodsData> {
+    let items: ReliefMethod[] = params.category === 'activity'
+      ? [...ACTIVITY_METHODS]
+      : Object.values(RELIEF).flat().concat(ACTIVITY_METHODS)
+    if (params.part) {
+      const label = PART_LABELS[params.part]
+      items = items.filter((m) => m.parts?.some((p) => p.includes(label?.replace('部', '') ?? '@@')) || m.parts?.includes('全身'))
+    }
+    if (params.exclude) {
+      const excluded = params.exclude.split(',')
+      items = items.filter((m) => !excluded.includes(m.method_id))
+    }
+    return delay({ items, total: items.length })
+  },
+
+  recommendations(part?: string): Promise<RecommendationData> {
+    const filters = ['after_22_not_high_impact']
+    if (part) filters.unshift(part, 'avoid_bend')
+    const candidates = part
+      ? ACTIVITY_METHODS.filter((m) => !m.avoid_when?.includes('bend') && m.impact === 'low').slice(0, 3)
+      : ACTIVITY_METHODS.slice(0, 3)
+    return delay({
+      date: todayStr(),
+      intensity_band: 'moderate',
+      sedentary_minutes: 95,
+      filters_applied: filters,
+      options: candidates.map((m, i) => ({
+        option_id: `op_0${i + 1}`,
+        method_id: m.method_id,
+        label: `${m.title} ${m.duration_min} 分钟`,
+        duration_min: m.duration_min,
+        visibility: m.visibility ?? 'timer_only',
+        camera_required: (m.visibility ?? 'timer_only') !== 'timer_only',
+        impact: m.impact ?? 'low',
+        reason: m.visibility === 'timer_only' ? '不想开摄像头就选这个，只计时' : `坐了 95 分钟，先动一动，${VISIBILITY_LABEL[m.visibility ?? 'timer_only']}`,
+      })),
+      notice: '挑一个再做；不开摄像头也能完成，功能不缺失。',
+    })
+  },
+
+  submitWorkoutSet(payload: {
+    pose_key: string
+    duration_sec: number
+    tags?: string[]
+    confidence: number
+    simulated?: boolean
+  }): Promise<WorkoutSetResult> {
+    store.setCounter += 1
+    const unclear = payload.confidence < 0.6
+    const tags = unclear ? [] : payload.tags ?? []
+    return delay({
+      set_id: `st_${store.setCounter}`,
+      pose_key: payload.pose_key,
+      unclear,
+      summary: unclear
+        ? '这一组没看清'
+        : `这一组 ${payload.duration_sec} 秒${tags.length ? `，记下 ${tags.join('、')}` : '，动作保持得不错'}。`,
+      tags,
+      hypothesis_link: unclear ? null : { category: 'action', variable: tags[0] ?? payload.pose_key },
+    })
+  },
+
+  createSchedule(items: { type: string; title: string; start: string; end: string; routine?: any }[]): Promise<{ meal_windows: any; dinner_shifted: boolean; shift_reason: string | null }> {
     const hasWorkout = items.some((i) => i.type === 'workout')
     const meal_windows = {
       breakfast: { start: '07:00', end: '07:40' },
@@ -255,7 +451,7 @@ export const mockApi = {
       dinner: hasWorkout ? { start: '17:30', end: '18:20' } : { start: '18:10', end: '18:50' },
     }
     store.schedule = { items, meal_windows, has_workout: hasWorkout }
-    return delay({ meal_windows, dinner_shifted: hasWorkout, shift_reason: hasWorkout ? '当日有健身安排，晚餐窗口前移' : null })
+    return delay({ meal_windows, dinner_shifted: hasWorkout, shift_reason: hasWorkout ? '当日有身体活动时段，晚餐窗口前移' : null })
   },
 
   plansToday(): Promise<PlanToday> {
@@ -263,15 +459,27 @@ export const mockApi = {
     const segments: PlanToday['segments'] = []
     const meal_plan: PlanToday['meal_plan'] = []
     if (s) {
-      s.items.forEach((i: any) =>
-        segments.push({ start: i.start, end: i.end, type: i.type, title: i.title, quiet: ['class', 'exam'].includes(i.type) }),
+      s.items.forEach((i: any, idx: number) =>
+        segments.push({
+          segment_id: `sg_${String(idx + 1).padStart(2, '0')}`,
+          start: i.start, end: i.end, type: i.type, title: i.title,
+          quiet: ['class', 'exam'].includes(i.type),
+          watch: watchFor(i.type),
+          ...(i.type === 'workout'
+            ? { workout_id: 'wo_9001', routine: i.routine ?? [{ pose_key: 'plank', sets: 3, target_sec: 40 }] }
+            : {}),
+        }),
       )
-      ;(['lunch', 'dinner'] as const).forEach((mt) => {
+      ;(['lunch', 'dinner'] as const).forEach((mt, idx) => {
         const w = s.meal_windows[mt]
-        segments.push({ start: w.start, end: w.end, type: 'meal', title: mt === 'lunch' ? '午餐' : '晚餐', quiet: false })
+        segments.push({
+          segment_id: `sg_${String(s.items.length + idx + 1).padStart(2, '0')}`,
+          start: w.start, end: w.end, type: 'meal', title: mt === 'lunch' ? '午餐' : '晚餐',
+          quiet: false, watch: watchFor('meal'),
+        })
         meal_plan.push({
           meal_type: mt,
-          suggestion: mt === 'dinner' && s.has_workout ? '健身前吃，份量比平时略少' : '按食堂菜品表搭配一荤一素',
+          suggestion: mt === 'dinner' && s.has_workout ? '身体活动前吃，份量比平时略少' : '按食堂菜品表搭配一荤一素',
         })
       })
       segments.sort((a, b) => a.start.localeCompare(b.start))
@@ -301,14 +509,24 @@ export const mockApi = {
   },
 
   tomorrow(): Promise<TomorrowAdjustment> {
-    const changes = [{ field: 'meal_plan', text: '明天午餐建议维持一荤一素，晚餐窗口仍按前移后的时间' }]
-    if (store.mood === 'tired') {
-      changes.push({ field: 'tone', text: '今天标记了有点累，明天的卡片与建议会用更轻的语气' })
+    const hypothesis: Hypothesis = {
+      hypothesis_id: 'hy_4001',
+      category: 'action',
+      variable: 'hip_sag',
+      statement: '腰酸更可能与平板支撑塌腰有关',
+      start_date: todayStr(),
+      day_index: 1,
+      days_total: 3,
+      status: 'observing',
+      next_candidate: 'behavior',
     }
     return delay({
       date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      changes,
-      basis: '依据今日实际摄入、不适记录、情绪状态与提醒完成情况',
+      changes: [
+        { field: 'action_form', text: '因为今天三组平板支撑都有髋部下沉，明天三组都撑直线，别的不用改。' },
+      ],
+      hypothesis,
+      basis: '依据今日摄入分档、久坐档位、不适部位与动作组判定结果；一次只保留一个待验证变量',
     })
   },
 }
