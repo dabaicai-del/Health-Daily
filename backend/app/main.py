@@ -1,24 +1,54 @@
-"""健康日常管理 —— 初赛演示用最小后端。
+"""宠物照护助手 —— 初赛演示用最小后端。
 
-只做两件事：把接口文档里的 P0 接口跑起来，返回结构完整的示例数据。
+只做两件事：把接口契约里的 P0 接口跑起来，返回结构完整的示例数据。
 数据保存在进程内存里，重启即恢复初始状态，不接数据库。
 
 统一返回结构：{"code": 0, "message": "OK", "data": {...}}
 业务失败也返回 HTTP 200，用 code 区分，前端按 code 处理。
+
+画面来源（大疆 / 视频文件 / 模拟）由本机取帧与判断，接口只接收结构化事件。
 """
 
 from __future__ import annotations
 
-import hashlib
+from copy import deepcopy
 from datetime import date as date_cls, datetime, timedelta, timezone
+from pathlib import Path
+import os
 from typing import Any
 
-from fastapi import Body, FastAPI, File, Query, UploadFile
+
+def _load_dotenv() -> None:
+    """极简 .env 加载：只填充尚未设置的环境变量，不覆盖已有值。
+
+    密钥不写进代码与文档，统一放在 backend/.env（已在 .gitignore 中）。
+    """
+    path = Path(__file__).resolve().parent.parent / ".env"
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+# 全站统一业务时区：UTC+8（面向国内用户）。
+# 时间戳仍以 UTC 存储（ISO 8601 Z），但「今天」的判断一律按 UTC+8，
+# 避免本地时区与 UTC 跨日错位导致任务/事件归到错误的日期。
+CN_TZ = timezone(timedelta(hours=8))
+
+from fastapi import Body, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import ai, imagegen
+
 app = FastAPI(
-    title="健康日常管理 API",
-    description="初赛演示用最小后端。字段与《接口文档_健康日常管理》一致，数据为固定示例。",
+    title="宠物远程照护助手 API",
+    description="初赛演示用最小后端。字段与《接口文档_宠物照护助手》一致，数据为固定示例。",
     version="0.1.0",
 )
 
@@ -49,900 +79,923 @@ def now_iso(offset_minutes: int = 0) -> str:
     return t.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-# ---------------------------------------------------------------- 每日卡片素材
-
-CARD_POOL: dict[str, dict[str, Any]] = {
-    "good": {
-        "tone": "light",
-        "illustrations": ["sunlit_room", "green_leaves", "town_sunrise"],
-        "quotes": [
-            "今天的光挺好，慢慢来。",
-            "状态不错的时候，多做一个选择也不累。",
-        ],
-        "lines": [
-            ["想做的事可以先挑一件开始。", "中间记得给自己留一点空。"],
-            ["顺手记一下今天吃得怎么样。", "不用刻意，记下来就好。"],
-        ],
-    },
-    "neutral": {
-        "tone": "neutral",
-        "illustrations": ["coffee_leaves", "orchid", "blue_sky"],
-        "quotes": [
-            "不用把每件事都安排满。",
-            "按自己的节奏来就好。",
-        ],
-        "lines": [
-            ["今天有几件小事，做完一件就少一件。", "记得喝口水再继续。"],
-            ["坐着久了就起来走两步。", "剩下的等一会儿再说。"],
-        ],
-    },
-    "tired": {
-        "tone": "gentle",
-        "illustrations": ["cloud", "fog_sunset"],
-        "quotes": [
-            "今天可以先放下一件事。",
-            "累的时候，少做一点也是可以的。",
-        ],
-        "lines": [
-            ["不用把每件事都做完。", "歇一会儿再继续。"],
-            ["先把最要紧的那件做完。", "其他的留给明天。"],
-        ],
-    },
-    "default": {
-        "tone": "neutral",
-        "illustrations": ["morning_window", "water_cup", "shoes", "book_coffee"],
-        "quotes": [
-            "慢一点也没关系，按自己的节奏来就好。",
-            "今天也可以只做一件小事。",
-        ],
-        "lines": [
-            ["今天有三件小事，做完一件就少一件。", "记得给自己留一会儿发呆的时间。"],
-            ["窗外什么样？看一眼再继续。", "水杯空了就去接一杯。"],
-        ],
-    },
-}
+def today_str() -> str:
+    """业务「今天」，固定按 UTC+8，与前端 toISOString 的 UTC 日期解耦。"""
+    return datetime.now(CN_TZ).date().isoformat()
 
 
-def build_card(mood: str | None, day: date_cls) -> dict[str, Any]:
-    """按情绪档位取图与文案。未打卡时走 default 档位。
-
-    选取只依赖档位与日期，保证 POST /moods 与 GET /today 返回同一张卡。
-    """
-    key = mood if mood in ("good", "neutral", "tired") else "default"
-    pool = CARD_POOL[key]
-    illustrations = pool["illustrations"]
-    quotes = pool["quotes"]
-    lines = pool["lines"]
-
-    # 组内按日期轮换，避免每天都是同一张
-    idx = day.toordinal() % len(illustrations)
-    q_idx = day.toordinal() % len(quotes)
-    l_idx = day.toordinal() % len(lines)
-
-    return {
-        "mood": mood if key != "default" else None,
-        "source": "mood" if key != "default" else "default",
-        "illustration": illustrations[idx],
-        "quote": quotes[q_idx],
-        "lines": lines[l_idx],
-        "text_enabled": STATE["card_text_enabled"],
-    }
+def day_of(iso_ts: str) -> str:
+    """把 UTC ISO 时间戳转换为 UTC+8 的业务日期，用于按日归属事件/任务。"""
+    if not iso_ts:
+        return ""
+    try:
+        return datetime.fromisoformat(iso_ts.replace("Z", "+00:00")).astimezone(CN_TZ).date().isoformat()
+    except (ValueError, TypeError):
+        return ""
 
 
-# ---------------------------------------------------------------- 演示数据
+# ---------------------------------------------------------------- 固定配置
 
-STATE: dict[str, Any] = {
-    "card_text_enabled": True,
-    "profile": {
-        "gender": "female",
-        "age": 20,
-        "height_cm": 165,
-        "weight_kg": 54,
-        "activity_level": "moderate",
-        "goal": "maintain",
-        "target_kcal": 1900,
-        "dietary_notes": ["少吃辛辣"],
-        "updated_at": now_iso(),
-    },
-    "dishes": [
-        {
-            "dish_id": "d_1001",
-            "canteen": "一食堂",
-            "window": "二楼家常菜",
-            "name": "番茄炒蛋",
-            "aliases": ["西红柿炒蛋"],
-            "standard_portion_g": 150,
-            "kcal_per_100g": 92,
-            "tags": ["家常", "素食"],
-            "image_url": None,
-            "verified": True,
-        },
-        {
-            "dish_id": "d_1002",
-            "canteen": "一食堂",
-            "window": "二楼家常菜",
-            "name": "青椒肉丝",
-            "aliases": [],
-            "standard_portion_g": 150,
-            "kcal_per_100g": 128,
-            "tags": ["家常"],
-            "image_url": None,
-            "verified": True,
-        },
-        {
-            "dish_id": "d_1007",
-            "canteen": "一食堂",
-            "window": "主食窗口",
-            "name": "米饭",
-            "aliases": ["白米饭"],
-            "standard_portion_g": 200,
-            "kcal_per_100g": 116,
-            "tags": ["主食"],
-            "image_url": None,
-            "verified": True,
-        },
-    ],
-    "meals": [],
-    "discomforts": [],
-    "moods": {},
-    "mood_counter": 3000,
-    "meal_counter": 6000,
-    "discomfort_counter": 7000,
-    "reminder_counter": 8000,
-    "reminders": [
-        {
-            "reminder_id": "r_8002",
-            "type": "activity",
-            "label": "起身活动 3 分钟",
-            "due_at": now_iso(30),
-            "status": "pending",
-            "source": "discomfort",
-            "silent": False,
-            "delivered_at": None,
-            "related_id": None,
-        },
-        {
-            "reminder_id": "r_8003",
-            "type": "sleep",
-            "label": "准备休息",
-            "due_at": now_iso(180),
-            "status": "pending",
-            "source": "schedule",
-            "silent": False,
-            "delivered_at": None,
-            "related_id": None,
-        },
-    ],
-    "schedule": None,
-    "set_counter": 2000,
-    "workout_sets": [],
-    "hypothesis": {
-        "hypothesis_id": "hy_4001",
-        "category": "action",
-        "variable": "hip_sag",
-        "statement": "腰酸更可能与平板支撑塌腰有关",
-        "start_date": date_cls.today().isoformat(),
-        "day_index": 1,
-        "days_total": 3,
-        "status": "observing",
-        "next_candidate": "behavior",
-    },
-}
-
-# 固定动作库：一个 method_id 永远对应同一个动作与同一套判定规则。
-# 这是三日验证能成立的前提——变量必须稳定，模型也不得生成新动作。
-RELIEF_METHODS: dict[str, list[dict[str, Any]]] = {
-    "waist": [
-        {
-            "method_id": "relief_waist_03",
-            "title": "仰卧抱膝",
-            "category": "relief",
-            "parts": ["腰背"],
-            "impact": "low",
-            "space": "mat",
-            "visibility": "checkable",
-            "checkable": True,
-            "pose_key": "knee_to_chest",
-            "demo": "relief_waist_03",
-            "steps": ["平躺，双腿屈起", "双手抱膝靠近胸口", "保持 20 秒，缓慢放下"],
-            "duration_min": 3,
-            "suitable_levels": [1, 2],
-            "avoid_when": [],
-        },
-        {
-            "method_id": "relief_waist_01",
-            "title": "起身伸展",
-            "category": "relief",
-            "parts": ["腰背"],
-            "impact": "low",
-            "space": "standing",
-            "visibility": "timer_only",
-            "checkable": False,
-            "pose_key": None,
-            "demo": None,
-            "steps": ["站起来，双手扶腰", "缓慢向左右各转 10 秒", "坐下前先活动一下髋部"],
-            "duration_min": 3,
-            "suitable_levels": [1, 2],
-            "avoid_when": [],
-        },
-    ],
-    "eye": [
-        {
-            "method_id": "relief_eye_01",
-            "title": "远眺放松",
-            "category": "relief",
-            "parts": ["颈肩"],
-            "impact": "low",
-            "space": "standing",
-            "visibility": "timer_only",
-            "checkable": False,
-            "pose_key": None,
-            "demo": None,
-            "steps": ["看向六米外的地方 20 秒", "闭眼转动眼球", "把屏幕亮度调低一档"],
-            "duration_min": 2,
-            "suitable_levels": [1, 2, 3],
-            "avoid_when": [],
-        }
-    ],
-    "neck": [
-        {
-            "method_id": "relief_neck_01",
-            "title": "颈部放松",
-            "category": "relief",
-            "parts": ["颈肩"],
-            "impact": "low",
-            "space": "standing",
-            "visibility": "timer_only",
-            "checkable": False,
-            "pose_key": None,
-            "demo": None,
-            "steps": ["下巴微收，后颈拉长", "缓慢左右转头", "肩膀向后绕两圈"],
-            "duration_min": 3,
-            "suitable_levels": [1, 2],
-            "avoid_when": [],
-        }
-    ],
-    "wrist": [
-        {
-            "method_id": "relief_wrist_01",
-            "title": "手腕舒展",
-            "category": "relief",
-            "parts": ["上肢"],
-            "impact": "low",
-            "space": "standing",
-            "visibility": "timer_only",
-            "checkable": False,
-            "pose_key": None,
-            "demo": None,
-            "steps": ["手掌向前推，保持 10 秒", "反方向轻拉手指", "甩手放松"],
-            "duration_min": 2,
-            "suitable_levels": [1, 2, 3],
-            "avoid_when": [],
-        }
-    ],
-    "other": [
-        {
-            "method_id": "relief_general_01",
-            "title": "起身走动",
-            "category": "relief",
-            "parts": ["全身"],
-            "impact": "low",
-            "space": "standing",
-            "visibility": "timer_only",
-            "checkable": False,
-            "pose_key": None,
-            "demo": None,
-            "steps": ["离开座位走一圈", "喝几口水", "深呼吸三次"],
-            "duration_min": 3,
-            "suitable_levels": [1, 2, 3],
-            "avoid_when": [],
-        }
-    ],
-}
-
-ACTIVITY_METHODS: list[dict[str, Any]] = [
+CARE_ACTIONS: list[dict[str, Any]] = [
     {
-        "method_id": "act_wall_squat", "title": "靠墙静蹲", "category": "activity",
-        "parts": ["下肢"], "impact": "low", "space": "wall", "visibility": "checkable",
-        "checkable": True, "pose_key": "wall_squat", "demo": None,
-        "steps": ["背靠墙，脚向前一步", "缓慢下蹲到舒适角度", "保持 30 秒"],
-        "duration_min": 3, "suitable_levels": [1, 2, 3], "avoid_when": ["bend"],
+        "action_id": "care_water_refresh", "title": "换一碗新鲜水", "category": "hydrate",
+        "steps": ["倒掉旧水并清洗水碗", "倒入常温新鲜饮水", "把水碗放回原位"],
+        "duration_min": 2, "points": 10, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["饮水"],
     },
     {
-        "method_id": "act_cat_cow", "title": "猫牛式", "category": "activity",
-        "parts": ["腰背"], "impact": "low", "space": "mat", "visibility": "checkable",
-        "checkable": True, "pose_key": "cat_cow", "demo": "act_cat_cow",
-        "steps": ["四点跪姿", "吸气塌腰抬头", "呼气拱背低头"],
-        "duration_min": 3, "suitable_levels": [1, 2], "avoid_when": [],
+        "action_id": "care_feed", "title": "按量喂食", "category": "feed",
+        "steps": ["按平时份量取粮", "确认食盆干净", "记录本次喂食时间"],
+        "duration_min": 3, "points": 10, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["进食"],
     },
     {
-        "method_id": "act_walk", "title": "走两圈", "category": "activity",
-        "parts": ["全身"], "impact": "low", "space": "standing", "visibility": "timer_only",
-        "checkable": False, "pose_key": None, "demo": None,
-        "steps": ["离开座位", "慢慢走两圈", "回来喝口水"],
-        "duration_min": 3, "suitable_levels": [1, 2, 3], "avoid_when": [],
+        "action_id": "care_play", "title": "陪玩十分钟", "category": "play",
+        "steps": ["取出常用的逗猫棒或玩具", "连续互动十分钟", "结束时让宠物平静下来"],
+        "duration_min": 10, "points": 18, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["情绪", "活动"],
     },
     {
-        "method_id": "act_plank", "title": "平板支撑", "category": "activity",
-        "parts": ["核心"], "impact": "medium", "space": "mat", "visibility": "checkable",
-        "checkable": True, "pose_key": "plank", "demo": "act_plank",
-        "steps": ["俯卧，前臂撑地", "髋部与肩保持一条直线", "自然呼吸"],
-        "duration_min": 3, "suitable_levels": [1, 2], "avoid_when": [],
+        "action_id": "care_groom", "title": "梳理毛发", "category": "groom",
+        "steps": ["从上到下顺着毛发生长方向梳", "遇到打结处放慢动作", "结束后清理掉落的毛"],
+        "duration_min": 5, "points": 12, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["清洁"],
+    },
+    {
+        "action_id": "care_litter", "title": "清理猫砂盆", "category": "litter",
+        "steps": ["铲除结块", "补充猫砂至原有厚度", "确认盆内无异味"],
+        "duration_min": 4, "points": 12, "species": ["cat"],
+        "checkable": False, "tags": ["清洁"],
+    },
+    {
+        "action_id": "care_window_check", "title": "检查阳台与窗台", "category": "safety",
+        "steps": ["确认窗户已关好", "收起窗台边可被叼咬的物品", "检查阳台地面无异物"],
+        "duration_min": 3, "points": 15, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["安全"],
+    },
+    {
+        "action_id": "care_rest", "title": "留出安静休息区", "category": "rest",
+        "steps": ["把窝移到远离门口的位置", "降低环境噪音", "不要主动打扰"],
+        "duration_min": 3, "points": 10, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["休息"],
+    },
+    {
+        "action_id": "care_observe", "title": "观察十分钟并记录", "category": "rest",
+        "steps": ["在远处不打扰地观察", "记下活动量与进食饮水变化", "与昨日同一时段对比"],
+        "duration_min": 10, "points": 14, "species": ["cat", "dog"],
+        "checkable": False, "tags": ["观察"],
     },
 ]
 
-WATCH_RULES: dict[str, dict[str, Any]] = {
-    "class": {"mode": "none", "requires_consent": False},
-    "exam": {"mode": "none", "requires_consent": False},
-    "study": {"mode": "focus", "requires_consent": True},
-    "work": {"mode": "focus", "requires_consent": True},
-    "workout": {"mode": "form", "requires_consent": True},
-    "meal": {"mode": "meal", "requires_consent": False},
-    "rest": {"mode": "none", "requires_consent": False},
-    "other": {"mode": "none", "requires_consent": True},
+ACTION_MAP = {a["action_id"]: a for a in CARE_ACTIONS}
+
+BEHAVIOR_LABEL = {
+    "drinking": "饮水", "eating": "进食", "active": "活动中", "low_activity": "活动减少",
+    "scratching": "频繁挠抓", "near_hazard": "靠近危险区", "vomiting": "疑似呕吐", "unknown": "未确认",
+}
+
+BEHAVIOR_REASON = {
+    "drinking": "在水碗区域停留 12 秒，头部接近碗口",
+    "eating": "在食盆区域停留超过 15 秒",
+    "active": "连续运动强度高于个人基线",
+    "low_activity": "连续 6 小时位移低于个人基线",
+    "scratching": "同一部位短时重复动作达到阈值",
+    "near_hazard": "越过阳台或窗台的虚拟警戒线",
+    "vomiting": "出现疑似呕吐姿态，需主人复核",
+    "unknown": "证据不足，不生成任务",
+}
+
+BEHAVIOR_TO_ACTIONS: dict[str, list[str]] = {
+    "drinking": ["care_water_refresh"],
+    "eating": ["care_feed"],
+    "active": ["care_play"],
+    "low_activity": ["care_play", "care_observe"],
+    "scratching": ["care_groom", "care_observe"],
+    "near_hazard": ["care_window_check"],
+    "vomiting": ["care_observe"],
+    "unknown": [],
+}
+
+ALERT_BEHAVIORS = {"near_hazard", "vomiting"}
+
+MEDIA_SOURCES = [
+    {"source": "dji", "label": "大疆摄像头", "availability": "available", "note": "画面留在手机本机，仅上传结构化事件"},
+    {"source": "video", "label": "本地视频文件", "availability": "available", "note": "用于开发与回放，不接入实时画面"},
+    {"source": "simulated", "label": "模拟事件", "availability": "available", "note": "脚本生成事件，界面标注「演示数据」"},
+]
+
+SOURCE_NOTES = {s["source"]: s["note"] for s in MEDIA_SOURCES}
+
+DECORATIONS = [
+    {"item_id": "scarf_red", "label": "红色围巾", "cost": 0},
+    {"item_id": "hat_wool", "label": "毛线帽", "cost": 60},
+    {"item_id": "bell_gold", "label": "小铜铃", "cost": 90},
+    {"item_id": "mat_window", "label": "窗边小垫", "cost": 120},
+]
+
+SEGMENT_TYPES = ("away", "alone", "return", "care", "sleep", "other")
+
+OBSERVE_RULES: dict[str, dict[str, Any]] = {
+    "away": {"mode": "observe", "requires_consent": True},
+    "alone": {"mode": "observe", "requires_consent": True},
+    "return": {"mode": "none", "requires_consent": False},
+    "care": {"mode": "care", "requires_consent": False},
+    "sleep": {"mode": "none", "requires_consent": False},
+    "other": {"mode": "none", "requires_consent": False},
 }
 
 
-def watch_for(segment_type: str) -> dict[str, Any]:
-    rule = WATCH_RULES.get(segment_type, WATCH_RULES["other"])
+def observe_for(seg_type: str) -> dict[str, Any]:
+    rule = OBSERVE_RULES.get(seg_type, OBSERVE_RULES["other"])
     return {"mode": rule["mode"], "enabled": False, "requires_consent": rule["requires_consent"]}
 
-PART_LABELS = {
-    "waist": "腰部",
-    "eye": "眼部",
-    "neck": "颈部",
-    "wrist": "手腕",
-    "other": "其他",
+
+# ---------------------------------------------------------------- 演示状态
+
+STATE: dict[str, Any] = {
+    "pet": {
+        "pet_id": "pet_demo",
+        "name": "团子",
+        "species": "cat",
+        "breed": "中华田园猫",
+        "age_years": 3,
+        "weight_kg": 4.2,
+        "neutered": True,
+        "avatar_style": "cat_orange",
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    },
+    "avatar": {
+        "state": "idle",
+        "state_label": "安静",
+        "affection": 62,
+        "points": 180,
+        "level": 4,
+        "decorations": [],
+        "last_change": None,
+        "simulated": True,
+        "updated_at": now_iso(),
+    },
+    # 累计获得积分只用于等级换算；装扮消费只扣可用 points，不降等级。
+    "lifetime_points": 180,
+    "active_source": "dji",
+    "events": [],
+    "tasks": [],
+    "anomalies": [],
+    "schedule": None,
+    "reminders": [],
+    # 已购装扮：付费道具首次装备即购买并扣分，之后可免费反复穿戴。
+    "purchased_decorations": [],
+    "event_counter": 5000,
+    "task_counter": 6000,
+    "anomaly_counter": 7000,
+    "reminder_counter": 8000,
+    "hypothesis": {
+        "hypothesis_id": "hy_4001",
+        "category": "action",
+        "variable": "care_play",
+        "statement": "活动减少可能与回家后互动偏晚有关",
+        "start_date": today_str(),
+        "day_index": 1,
+        "days_total": 3,
+        "status": "observing",
+        "next_candidate": "diet",
+    },
 }
+
+# 初始状态快照：供演示重置使用，避免答辩现场反复重启服务。
+INITIAL_STATE = deepcopy(STATE)
+
+
+def decoration_view() -> list[dict[str, Any]]:
+    equipped = set(STATE["avatar"]["decorations"])
+    purchased = set(STATE["purchased_decorations"])
+    return [
+        {
+            "item_id": d["item_id"],
+            "label": d["label"],
+            "cost": d["cost"],
+            # 免费道具视为天然拥有；付费道具需进入已购清单
+            "owned": d["cost"] == 0 or d["item_id"] in purchased,
+            "equipped": d["item_id"] in equipped,
+        }
+        for d in DECORATIONS
+    ]
+
+
+def avatar_view() -> dict[str, Any]:
+    return {**STATE["avatar"], "available_decorations": decoration_view()}
+
+
+def pending_tasks() -> list[dict[str, Any]]:
+    return [
+        t for t in STATE["tasks"]
+        if t["status"] == "pending" and day_of(t["due_at"]) == today_str()
+    ]
+
+
+def make_task(action_id: str, reason: str, event_id: str | None, bucket: str) -> dict[str, Any]:
+    action = ACTION_MAP[action_id]
+    STATE["task_counter"] += 1
+    return {
+        "task_id": f"tk_{STATE['task_counter']}",
+        "action_id": action_id,
+        "label": action["title"],
+        "reason": reason,
+        "source_event_id": event_id,
+        "visibility": "checkable" if action["checkable"] else "timer_only",
+        "duration_min": action["duration_min"],
+        "points": action["points"],
+        "status": "pending",
+        "due_at": now_iso(5 if bucket == "alert" else 120),
+        "simulated": True,
+    }
+
+
+def sync_avatar(task: dict[str, Any], affection_delta: int, points_delta: int) -> None:
+    avatar = STATE["avatar"]
+    avatar["affection"] = max(0, min(100, avatar["affection"] + affection_delta))
+    avatar["points"] += points_delta
+    STATE["lifetime_points"] += max(0, points_delta)
+    avatar["level"] = (STATE["lifetime_points"] + 60) // 60
+    avatar["last_change"] = {
+        "affection_delta": affection_delta,
+        "points_delta": points_delta,
+        "basis": f"任务「{task['label']}」完成，来源：{task['reason']}",
+        "task_id": task["task_id"],
+    }
+    avatar["updated_at"] = now_iso()
 
 
 # ---------------------------------------------------------------- 认证与档案
 
 @app.post(API + "/auth/demo-login")
 def demo_login() -> dict[str, Any]:
-    return ok(
-        {
-            "access_token": DEMO_TOKEN,
-            "token_type": "bearer",
-            "expires_in": 86400,
-            "user": {"user_id": "u_demo", "nickname": "演示用户"},
-        }
-    )
+    return ok({
+        "access_token": DEMO_TOKEN,
+        "token_type": "bearer",
+        "expires_in": 86400,
+        "user": {"user_id": "u_demo", "nickname": "演示用户"},
+    })
 
 
 @app.get(API + "/auth/me")
 def me() -> dict[str, Any]:
-    return ok(
-        {
-            "user_id": "u_demo",
-            "username": "demo",
-            "nickname": "演示用户",
-            "created_at": now_iso(),
-        }
-    )
+    return ok({"user_id": "u_demo", "user_name": "demo", "nickname": "演示用户", "created_at": now_iso()})
 
 
-@app.get(API + "/profile")
-def get_profile() -> dict[str, Any]:
-    return ok(STATE["profile"])
+@app.get(API + "/pets/current")
+def get_pet() -> dict[str, Any]:
+    return ok(STATE["pet"])
 
 
-@app.put(API + "/profile")
-def update_profile(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    profile = STATE["profile"]
-    for key in ("gender", "age", "height_cm", "weight_kg", "activity_level", "goal", "dietary_notes"):
+@app.put(API + "/pets/current")
+def update_pet(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    for key in ("name", "species", "breed", "age_years", "weight_kg", "neutered", "avatar_style"):
         if key in payload and payload[key] is not None:
-            profile[key] = payload[key]
-
-    # 粗算目标热量：不追求医学精度，只用于提示松紧
-    weight = float(profile["weight_kg"])
-    base = weight * 30
-    factor = {"low": 1.0, "moderate": 1.1, "high": 1.25}.get(profile["activity_level"], 1.1)
-    adjust = {"lose": -250, "maintain": 0, "gain": 200}.get(profile["goal"], 0)
-    profile["target_kcal"] = int(round(base * factor + adjust))
-    profile["updated_at"] = now_iso()
-    return ok(profile, "已保存")
+            STATE["pet"][key] = payload[key]
+    # 当前版本仅支持猫与狗，其他物种不予写入
+    if STATE["pet"].get("species") not in ("cat", "dog"):
+        STATE["pet"]["species"] = "cat"
+    STATE["pet"]["updated_at"] = now_iso()
+    return ok(STATE["pet"], "已保存")
 
 
-# ---------------------------------------------------------------- 菜品表
+# ---------------------------------------------------------------- 虚拟形象
 
-@app.get(API + "/dishes")
-def list_dishes(
-    canteen: str | None = None,
-    window: str | None = None,
-    keyword: str | None = None,
-    page: int = 1,
-    page_size: int = 50,
-) -> dict[str, Any]:
-    items = STATE["dishes"]
-    if canteen:
-        items = [d for d in items if d["canteen"] == canteen]
-    if window:
-        items = [d for d in items if d["window"] == window]
-    if keyword:
-        items = [
-            d
-            for d in items
-            if keyword in d["name"] or any(keyword in a for a in d["aliases"])
-        ]
-    total = len(items)
-    start = max(page - 1, 0) * page_size
-    return ok(
-        {
-            "items": items[start : start + page_size],
-            "page": page,
-            "page_size": page_size,
-            "total": total,
+@app.get(API + "/avatar")
+def get_avatar() -> dict[str, Any]:
+    return ok(avatar_view())
+
+
+@app.put(API + "/avatar/decorate")
+def decorate(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    item_id = payload.get("item_id")
+    item = next((d for d in DECORATIONS if d["item_id"] == item_id), None)
+    if item is None:
+        return fail(4001, "找不到该装扮道具")
+    equipped = bool(payload.get("equipped", True))
+    avatar = STATE["avatar"]
+    purchased = STATE["purchased_decorations"]
+    owned = item["cost"] == 0 or item_id in purchased
+
+    points_spent = 0
+    if equipped and not owned:
+        if avatar["points"] < item["cost"]:
+            return fail(4001, "积分不足，先完成照护任务")
+        # 首次购买：扣分并记入已购清单；之后穿戴免费
+        points_spent = item["cost"]
+        avatar["points"] -= points_spent
+        purchased.append(item_id)
+        avatar["last_change"] = {
+            "affection_delta": 0,
+            "points_delta": -points_spent,
+            "basis": f"兑换装扮「{item['label']}」",
+            "task_id": "",
         }
-    )
+        # 等级按累计获得积分计算，购买装扮不降级。
+    elif not equipped and owned:
+        # 卸下只是取消穿戴，不退款（道具已永久拥有）
+        pass
 
-
-@app.post(API + "/dishes")
-def create_dish(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    if not payload.get("name") or payload.get("kcal_per_100g") is None:
-        return fail(4001, "缺少 name 或 kcal_per_100g")
-
-    duplicate = any(
-        d["name"] == payload["name"] and d["window"] == payload.get("window")
-        for d in STATE["dishes"]
-    )
-    if duplicate:
-        return fail(4009, "同一食堂窗口下已存在同名菜品")
-
-    dish_id = f"d_{1000 + len(STATE['dishes']) + 1}"
-    dish = {
-        "dish_id": dish_id,
-        "canteen": payload.get("canteen", ""),
-        "window": payload.get("window", ""),
-        "name": payload["name"],
-        "aliases": payload.get("aliases", []),
-        "standard_portion_g": payload.get("standard_portion_g", 150),
-        "kcal_per_100g": payload["kcal_per_100g"],
-        "tags": payload.get("tags", []),
-        "image_url": None,
-        "verified": False,
-    }
-    STATE["dishes"].append(dish)
-    return ok({"dish_id": dish_id, "verified": False}, "添加成功")
-
-
-# ---------------------------------------------------------------- 饮食记录
-
-@app.post(API + "/meals/recognize")
-async def recognize_meal(
-    image: UploadFile | None = File(default=None),
-    canteen: str | None = Query(default=None),
-) -> dict[str, Any]:
-    """识别只返回候选菜品，不返回热量。
-
-    demo 模式：请求带 ?quality=low 时返回 4100，用于演示不可信时的点选回退。
-    """
-    if canteen == "__empty__":
-        return fail(4101, "尚未录入菜品表，无法进行候选匹配")
-
-    if image is not None:
-        raw = await image.read()
-        if len(raw) < 2048:
-            return fail(
-                4100,
-                "照片中的菜品无法可靠确认，请从菜品表点选",
-                {"photo_id": "p_5001", "reason": "low_quality", "candidates": []},
-            )
-
-    dishes = STATE["dishes"][:2]
-    return ok(
-        {
-            "photo_id": "p_5001",
-            "candidates": [
-                {
-                    "dish_id": d["dish_id"],
-                    "name": d["name"],
-                    "confidence": round(0.93 - i * 0.05, 2),
-                    "portion_hint": "standard",
-                }
-                for i, d in enumerate(dishes)
-            ],
-            "uncertain_areas": [],
-            "note": "识别结果仅用于确认菜品，热量在创建记录时由菜品表计算",
-        }
-    )
-
-
-def _dish_by_id(dish_id: str) -> dict[str, Any] | None:
-    return next((d for d in STATE["dishes"] if d["dish_id"] == dish_id), None)
-
-
-@app.post(API + "/meals")
-def create_meal(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    items_in = payload.get("items") or []
-    if not items_in:
-        return fail(4001, "items 至少需要 1 项")
-
-    items_out = []
-    subtotal = 0.0
-    for item in items_in:
-        dish = _dish_by_id(item.get("dish_id", ""))
-        if dish is None:
-            return fail(4004, f"菜品不存在：{item.get('dish_id')}")
-
-        ratio = float(item.get("portion_ratio", 1.0))
-        ratio = min(max(ratio, 0.3), 3.0)
-        kcal = round(dish["standard_portion_g"] * dish["kcal_per_100g"] / 100 * ratio)
-        subtotal += kcal
-        items_out.append(
-            {
-                "dish_id": dish["dish_id"],
-                "name": dish["name"],
-                "portion_ratio": ratio,
-                "kcal": kcal,
-                "estimated": ratio != 1.0,
-                "basis": "份量由用户调整，按标准份量折算" if ratio != 1.0 else "菜品表标准份量",
-            }
-        )
-
-    STATE["meal_counter"] += 1
-    meal_id = f"m_{STATE['meal_counter']}"
-    day = payload.get("date") or date_cls.today().isoformat()
-
-    meal = {
-        "meal_id": meal_id,
-        "date": day,
-        "meal_type": payload.get("meal_type", "lunch"),
-        "photo_id": payload.get("photo_id"),
-        "items": items_out,
-        "subtotal_kcal": int(round(subtotal)),
-        "note": payload.get("note", ""),
-        "created_at": now_iso(),
-    }
-    STATE["meals"].append(meal)
-
-    day_total = sum(m["subtotal_kcal"] for m in STATE["meals"] if m["date"] == day)
-    target = STATE["profile"]["target_kcal"]
-    suggestion = None
-    if day_total > target:
-        suggestion = {
-            "type": "activity",
-            "text": "今天摄入比目标多一些，饭后走一会儿。",
-            "action": {
-                "action_id": "act_walk",
-                "label": "饭后活动 15 分钟",
-                "duration_min": 15,
-            },
-        }
-
-    return ok(
-        {
-            "meal_id": meal_id,
-            "date": day,
-            "meal_type": meal["meal_type"],
-            "items": items_out,
-            "subtotal_kcal": meal["subtotal_kcal"],
-            "day_total_kcal": day_total,
-            "target_kcal": target,
-            "suggestion": suggestion,
-        },
-        "记录成功",
-    )
-
-
-@app.get(API + "/meals")
-def list_meals(date: str = Query(...)) -> dict[str, Any]:
-    meals = [
-        {
-            "meal_id": m["meal_id"],
-            "meal_type": m["meal_type"],
-            "subtotal_kcal": m["subtotal_kcal"],
-            "item_count": len(m["items"]),
-            "created_at": m["created_at"],
-        }
-        for m in STATE["meals"]
-        if m["date"] == date
-    ]
-    return ok({"date": date, "meals": meals})
-
-
-@app.get(API + "/meals/summary")
-def meal_summary(date: str = Query(...)) -> dict[str, Any]:
-    meals = [m for m in STATE["meals"] if m["date"] == date]
-    by_meal = {"breakfast": 0, "lunch": 0, "dinner": 0, "snack": 0}
-    for m in meals:
-        by_meal[m["meal_type"]] = by_meal.get(m["meal_type"], 0) + m["subtotal_kcal"]
-
-    total = sum(by_meal.values())
-    target = STATE["profile"]["target_kcal"]
-    exceeded_by = max(total - target, 0)
-    exceeded = exceeded_by > 0
-
-    # 热量只决定强度，不是超得越多练得越狠；分档由规则层给，前端不自行换算。
-    if exceeded_by > 800:
-        intensity_band = "ease_off"
-    elif exceeded_by >= 200:
-        intensity_band = "moderate"
-    elif exceeded_by > 0:
-        intensity_band = "light"
+    items = set(avatar["decorations"])
+    if equipped:
+        items.add(item_id)
     else:
-        intensity_band = "none"
-
-    return ok(
-        {
-            "date": date,
-            "total_kcal": total,
-            "target_kcal": target,
-            "remaining_kcal": max(target - total, 0),
-            "by_meal": by_meal,
-            "estimated_ratio": 0.33,
-            "exceeded": exceeded,
-            "exceeded_by_kcal": exceeded_by,
-            "intensity_band": intensity_band,
-            "suggestion": (
-                {
-                    "type": "activity",
-                    "text": (
-                        "今天别练太狠，明天一顿少 300，比现在多练半小时管用。"
-                        if intensity_band == "ease_off"
-                        else "今天摄入比目标多一些，饭后走一会儿。"
-                    ),
-                    "action": {
-                        "action_id": "act_walk",
-                        "label": "饭后活动 15 分钟",
-                        "duration_min": 15,
-                    },
-                }
-                if exceeded
-                else None
-            ),
-        }
-    )
+        items.discard(item_id)
+    avatar["decorations"] = [d["item_id"] for d in DECORATIONS if d["item_id"] in items]
+    avatar["updated_at"] = now_iso()
+    msg = f"已花 {points_spent} 积分购买并穿戴" if points_spent else ("已穿戴" if equipped else "已卸下")
+    return ok({**avatar_view(), "points_spent": points_spent}, msg)
 
 
-# ---------------------------------------------------------------- 情绪状态
+# ---------------------------------------------------------------- 形象建档（照片 → 专属皮肤）
 
-@app.post(API + "/moods")
-def create_mood(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    mood = payload.get("mood")
-    if mood not in ("good", "neutral", "tired"):
-        return fail(4001, "mood 取值应为 good / neutral / tired")
+@app.get(API + "/avatar/imagegen/status")
+def imagegen_status() -> dict[str, Any]:
+    """返回当前图生图服务状态，供前端决定显示「真实生成」还是「演示降级」。"""
+    return ok(imagegen.provider_status())
 
-    day_str = payload.get("date") or date_cls.today().isoformat()
+
+@app.post(API + "/avatar/hatch")
+def hatch_avatar(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """按参考照片孵化专属形象。
+
+    只接收 dataURL（前端本机照片/截帧），原始照片不落库、用完即删。
+    返回 skin.prefix，前端把它传给 AvatarSprite 即可换皮，骨架完全复用。
+    """
+    photos = payload.get("photos")
+    if not isinstance(photos, list) or not photos or not all(isinstance(p, str) for p in photos):
+        return fail(4001, "photos 需为非空 dataURL 数组")
+    species = payload.get("species", STATE["pet"]["species"])
+    if species not in ("cat", "dog"):
+        return fail(4001, "species 只能是 cat 或 dog")
+    label = str(payload.get("label") or "照片专属形象")[:40]
     try:
-        day = date_cls.fromisoformat(day_str)
-    except ValueError:
-        return fail(4001, "date 格式应为 YYYY-MM-DD")
-
-    existing = STATE["moods"].get(day_str)
-    if existing:
-        mood_id = existing["mood_id"]
-        existing.update({"mood": mood, "note": payload.get("note", "")})
-    else:
-        STATE["mood_counter"] += 1
-        mood_id = f"mo_{STATE['mood_counter']}"
-        STATE["moods"][day_str] = {
-            "mood_id": mood_id,
-            "date": day_str,
-            "mood": mood,
-            "note": payload.get("note", ""),
-        }
-
-    card = build_card(mood, day)
-    return ok(
-        {
-            "mood_id": mood_id,
-            "date": day_str,
-            "mood": mood,
-            "card": card,
-            "tone": CARD_POOL[mood]["tone"],
-            "notice": "状态由本人标记，只用于调整卡片文案与语气，不改提醒规则，不作情绪判断",
-        },
-        "记录成功",
-    )
+        result = imagegen.hatch(photos, species, label)
+    except (ValueError, RuntimeError) as exc:
+        return fail(4102, str(exc))
+    except Exception as exc:  # 第三方服务异常统一收敛，不让演示现场崩掉
+        return fail(4102, f"形象生成失败：{type(exc).__name__}")
+    # 记录到宠物档案，今日/宠物页都能读到当前皮肤前缀
+    STATE["pet"]["avatar_skin_prefix"] = result["skin"]["prefix"]
+    STATE["pet"]["updated_at"] = now_iso()
+    return ok(result, "形象已生成")
 
 
-@app.post(API + "/moods/{mood_id}/feedback")
-def mood_feedback(mood_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    fit = bool(payload.get("fit", True))
-    record = next((m for m in STATE["moods"].values() if m["mood_id"] == mood_id), None)
-    if record is None:
-        return fail(4004, "找不到该情绪记录")
+# ---------------------------------------------------------------- 画面来源
 
-    return ok(
-        {
-            "mood_id": mood_id,
-            "fit": fit,
-            "next_change": (
-                "下次会换一组文案和配图，档位不变"
-                if not fit
-                else "已记录，继续保持这一组风格"
-            ),
-        }
-    )
+@app.get(API + "/media/sources")
+def media_sources() -> dict[str, Any]:
+    return ok({"items": MEDIA_SOURCES, "active_source": STATE["active_source"]})
 
 
-# ---------------------------------------------------------------- 不适与舒缓
-
-@app.get(API + "/discomfort/dictionary")
-def discomfort_dictionary() -> dict[str, Any]:
-    return ok(
-        {
-            "parts": [{"code": k, "label": v} for k, v in PART_LABELS.items()],
-            "levels": [
-                {"code": 1, "label": "轻微", "hint": "略有感觉，不影响做事"},
-                {"code": 2, "label": "中等", "hint": "比较明显，想休息一下"},
-                {"code": 3, "label": "明显", "hint": "影响正常活动"},
-            ],
-            "notice": "仅提供通用缓解放松方法与就医提醒，不作诊断",
-        }
-    )
+@app.post(API + "/media/source")
+def set_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    source = payload.get("source")
+    if source not in SOURCE_NOTES:
+        return fail(4001, "source 取值不合法")
+    STATE["active_source"] = source
+    return ok({"source": source, "note": SOURCE_NOTES[source]})
 
 
-TRIGGER_ENUM = ("carrying", "long_sitting", "screen", "workout", "unknown")
-SCENE_ENUM = ("after_class", "dorm", "study", "night", "unknown")
+# ---------------------------------------------------------------- 事件与任务
+
+def _rule_behavior(hint: str | None) -> str:
+    """无真实画面时按固定序列或手动 hint 给出演示行为。"""
+    sequence = ("drinking", "low_activity", "near_hazard", "eating")
+    return hint or sequence[STATE["event_counter"] % len(sequence)]
 
 
-def _reason_for(part: str, context: dict[str, Any]) -> str:
-    """表达层只依据结构化三元组改写一句话；自述原文不进模型、不进日志。
-
-    初赛这里是固定模板，模型可用时由模型网关替换为同结构的输出，
-    返回的 method_id 不在固定库中一律丢弃。
-    """
-    trigger = context.get("trigger")
-    if trigger == "carrying":
-        return "搬东西之后腰容易紧，这个先放松，不用出力"
-    if trigger == "long_sitting":
-        return "坐得久了容易发紧，先站起来缓一缓"
-    if trigger == "screen":
-        return "盯屏幕时间长了，先让眼睛歇一会儿"
-    return f"{PART_LABELS.get(part, '这里')}记了一次，先做个不用出力的"
-
-
-@app.post(API + "/discomforts")
-def create_discomfort(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    part = payload.get("part")
-    level = payload.get("level")
-    if part not in PART_LABELS:
-        return fail(4001, "part 取值不合法")
-    if level not in (1, 2, 3):
-        return fail(4001, "level 取值应为 1 / 2 / 3")
-
-    context = payload.get("context") or {}
-    if context.get("trigger") and context["trigger"] not in TRIGGER_ENUM:
-        return fail(4001, "context.trigger 取值不合法")
-    if context.get("scene") and context["scene"] not in SCENE_ENUM:
-        return fail(4001, "context.scene 取值不合法")
-
-    STATE["discomfort_counter"] += 1
-    record_id = f"dc_{STATE['discomfort_counter']}"
-    day = payload.get("date") or date_cls.today().isoformat()
-
-    methods = [
-        dict(m)
-        for m in RELIEF_METHODS.get(part, RELIEF_METHODS["other"])
-        if level in m["suitable_levels"]
-    ] or [dict(m) for m in RELIEF_METHODS["other"]]
-    for method in methods:
-        method["reason"] = _reason_for(part, context)
-
-    # 只保存结构化字段；自述原文不上传、不落库。
-    STATE["discomforts"].append(
-        {
-            "record_id": record_id,
-            "date": day,
-            "part": part,
-            "level": level,
-            "context": context,
-            "completed": False,
-        }
-    )
-
-    STATE["reminder_counter"] += 1
-    reminder = {
-        "reminder_id": f"r_{STATE['reminder_counter']}",
-        "type": "activity",
-        "label": f"{PART_LABELS[part]}放松 {methods[0]['duration_min']} 分钟",
-        "due_at": now_iso(3),
-        "status": "pending",
-        "source": "discomfort",
-        "silent": False,
-        "delivered_at": None,
-        "related_id": record_id,
-    }
-    STATE["reminders"].append(reminder)
-
-    # 硬规则：同部位连续 3 天且程度未下降 -> 就医提示
-    same_part_days = {
-        d["date"]
-        for d in STATE["discomforts"]
-        if d["part"] == part and d["level"] >= level
-    }
-    alert = None
-    if len(same_part_days) >= 3:
-        alert = {
-            "type": "seek_care",
-            "text": f"{PART_LABELS[part]}不适已连续记录 {len(same_part_days)} 天且没有缓解，建议去校医院看看。",
-            "reason": f"连续 {len(same_part_days)} 天同部位、程度未下降",
-            "action": None,
-        }
-
-    return ok(
-        {
-            "record_id": record_id,
-            "matched_methods": methods,
-            "reminder": {
-                "reminder_id": reminder["reminder_id"],
-                "label": reminder["label"],
-                "due_at": reminder["due_at"],
-            },
-            "alert": alert,
-            "activity_entry": {
-                "label": "想活动一下？",
-                "hint": "三分钟，不弯腰的",
-                "filters": {"part": part, "avoid": ["bend", "jump"]},
-            },
-            "notice": "动作来自固定方法库，表达层只负责挑选与措辞；不生成新动作，不解释病因",
-        },
-        "记录成功",
-    )
-
-
-@app.get(API + "/relief-methods")
-def relief_methods(
-    part: str | None = None,
-    level: int | None = None,
-    category: str | None = None,
-    exclude: str | None = None,
-    space: str | None = None,
+def build_event(
+    behavior: str,
+    *,
+    reason: str | None = None,
+    confidence: float | None = None,
+    ai_generated: bool = False,
 ) -> dict[str, Any]:
-    """7.3 动作库：不适匹配、换一个与运动推荐共用同一份固定库。"""
-    if category == "activity":
-        items = [dict(m) for m in ACTIVITY_METHODS]
-    elif category == "relief":
-        items = [dict(m) for group in RELIEF_METHODS.values() for m in group]
-    else:
-        items = [dict(m) for group in RELIEF_METHODS.values() for m in group]
-        items += [dict(m) for m in ACTIVITY_METHODS]
+    """构造并入库一条事件。
 
-    if part:
-        label = PART_LABELS.get(part, "").replace("部", "")
+    规则识别与 AI 识别共用这个出口：字段结构完全一致，只是
+    reason / confidence / ai_generated 的来源不同。下游 confirm_event、
+    证据链、三日验证都不需要区分事件是规则来的还是模型来的。
+    """
+    STATE["event_counter"] += 1
+    bucket = "alert" if behavior in ALERT_BEHAVIORS else "watch"
+    event = {
+        "event_id": f"ev_{STATE['event_counter']}",
+        "behavior_code": behavior,
+        "confidence": confidence if confidence is not None else (0.78 if bucket == "alert" else 0.86),
+        "bucket": bucket,
+        "reason": reason or f"{BEHAVIOR_LABEL[behavior]}：{BEHAVIOR_REASON[behavior]}",
+        "evidence_ref": f"frame_{STATE['event_counter']}",
+        "source": STATE["active_source"],
+        "simulated": not ai_generated,
+        "ai_generated": ai_generated,
+        "detected_at": now_iso(),
+        "suggested_action_ids": BEHAVIOR_TO_ACTIONS[behavior],
+    }
+    STATE["events"].insert(0, event)
+    return event
+
+
+@app.post(API + "/events/detect")
+def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    """接收本机判定后的结构化事件，不接收画面。
+
+    hint 用于无设备时指定演示行为；证据不足返回 4100，不生成任务。
+    """
+    hint = payload.get("hint")
+    behavior = _rule_behavior(hint)
+    if behavior not in BEHAVIOR_LABEL:
+        return fail(4001, "hint 取值不合法")
+    if behavior == "unknown":
+        STATE["event_counter"] += 1
+        return fail(4100, "证据不足，不生成任务", {"reason": "low_confidence", "candidates": []})
+    return ok(build_event(behavior))
+
+
+# ---------------------------------------------------------------- 大模型能力（统一网关）
+
+@app.get(API + "/ai/status")
+def ai_status() -> dict[str, Any]:
+    """当前 AI 服务状态：真实模型 or 规则降级（不泄露 Key）。"""
+    return ok(ai.provider_status())
+
+
+@app.post(API + "/ai/recognize")
+def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    """用 VLM 判定一帧画面里的宠物行为。
+
+    frame 是本机抓帧产生的 dataURL，用完即弃、不落库；没配 Key 或没有可用
+    画面时自动退回固定规则，返回结构与 /events/detect 完全一致的事件。
+    证据不足（unknown / 低置信度）统一走 4100，不生成任务。
+    """
+    hint = payload.get("hint")
+    species = payload.get("species", STATE["pet"]["species"])
+    if species not in ("cat", "dog"):
+        return fail(4001, "species 只能是 cat 或 dog")
+    frame = payload.get("frame")
+    if frame is not None and (not isinstance(frame, str) or len(frame) > 8_000_000):
+        return fail(4001, "frame 需为合法 dataURL 且不超过 8MB")
+
+    result = ai.recognize(frame, species, hint)
+    if result is None:
+        # 降级：沿用规则识别，行为与未接入大模型时完全一致，演示不翻车
+        behavior = _rule_behavior(hint)
+        if behavior not in BEHAVIOR_LABEL:
+            return fail(4001, "hint 取值不合法")
+        if behavior == "unknown":
+            STATE["event_counter"] += 1
+            return fail(4100, "证据不足，不生成任务", {"reason": "low_confidence", "candidates": []})
+        return ok({
+            "event": build_event(behavior),
+            "degraded": True,
+            "provider": "demo",
+            "notice": "未配置视觉模型，已按固定规则给出演示判定；配置 Key 后由 VLM 读画面判定。",
+        })
+
+    behavior = result["behavior_code"]
+    confidence = result["confidence"]
+    if behavior == "unknown" or confidence < 0.5:
+        STATE["event_counter"] += 1
+        return fail(
+            4100, "证据不足，不生成任务",
+            {"reason": "low_confidence", "candidates": [], "model_reason": result["reason"]},
+        )
+    event = build_event(
+        behavior,
+        reason=f"{BEHAVIOR_LABEL[behavior]}：{result['reason']}",
+        confidence=confidence,
+        ai_generated=True,
+    )
+    return ok({
+        "event": event,
+        "degraded": False,
+        "provider": ai.provider_status()["active"],
+        "notice": "行为码、置信度与依据文本由视觉语言模型生成，已落入证据链。",
+    })
+
+
+def _ai_context() -> dict[str, Any]:
+    """把今日结构化数据组装成 LLM 输入；不传原始画面、不传用户隐私。"""
+    day = today_str()
+    return {
+        "pet": STATE["pet"],
+        "events": [
+            {"behavior_code": e["behavior_code"], "bucket": e["bucket"], "reason": e["reason"]}
+            for e in STATE["events"] if day_of(e["detected_at"]) == day
+        ],
+        "anomalies": [dict(a) for a in STATE["anomalies"]],
+        "pending": len(pending_tasks()),
+        "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
+        "actions": [a["title"] for a in CARE_ACTIONS],
+        "hypothesis": STATE["hypothesis"],
+    }
+
+
+@app.get(API + "/ai/care-advice")
+def ai_care_advice() -> dict[str, Any]:
+    """生成今日照护建议与每日手记；降级时返回固定规则文案。"""
+    result = ai.care_advice(_ai_context())
+    if result is None:
+        return ok({
+            "headline": f"{STATE['pet']['name']}今天有 {len(pending_tasks())} 件照护待办",
+            "advice": "先完成排在最上面的那件照护任务，做完再看它的状态变化。",
+            "note": "今天记录的每一件事都写明了依据，形象的变化也有据可查。没有异常就照常陪它，一次只调整一处，继续观察就好。",
+            "model": "rules",
+            "provider": "demo",
+            "degraded": True,
+            "notice": "未配置大模型，当前展示固定规则文案；配置 Key 后按今日数据生成个性化手记。",
+        })
+    return ok({**result, "degraded": False, "notice": "今日概括、建议与手记由大模型依据结构化事件生成。"})
+
+
+# 降级台词：按形象状态给一句固定的日常对白，不描述病痛、不催主人。
+FALLBACK_LINES = {
+    "idle": "我在窗边趴一会儿，你忙你的。",
+    "eating": "水碗刚换过，我正吃着呢。",
+    "sleeping": "光线刚好，我先睡一小会儿。",
+    "playing": "刚活动完一圈，还想再玩会儿。",
+    "alert": "外面有点动静，我盯一会儿就回来。",
+    "abnormal": "我今天动静少了些，你回来多看我两眼。",
+}
+
+
+@app.get(API + "/ai/anomaly-note")
+def ai_anomaly_note() -> dict[str, Any]:
+    """异常趋势叙述：只描述记录走势与观察提示，不下诊断、不作结论。"""
+    records = [dict(a) for a in STATE["anomalies"]]
+    context = {
+        "pet": STATE["pet"],
+        "records": records,
+        "days": 7,
+        "actions": [a["title"] for a in CARE_ACTIONS],
+    }
+    result = ai.anomaly_note(context)
+    if result is None:
+        # 规则降级：只陈述可数事实，结论一律留给主人与兽医。
+        if not records:
+            trend = "最近还没有异常记录"
+            note = "继续按现在的照护节奏走，每天收口一处就够。"
+            advice = "保持日常观察，不必额外增加动作。"
+        else:
+            behaviors = {a["behavior_code"] for a in records}
+            days = {a["date"] for a in records}
+            top = max(behaviors, key=lambda b: sum(1 for a in records if a["behavior_code"] == b))
+            trend = f"最近记录 {len(records)} 条异常，涉及 {len(days)} 天，{BEHAVIOR_LABEL[top]}最多"
+            note = (
+                "记录还少，先继续观察，一次只调整一处。"
+                if len(records) < 2
+                else "记录已按日期归档，可对照回顾；系统不作病因判断。"
+            )
+            advice = "按固定动作库先做观察与陪伴，程度重或连续多天再联系兽医。"
+        return ok({
+            "trend": trend,
+            "note": note,
+            "advice": advice,
+            "model": "rules",
+            "provider": "demo",
+            "degraded": True,
+            "notice": (
+                # 没记录时模型无从叙述，但别把「还没有异常」说成「没配 Key」
+                "最近没有异常记录，先给通用观察提示；出现记录后由大模型写趋势叙述。"
+                if ai.provider_status()["active"] != "demo"
+                else "未配置大模型，当前用规则汇总异常记录；配置 Key 后由模型写成趋势叙述。"
+            ),
+        })
+    return ok({**result, "degraded": False, "notice": "趋势叙述由大模型依据异常记录生成，仅描述走势，不作诊断。"})
+
+
+@app.get(API + "/ai/pet-line")
+def ai_pet_line() -> dict[str, Any]:
+    """形象台词：一句当下的日常对白，用于形象区展示。"""
+    avatar = STATE["avatar"]
+    day = today_str()
+    stamp = now_iso()
+    context = {
+        "pet": STATE["pet"],
+        "state_label": avatar["state_label"],
+        "pending": len(pending_tasks()),
+        "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
+        "events": [BEHAVIOR_LABEL[e["behavior_code"]] for e in STATE["events"] if day_of(e["detected_at"]) == day][:5],
+        "hour": int(stamp[11:13]) if len(stamp) > 13 else 12,
+    }
+    result = ai.pet_line(context)
+    if result is None:
+        return ok({
+            "line": FALLBACK_LINES.get(avatar["state"], FALLBACK_LINES["idle"]),
+            "mood": "calm",
+            "model": "rules",
+            "provider": "demo",
+            "degraded": True,
+            "notice": "未配置大模型，当前展示固定台词；配置 Key 后按当日状态生成。",
+        })
+    return ok({**result, "degraded": False, "notice": "台词由大模型依据形象状态与今日记录生成。"})
+
+
+def _plan_item(action_id: str, reason: str, priority: int, source: str) -> dict[str, Any]:
+    action = ACTION_MAP[action_id]
+    return {
+        "action_id": action_id,
+        "title": action["title"],
+        "reason": reason,
+        "duration_min": action["duration_min"],
+        "points": action["points"],
+        "priority": priority,
+        "source": source,
+    }
+
+
+@app.get(API + "/ai/task-plan")
+def ai_task_plan() -> dict[str, Any]:
+    """由大模型从**固定动作库**里挑选今日任务。
+
+    模型只做挑选与理由说明，动作标题、时长、积分一律取自库，
+    因此下游确认、结算、三日验证与规则推荐完全一致。
+    """
+    day = today_str()
+    events = [e for e in STATE["events"] if day_of(e["detected_at"]) == day]
+    anomalies = [a for a in STATE["anomalies"] if a["date"] == day]
+    pending = pending_tasks()
+    library = [
+        {
+            "action_id": a["action_id"],
+            "title": a["title"],
+            "duration_min": a["duration_min"],
+            "tags": a["tags"],
+        }
+        for a in CARE_ACTIONS
+        if STATE["pet"]["species"] in a["species"]
+    ]
+    context = {
+        "pet": STATE["pet"],
+        "events": [BEHAVIOR_LABEL[e["behavior_code"]] for e in events],
+        "anomalies": [f"{BEHAVIOR_LABEL[a['behavior_code']]}（程度 {a['level']}）" for a in anomalies],
+        "pending": len(pending),
+        "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
+        "library": library,
+        "pending_actions": [t["action_id"] for t in pending],
+    }
+    picked = ai.plan_tasks(context)
+    if picked is None:
+        # 规则降级：按今日事件分档映射到固定动作库，不做任何推断
+        ids: list[str] = []
+        for e in sorted(events, key=lambda x: 0 if x["bucket"] == "alert" else 1):
+            for aid in e.get("suggested_action_ids") or []:
+                if aid in ACTION_MAP and aid not in ids:
+                    ids.append(aid)
+        for aid in ("care_water_refresh", "care_play", "care_groom"):
+            if len(ids) >= 3:
+                break
+            if aid in ACTION_MAP and aid not in ids:
+                ids.append(aid)
         items = [
-            m for m in items
-            if "全身" in m["parts"] or any(label and label in p for p in m["parts"])
+            _plan_item(aid, "按今日事件分档与固定动作库匹配", i + 1, "rules")
+            for i, aid in enumerate(ids[:3])
         ]
-    if level is not None:
-        items = [m for m in items if level in m["suitable_levels"]]
-    if space:
-        items = [m for m in items if m["space"] == space]
+        return ok({
+            "items": items,
+            "degraded": True,
+            "provider": "demo",
+            "notice": "未配置大模型，任务由规则按事件分档匹配；配置 Key 后由模型从同一动作库挑选。",
+        })
+
+    items = [
+        _plan_item(p["action_id"], p["reason"], i + 1, "llm")
+        for i, p in enumerate(picked)
+    ]
+    return ok({
+        "items": items,
+        "degraded": False,
+        "provider": ai.provider_status()["active"],
+        "notice": "任务由大模型从固定动作库挑选，动作标题、时长与积分仍取自库内定义。",
+    })
+
+
+@app.post(API + "/ai/task-plan/adopt")
+def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """采纳一条模型挑选的任务。同一天同一动作只建一次，重复采纳返回已有任务。"""
+    action_id = payload.get("action_id")
+    if action_id not in ACTION_MAP:
+        return fail(4001, "action_id 取值不合法")
+    if STATE["pet"]["species"] not in ACTION_MAP[action_id]["species"]:
+        return fail(4001, "该动作不适用于当前宠物")
+
+    day = today_str()
+    for task in STATE["tasks"]:
+        if task["action_id"] == action_id and task["status"] == "pending" and day_of(task["due_at"]) == day:
+            return ok({"task": task, "reused": True}, "该任务已在待办中")
+
+    reason = str(payload.get("reason") or "").strip()[:60] or "由大模型从固定动作库挑选"
+    task = make_task(action_id, reason, None, "watch")
+    STATE["tasks"].append(task)
+    return ok({"task": task, "reused": False})
+
+
+@app.get(API + "/events/today")
+def events_today(date: str | None = None) -> dict[str, Any]:
+    day = date or today_str()
+    items = [e for e in STATE["events"] if day_of(e["detected_at"]) == day]
+    return ok({"date": day, "items": items})
+
+
+@app.post(API + "/events/{event_id}/confirm")
+def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    event = next((e for e in STATE["events"] if e["event_id"] == event_id), None)
+    if event is None:
+        return fail(4004, "找不到该事件")
+
+    action_id = payload.get("action_id")
+    if action_id not in ACTION_MAP:
+        return fail(4001, "action_id 不在固定动作库")
+
+    corrected = payload.get("corrected_behavior")
+    if corrected:
+        if corrected not in BEHAVIOR_LABEL:
+            return fail(4001, "corrected_behavior 取值不合法")
+        event["behavior_code"] = corrected
+
+    # 幂等：同一个事件重复确认（双击、网络重试、前端重放）只应产生一条任务。
+    # 否则同一行为会重复入队，完成后还会重复加分，三日验证的计数也会失真。
+    for existing in STATE["tasks"]:
+        if existing.get("source_event_id") == event_id:
+            if existing["status"] == "pending":
+                return ok({"task": existing, "avatar": avatar_view(), "reused": True},
+                          "该事件已确认，任务已在待办中")
+            # 已完成的就别再建新任务，如实返回既有结果
+            return ok({"task": existing, "avatar": avatar_view(), "reused": True},
+                      "该事件已确认过，任务已完成")
+
+    reason = (
+        f"来自「{BEHAVIOR_LABEL[event['behavior_code']]}」事件：{event['reason']}"
+        + ("（主人已纠正行为判定）" if corrected else "")
+    )
+    task = make_task(action_id, reason, event_id, event["bucket"])
+    STATE["tasks"].insert(0, task)
+    return ok({"task": task, "avatar": avatar_view()})
+
+
+@app.get(API + "/tasks/recommend")
+def recommend(date: str | None = None) -> dict[str, Any]:
+    """推荐在前：先过滤再排序，给 2–3 个选项；本接口绝不打开摄像头。"""
+    # 推荐只是「候选预览」，不入状态、不消耗任务计数器，
+    # 用户点确认时才由 confirm_event 生成正式任务，避免计数器空转。
+    preview_reason = "按今日事件与异常记录排序生成，没有对应事件时作为常规照护选项"
+    options = []
+    for i, action_id in enumerate(("care_play", "care_water_refresh", "care_observe"), start=1):
+        action = ACTION_MAP[action_id]
+        options.append({
+            "task_id": f"tk_preview_{i:02d}",
+            "action_id": action_id,
+            "label": action["title"],
+            "reason": preview_reason,
+            "source_event_id": None,
+            "visibility": "checkable" if action["checkable"] else "timer_only",
+            "duration_min": action["duration_min"],
+            "points": action["points"],
+            "status": "pending",
+            "due_at": now_iso(120),
+            "simulated": True,
+        })
+    return ok({
+        "date": date or today_str(),
+        "basis": "先按事件分档过滤，再按照护动作时长与未完成情况排序；推荐在前，执行在后。",
+        "options": options,
+    })
+
+
+@app.post(API + "/tasks/{task_id}/complete")
+def complete_task(task_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    task = next((t for t in STATE["tasks"] if t["task_id"] == task_id), None)
+    if task is None:
+        return fail(4004, "找不到该任务")
+    if task["status"] != "pending":
+        return fail(4002, "该任务已结算，不能重复领取积分")
+    alert_source = any(
+        e["event_id"] == task["source_event_id"] and e["bucket"] == "alert" for e in STATE["events"]
+    )
+    affection_delta = 5 if alert_source else 3
+    task["status"] = "done"
+    sync_avatar(task, affection_delta, task["points"])
+    return ok(
+        {
+            "task_id": task_id,
+            "status": task["status"],
+            "affection_delta": affection_delta,
+            "points_delta": task["points"],
+            "avatar": avatar_view(),
+            "verification_link": {"category": "action", "variable": task["action_id"]},
+        },
+        "已完成",
+    )
+
+
+@app.post(API + "/tasks/{task_id}/skip")
+def skip_task(task_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    task = next((t for t in STATE["tasks"] if t["task_id"] == task_id), None)
+    if task is None:
+        return fail(4004, "找不到该任务")
+    if task["status"] != "pending":
+        return fail(4002, "该任务已结算，不能重复略过")
+    task["status"] = "skipped"
+    return ok({
+        "task_id": task_id,
+        "status": task["status"],
+        "tomorrow_change": "这条任务已略过，明日的同类提醒会往后放",
+    })
+
+
+# ---------------------------------------------------------------- 照护动作库与异常
+
+@app.get(API + "/care-actions")
+def care_actions(
+    category: str | None = None,
+    species: str | None = None,
+    exclude: str | None = None,
+) -> dict[str, Any]:
+    items = [dict(a) for a in CARE_ACTIONS]
+    if category:
+        items = [a for a in items if a["category"] == category]
+    if species:
+        items = [a for a in items if species in a["species"]]
     if exclude:
         excluded = {x.strip() for x in exclude.split(",")}
-        items = [m for m in items if m["method_id"] not in excluded]
-
+        items = [a for a in items if a["action_id"] not in excluded]
     return ok({"items": items, "total": len(items)})
 
 
-@app.post(API + "/discomforts/{record_id}/complete")
-def complete_discomfort(record_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    record = next((d for d in STATE["discomforts"] if d["record_id"] == record_id), None)
-    if record is None:
-        return fail(4004, "找不到该不适记录")
-    record["completed"] = bool(payload.get("completed", True))
-    return ok(
-        {
-            "record_id": record_id,
-            "completed": record["completed"],
-            "feedback": payload.get("feedback", "same"),
+@app.get(API + "/anomalies/dictionary")
+def anomaly_dictionary() -> dict[str, Any]:
+    return ok({
+        "behaviors": [{"code": k, "label": v} for k, v in BEHAVIOR_LABEL.items() if k != "unknown"],
+        "levels": [
+            {"code": 1, "label": "轻微", "hint": "偶尔出现，暂不影响进食与活动"},
+            {"code": 2, "label": "中等", "hint": "一天内多次出现，值得关注"},
+            {"code": 3, "label": "明显", "hint": "持续出现或影响正常活动"},
+        ],
+        "notice": "仅提供通用照护建议与观察提示，不作诊断，不涉及用药。",
+    })
+
+
+@app.post(API + "/anomalies")
+def create_anomaly(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    behavior = payload.get("behavior_code")
+    level = payload.get("level")
+    if behavior not in BEHAVIOR_LABEL or behavior == "unknown":
+        return fail(4001, "behavior_code 取值不合法")
+    if level not in (1, 2, 3):
+        return fail(4001, "level 取值应为 1 / 2 / 3")
+
+    STATE["anomaly_counter"] += 1
+    STATE["anomalies"].append({"behavior_code": behavior, "level": level, "date": today_str()})
+
+    if behavior == "vomiting":
+        action_ids = ["care_observe"]
+    elif behavior == "low_activity":
+        action_ids = ["care_play", "care_observe"]
+    else:
+        action_ids = ["care_groom", "care_observe"]
+    actions = [dict(ACTION_MAP[a]) for a in action_ids]
+
+    same_days = {
+        a["date"] for a in STATE["anomalies"]
+        if a["behavior_code"] == behavior and a["level"] >= level
+    }
+    alert = None
+    if level >= 3 or len(same_days) >= 3:
+        alert = {
+            "type": "seek_vet",
+            "text": f"{BEHAVIOR_LABEL[behavior]}已连续 {len(same_days)} 天记录且没有缓解，建议联系兽医。",
+            "reason": f"连续 {len(same_days)} 天同行为、程度未下降，或单次程度为明显",
         }
+
+    STATE["reminder_counter"] += 1
+    reminder = {
+        "reminder_id": f"rm_{STATE['reminder_counter']}",
+        "label": actions[0]["title"],
+        "due_at": now_iso(3),
+    }
+    context = payload.get("context") or {}
+    trigger_hint = (
+        "近期更换过食物，优先记录饮食变化。"
+        if context.get("trigger") == "new_food" else "不解释病因，不生成新动作。"
     )
+    return ok({
+        "record_id": f"an_{STATE['anomaly_counter']}",
+        "matched_actions": actions,
+        "reminder": reminder,
+        "alert": alert,
+        "notice": f"照护动作来自固定库，按结构化语境挑选；{trigger_hint}",
+    })
 
 
-# ---------------------------------------------------------------- 计划与提醒
-
-SEGMENT_TYPES = ("class", "exam", "study", "work", "workout", "meal", "rest", "other")
-VALID_POSE_KEYS = {m["pose_key"] for m in ACTIVITY_METHODS if m["pose_key"]}
-
+# ---------------------------------------------------------------- 计划与验证
 
 @app.post(API + "/schedules")
 def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    raw_items = payload.get("items") or []
     items = []
-    for item in raw_items:
+    for item in payload.get("items") or []:
         if not item.get("start") or not item.get("end"):
             return fail(4001, "每个安排都需要 start 与 end")
         if item["end"] <= item["start"]:
@@ -950,450 +1003,99 @@ def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         seg_type = item.get("type", "other")
         if seg_type not in SEGMENT_TYPES:
             return fail(4001, "items[].type 取值不合法")
-        # meal 段由后端按 meal_windows 自动生成，用户提交的同类型条目直接忽略，避免时间轴重复餐次
-        if seg_type == "meal":
-            continue
-        routine = item.get("routine") or []
-        for step in routine:
-            if step.get("pose_key") not in VALID_POSE_KEYS:
-                return fail(4001, f"routine 中的 pose_key 不在固定动作库：{step.get('pose_key')}")
-        items.append({**item, "type": seg_type, "routine": routine})
-
-    has_workout = any(i["type"] == "workout" for i in items)
-    meal_windows = {
-        "breakfast": {"start": "07:00", "end": "07:40"},
-        "lunch": {"start": "11:30", "end": "12:20"},
-        "dinner": (
-            {"start": "17:30", "end": "18:20"}
-            if has_workout
-            else {"start": "18:10", "end": "18:50"}
-        ),
-    }
-    STATE["schedule"] = {"items": items, "meal_windows": meal_windows, "has_workout": has_workout}
-
-    return ok(
-        {
-            "schedule_id": "s_9001",
-            "meal_windows": meal_windows,
-            "dinner_shifted": has_workout,
-            "shift_reason": "当日有身体活动时段，晚餐窗口前移" if has_workout else None,
+        items.append({"type": seg_type, "title": item.get("title", ""), "start": item["start"], "end": item["end"]})
+    STATE["schedule"] = items
+    return ok({
+        "schedule_id": "sc_9001",
+        "windows": {
+            "morning": {"start": "07:00", "end": "07:30"},
+            "evening": {"start": "18:30", "end": "19:00"},
         },
-        "已生成计划",
-    )
+        "note": "照护窗口按宠物日常作息预填，可修改；睡眠段静默且不开画面采集。",
+    }, "已生成计划")
 
 
 @app.get(API + "/plans/today")
 def plans_today() -> dict[str, Any]:
-    schedule = STATE["schedule"]
-    segments: list[dict[str, Any]] = []
-    meal_plan: list[dict[str, Any]] = []
-
-    if schedule:
-        for idx, item in enumerate(schedule["items"], start=1):
-            segment = {
-                "segment_id": f"sg_{idx:02d}",
-                "start": item["start"],
-                "end": item["end"],
-                "type": item["type"],
-                "title": item.get("title", ""),
-                "quiet": item["type"] in ("class", "exam"),
-                "watch": watch_for(item["type"]),
-            }
-            if item["type"] == "workout":
-                segment["workout_id"] = "wo_9001"
-                segment["routine"] = item.get("routine") or [
-                    {"pose_key": "plank", "sets": 3, "target_sec": 40}
-                ]
-            segments.append(segment)
-
-        meal_titles = {"lunch": "午餐", "dinner": "晚餐"}
-        for offset, (meal_type, title) in enumerate(meal_titles.items(), start=1):
-            window = schedule["meal_windows"][meal_type]
-            segments.append(
-                {
-                    "segment_id": f"sg_{len(schedule['items']) + offset:02d}",
-                    "start": window["start"],
-                    "end": window["end"],
-                    "type": "meal",
-                    "title": title,
-                    "quiet": False,
-                    "watch": watch_for("meal"),
-                }
-            )
-            meal_plan.append(
-                {
-                    "meal_type": meal_type,
-                    "suggestion": (
-                        "身体活动前吃，份量比平时略少"
-                        if meal_type == "dinner" and schedule["has_workout"]
-                        else "按食堂菜品表搭配一荤一素"
-                    ),
-                }
-            )
-        segments.sort(key=lambda s: s["start"])
-        # 排序后重新编号，保证 segment_id 与时间顺序一致；前端按 id 记授权更直观
-        for i, segment in enumerate(segments, start=1):
-            segment["segment_id"] = f"sg_{i:02d}"
-        STATE["segment_index"] = {s["segment_id"]: s["type"] for s in segments}
-    else:
-        STATE["segment_index"] = {}
-
-    return ok(
-        {
-            "date": date_cls.today().isoformat(),
-            "segments": segments,
-            "meal_plan": meal_plan,
-        }
-    )
-
-
-@app.get(API + "/reminders")
-def list_reminders(date: str | None = None, status: str | None = None) -> dict[str, Any]:
-    items = STATE["reminders"]
-    if status:
-        items = [r for r in items if r["status"] == status]
-    return ok(
-        {
-            "items": [
-                {
-                    "reminder_id": r["reminder_id"],
-                    "type": r["type"],
-                    "label": r["label"],
-                    "due_at": r["due_at"],
-                    "status": r["status"],
-                    "source": r["source"],
-                    "silent": r["silent"],
-                }
-                for r in items
-            ]
-        }
-    )
-
-
-def _find_reminder(reminder_id: str) -> dict[str, Any] | None:
-    return next((r for r in STATE["reminders"] if r["reminder_id"] == reminder_id), None)
-
-
-@app.post(API + "/reminders/{reminder_id}/complete")
-def complete_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    reminder = _find_reminder(reminder_id)
-    if reminder is None:
-        return fail(4004, "找不到该提醒")
-    reminder["status"] = "done"
-    return ok(
-        {
-            "reminder_id": reminder_id,
-            "status": "done",
-            "streak_days": 4,
-            "tomorrow_change": "明天的起身提醒间隔不变",
-        }
-    )
-
-
-@app.post(API + "/reminders/{reminder_id}/skip")
-def skip_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    reminder = _find_reminder(reminder_id)
-    if reminder is None:
-        return fail(4004, "找不到该提醒")
-    reminder["status"] = "skipped"
-    return ok(
-        {
-            "reminder_id": reminder_id,
-            "status": "skipped",
-            "tomorrow_change": "明天这条提醒会往后放 10 分钟",
-        }
-    )
-
-
-@app.post(API + "/reminders/{reminder_id}/deliver")
-def deliver_reminder(reminder_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    reminder = _find_reminder(reminder_id)
-    if reminder is None:
-        return fail(4004, "找不到该提醒")
-    channel = payload.get("channel", "in_app")
-    if channel not in ("in_app", "local_notification", "haptic"):
-        return fail(4001, "channel 取值不合法")
-    delivered_at = payload.get("delivered_at") or now_iso()
-    reminder["delivered_at"] = delivered_at
-    return ok(
-        {
-            "reminder_id": reminder_id,
-            "delivered_at": delivered_at,
-            "delivery_status": "shown",
-            # 初赛用手机本机震动等价模拟手表震动协议，不宣称已支持 WearOS
-            "simulated": bool(payload.get("simulated", channel == "haptic")),
-        }
-    )
-
-
-@app.post(API + "/signals/passive")
-def passive_signal(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    signal_type = payload.get("signal_type")
-    if signal_type not in ("posture", "eye", "inactivity", "screen_time_long", "calendar_busy"):
-        return fail(4001, "signal_type 取值不合法")
-    bucket = payload.get("bucket")
-    if bucket not in ("normal", "long", "very_long"):
-        return fail(4001, "bucket 取值不合法")
-
-    # 眨眼只在非专注场景采样，是复盘数据，不是弹窗。
-    segment_id = payload.get("segment_id")
-    focus_segment = STATE.get("segment_index", {}).get(segment_id) in ("study", "work")
-    if signal_type == "eye" and focus_segment:
-        return ok(
-            {
-                "accepted": False,
-                "privacy_note": "专注段不采样眨眼，只接收分档结果",
-                "reminders": [],
-            }
-        )
-
-    accepted = bucket != "normal"
-    reminders = []
-    if accepted:
-        STATE["reminder_counter"] += 1
-        reminder = {
-            "reminder_id": f"r_{STATE['reminder_counter']}",
-            "type": "activity",
-            "label": "起身活动 3 分钟",
-            "due_at": now_iso(1),
-            "status": "pending",
-            "source": "activity",
-            "silent": False,
-            "delivered_at": None,
-            "related_id": None,
-        }
-        STATE["reminders"].append(reminder)
-        reminders.append(
-            {
-                "reminder_id": reminder["reminder_id"],
-                "type": "activity",
-                "label": reminder["label"],
-                "due_at": reminder["due_at"],
-                "silent": False,
-            }
-        )
-
-    return ok(
-        {
-            "accepted": accepted,
-            "privacy_note": "原始角度、视频与步数不出设备；只保存分档与连续天数",
-            "reminders": reminders,
-        }
-    )
-
-
-# ---------------------------------------------------------------- 今日总览
-
-@app.get(API + "/today")
-def today(date: str | None = None) -> dict[str, Any]:
-    day_str = date or date_cls.today().isoformat()
-    try:
-        day = date_cls.fromisoformat(day_str)
-    except ValueError:
-        return fail(4001, "date 格式应为 YYYY-MM-DD")
-
-    mood_record = STATE["moods"].get(day_str)
-    card = build_card(mood_record["mood"] if mood_record else None, day)
-
-    meals = [m for m in STATE["meals"] if m["date"] == day_str]
-    total = sum(m["subtotal_kcal"] for m in meals)
-    target = STATE["profile"]["target_kcal"]
-    pending = [r for r in STATE["reminders"] if r["status"] == "pending"]
-
-    discomforts = [d for d in STATE["discomforts"] if d["date"] == day_str]
-
-    return ok(
-        {
-            "date": day_str,
-            "headline": f"今天摄入 {total} / {target} kcal，还有 {len(pending)} 件事待完成",
-            "daily_card": card,
-            "kcal": {
-                "total": total,
-                "target": target,
-                "remaining": max(target - total, 0),
-                "exceeded": total > target,
-            },
-            "discomfort_count": len(discomforts),
-            "alert": None,
-            "pending_reminders": [
-                {
-                    "reminder_id": r["reminder_id"],
-                    "label": r["label"],
-                    "due_at": r["due_at"],
-                }
-                for r in pending
-            ],
-            "next_action": {
-                "type": "recommendation",
-                "label": "看看现在适合做什么",
-                "reason": "按今天的热量、久坐与不适，给 2–3 个能马上做完的选项",
-                "entry": "recommendations",
-            },
-            "privacy": {
-                "tagline": "记录留在本机，建议只是参考",
-                "scope": "个人情况、饮食与不适记录，以及摄像头画面与姿态原始读数保留在本机；仅菜品确认存疑时使用外部识别，所传内容不含身体信息。",
-                "disclaimer": "热量与建议为估算和通用方法，不构成医疗诊断或治疗依据；如有持续不适请及时就医。",
-            },
-        }
-    )
-
-
-@app.get(API + "/recommendations/now")
-def recommendations_now(
-    date: str | None = None,
-    part: str | None = None,
-) -> dict[str, Any]:
-    """9.4 推荐在前：先过滤再排序，给 2–3 个选项；此接口绝不打开摄像头。"""
-    day = date or date_cls.today().isoformat()
-    total = sum(m["subtotal_kcal"] for m in STATE["meals"] if m["date"] == day)
-    exceeded_by = max(total - STATE["profile"]["target_kcal"], 0)
-    if exceeded_by > 800:
-        band = "ease_off"
-    elif exceeded_by >= 200:
-        band = "moderate"
-    elif exceeded_by > 0:
-        band = "light"
-    else:
-        band = "none"
-
-    today_parts = {d["part"] for d in STATE["discomforts"] if d["date"] == day}
-    effective_part = part or next(iter(today_parts), None)
-    filters = ["after_22_not_high_impact"]
-    avoid = set()
-    if effective_part == "waist":
-        filters.insert(0, "waist")
-        filters.append("avoid_bend")
-        avoid.add("bend")
-
-    # 1) 过滤：不适禁忌、时段与冲击；2) 排序：久坐 >90 分钟优先 standing 的短动作
-    candidates = [
-        dict(m) for m in ACTIVITY_METHODS
-        if m["impact"] != "high"
-        and not (avoid & set(m["avoid_when"]))
+    presets = STATE["schedule"] or [
+        {"type": "away", "title": "主人外出", "start": "09:00", "end": "18:00"},
+        {"type": "care", "title": "早间照护", "start": "07:00", "end": "07:30"},
+        {"type": "sleep", "title": "夜间休息", "start": "22:00", "end": "06:00"},
     ]
-    sedentary_minutes = 95
-    if sedentary_minutes > 90:
-        candidates.sort(key=lambda m: 0 if m["space"] == "standing" else 1)
-    candidates = candidates[:3]
-
-    options = []
-    for i, m in enumerate(candidates, start=1):
-        visibility = m["visibility"]
-        options.append(
-            {
-                "option_id": f"op_{i:02d}",
-                "method_id": m["method_id"],
-                "label": f"{m['title']} {m['duration_min']} 分钟",
-                "duration_min": m["duration_min"],
-                "visibility": visibility,
-                "camera_required": visibility != "timer_only",
-                "impact": m["impact"],
-                "reason": (
-                    "不想开摄像头就选这个，只计时"
-                    if visibility == "timer_only"
-                    else f"坐了 {sedentary_minutes} 分钟，先动一动，这个动作看得见"
-                ),
-            }
-        )
-
-    return ok(
+    segments = [
         {
-            "date": day,
-            "intensity_band": band,
-            "sedentary_minutes": sedentary_minutes,
-            "filters_applied": filters,
-            "options": options,
-            "notice": (
-                "今天别练太狠，明天一顿少 300，比现在多练半小时管用。挑一个再做；不开摄像头也能完成。"
-                if band == "ease_off"
-                else "挑一个再做；不开摄像头也能完成，功能不缺失。"
-            ),
+            "segment_id": f"sg_{i:02d}",
+            "start": item["start"],
+            "end": item["end"],
+            "type": item["type"],
+            "title": item["title"],
+            "quiet": item["type"] == "sleep",
+            "observe": observe_for(item["type"]),
         }
-    )
-
-
-@app.post(API + "/workouts/{workout_id}/sets")
-def submit_workout_set(workout_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """8.10 一组动作的判定写回：返回一句人话，不返回分数与评级。"""
-    schedule = STATE["schedule"]
-    if not schedule or not any(i["type"] == "workout" for i in schedule["items"]):
-        return fail(4004, "找不到该身体活动时段")
-
-    pose_key = payload.get("pose_key")
-    if pose_key not in VALID_POSE_KEYS:
-        return fail(4001, "pose_key 不在固定动作库或该时段 routine 中")
-
-    confidence = float(payload.get("confidence", 0))
-    unclear = confidence < 0.6
-    tags = [] if unclear else list(payload.get("tags") or [])
-    duration = int(payload.get("duration_sec", 0))
-
-    STATE["set_counter"] += 1
-    set_id = f"st_{STATE['set_counter']}"
-    STATE["workout_sets"].append(
-        {
-            "set_id": set_id,
-            "workout_id": workout_id,
-            "pose_key": pose_key,
-            "duration_sec": duration,
-            "tags": tags,
-            "confidence": confidence,
-            "simulated": bool(payload.get("simulated", False)),
-        }
-    )
-
-    if tags:
-        STATE["hypothesis"]["variable"] = tags[0]
-        STATE["hypothesis"]["category"] = "action"
-
-    summary = (
-        "这一组没看清"
-        if unclear
-        else (
-            f"这一组 {duration} 秒，第 18 秒开始髋部下沉，后 20 秒基本没回到直线。"
-            if "hip_sag" in tags
-            else f"这一组 {duration} 秒，动作保持得不错。"
-        )
-    )
-
-    return ok(
-        {
-            "set_id": set_id,
-            "pose_key": pose_key,
-            "unclear": unclear,
-            "summary": summary,
-            "tags": tags,
-            "hypothesis_link": (
-                None if unclear else {"category": "action", "variable": tags[0] if tags else pose_key}
-            ),
-        }
-    )
+        for i, item in enumerate(presets, start=1)
+    ]
+    segments.sort(key=lambda s: s["start"])
+    for i, segment in enumerate(segments, start=1):
+        segment["segment_id"] = f"sg_{i:02d}"
+    return ok({
+        "date": today_str(),
+        "segments": segments,
+        "care_windows": {
+            "morning": {"start": "07:00", "end": "07:30"},
+            "evening": {"start": "18:30", "end": "19:00"},
+        },
+    })
 
 
 @app.get(API + "/adjustments/tomorrow")
 def adjustments_tomorrow() -> dict[str, Any]:
-    """9.3 收口：只给一处，并留下唯一一个待验证假设。"""
     hypothesis = STATE["hypothesis"]
-    changes = [
-        {
-            "field": "action_form",
-            "text": (
-                f"因为{hypothesis['statement']}，明天只改「{hypothesis['variable']}」这一处，别的不用改。"
-            ),
-        }
-    ]
-    return ok(
-        {
-            "date": (date_cls.today() + timedelta(days=1)).isoformat(),
-            "changes": changes,
-            "hypothesis": dict(hypothesis),
-            "basis": "依据今日摄入分档、久坐档位、不适部位与动作组判定结果；一次只保留一个待验证变量",
-        }
-    )
+    return ok({
+        "date": (date_cls.today() + timedelta(days=1)).isoformat(),
+        "changes": [{
+            "field": "care_action",
+            "text": f"因为今天{hypothesis['statement'].split('与')[0]}，明天只改「{BEHAVIOR_LABEL.get(hypothesis['variable'], hypothesis['variable'])}」这一处，别的不用改。",
+        }],
+        "hypothesis": dict(hypothesis),
+        "basis": "依据今日事件分档、异常行为记录与任务完成情况；一次只保留一个待验证变量。",
+        "verification": "三日结果只作提示性依据，不作因果断言。",
+    })
+
+
+# ---------------------------------------------------------------- 总览
+
+@app.get(API + "/today")
+def today(date: str | None = None) -> dict[str, Any]:
+    day = date or today_str()
+    return ok({
+        "date": day,
+        "headline": f"{STATE['pet']['name']}今天有 {len(pending_tasks())} 件照护待办",
+        "pet": {
+            "pet_id": STATE["pet"]["pet_id"],
+            "name": STATE["pet"]["name"],
+            "species": STATE["pet"]["species"],
+            "avatar_style": STATE["pet"]["avatar_style"],
+        },
+        "avatar": avatar_view(),
+        "event_count": len([e for e in STATE["events"] if day_of(e["detected_at"]) == day]),
+        "pending_tasks": pending_tasks(),
+        "alert": None,
+        "next_action": {
+            "label": "看看现在适合做什么",
+            "reason": "按今天的事件与异常记录，给 2–3 个能马上做完的照护动作",
+            "entry": "tasks",
+        },
+        "privacy": {
+            "tagline": "画面留在本机，事件才上传",
+            "scope": "摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可暂停来源、关闭推送并删除本机记录。",
+            "disclaimer": "系统只提供照护建议与观察提示，不构成诊断或治疗依据；宠物持续异常请及时联系兽医。演示数据不代表真实检测结果。",
+        },
+    })
 
 
 # ---------------------------------------------------------------- 运维
 
+@app.get(API + "/health")
 @app.get("/health")
 def health() -> dict[str, Any]:
     return ok({"status": "ok", "build_time": now_iso()})
@@ -1402,3 +1104,11 @@ def health() -> dict[str, Any]:
 @app.get(API + "/version")
 def version() -> dict[str, Any]:
     return ok({"status": "ok", "version": "0.1.0", "build_time": now_iso()})
+
+
+@app.post(API + "/demo/reset")
+def demo_reset() -> dict[str, Any]:
+    """把演示数据恢复到初始状态，便于答辩现场反复演示，不用重启服务。"""
+    STATE.clear()
+    STATE.update(deepcopy(INITIAL_STATE))
+    return ok({"date": today_str()}, "演示数据已重置")

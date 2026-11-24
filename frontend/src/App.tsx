@@ -1,32 +1,39 @@
 import { Route, Routes } from 'react-router-dom'
+import { businessToday } from './api/client'
 import { MockNotice, TabBar } from './components/TabBar'
 import { useTheme } from './theme'
 import Today from './pages/Today'
-import Capture from './pages/Capture'
-import Dishes from './pages/Dishes'
-import Discomfort from './pages/Discomfort'
+import Events from './pages/Events'
+import Tasks from './pages/Tasks'
+import Anomaly from './pages/Anomaly'
 import Schedule from './pages/Schedule'
-import Profile from './pages/Profile'
+import Pet from './pages/Pet'
 
 export default function App() {
-  // 外观统一在这里生效，「我的」页只负责改用户的选择
   useTheme()
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1 className="app-title">健康日常管理</h1>
-        <div className="app-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</div>
+        <h1 className="app-title">
+          <span className="issue-mark">PET CARE NOTES · 远程照护手记</span>
+          照护手记
+        </h1>
+        <div className="app-date">
+          {new Date(`${businessToday()}T00:00:00Z`).toLocaleDateString('zh-CN', {
+            timeZone: 'UTC', month: 'long', day: 'numeric', weekday: 'long',
+          })}
+        </div>
       </header>
       <MockNotice />
       <main className="page">
         <Routes>
           <Route path="/" element={<Today />} />
-          <Route path="/capture" element={<Capture />} />
-          <Route path="/dishes" element={<Dishes />} />
-          <Route path="/discomfort" element={<Discomfort />} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/tasks" element={<Tasks />} />
+          <Route path="/anomaly" element={<Anomaly />} />
           <Route path="/schedule" element={<Schedule />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/pet" element={<Pet />} />
         </Routes>
       </main>
       <TabBar />

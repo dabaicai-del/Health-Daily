@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { AvatarStateCode } from '../api/types'
 
 interface PrivacyProps {
   tagline: string
@@ -31,29 +32,108 @@ export function Toast({ message, onDone }: ToastProps) {
   return <div className="toast">{message}</div>
 }
 
-/** 本地图片按标识取；图还没放进来时退回纯色底，不报错。 */
-export function CardImage({ id, alt }: { id: string; alt: string }) {
-  const [failed, setFailed] = useState(false)
+/** 姿态图集：正面/侧面/背面/舔毛/转圈/睡眠。
+    形象由摄像头捕捉到的真实姿态参考生成，日常以静态立绘呈现，
+    仅在用户不操作时轮换待机姿态，不做实时物理仿真。 */
+const POSE_FILES = {
+  front: '/avatars/pose-front.png',
+  side: '/avatars/pose-side.png',
+  back: '/avatars/pose-back.png',
+  groom: '/avatars/pose-groom.png',
+  turn: '/avatars/pose-turn.png',
+  sleep: '/avatars/pose-sleep.png',
+} as const
 
-  if (failed) {
-    // 配图还没放进 public/cards 时退回纯色纸底 + 极轻线稿，不用渐变，避免抢走绛绯的点缀作用
-    return (
-      <div className="card-media-fallback" aria-hidden="true">
-        <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
-          <rect x="12" y="16" width="48" height="40" rx="4" stroke="currentColor" strokeWidth="1" />
-          <path d="M12 38h48M36 16v40" stroke="currentColor" strokeWidth="1" />
-          <circle cx="49" cy="27" r="5.5" stroke="currentColor" strokeWidth="1" />
-        </svg>
-      </div>
-    )
-  }
+export type Pose = keyof typeof POSE_FILES
+
+export const POSE_LABELS: Record<Pose, string> = {
+  front: '正面', side: '侧面', back: '背面', groom: '舔毛', turn: '转圈', sleep: '睡眠',
+}
+
+const IDLE_POSES: Pose[] = ['groom', 'turn', 'side', 'back']
+const IDLE_AFTER_MS = 7000
+const IDLE_STEP_MS = 2800
+
+const STATE_BADGE: Record<AvatarStateCode, string> = {
+  idle: '安静', eating: '进食中', sleeping: '休息中', playing: '玩耍中', alert: '警觉', abnormal: '需要关注',
+}
+
+interface AvatarArtProps {
+  state: AvatarStateCode
+  size?: number
+  decorations?: string[]
+  photoUrl?: string | null
+  /** 外部指定姿态时覆盖自动轮换，用于姿态图集预览。 */
+  pose?: Pose
+}
+
+export function AvatarArt({ state, size = 220, decorations = [], photoUrl, pose: fixedPose }: AvatarArtProps) {
+  const [idlePoseIndex, setIdlePoseIndex] = useState(0)
+  const [isIdle, setIsIdle] = useState(false)
+  const lastActivity = useRef(Date.now())
+
+  useEffect(() => {
+    const markActivity = () => {
+      lastActivity.current = Date.now()
+      setIsIdle(false)
+    }
+    const events: (keyof WindowEventMap)[] = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart']
+    events.forEach((e) => window.addEventListener(e, markActivity, { passive: true }))
+    const watcher = window.setInterval(() => {
+      if (Date.now() - lastActivity.current >= IDLE_AFTER_MS) setIsIdle(true)
+    }, 1000)
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, markActivity))
+      window.clearInterval(watcher)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isIdle || fixedPose) return
+    const timer = window.setInterval(() => {
+      setIdlePoseIndex((i) => i + 1)
+    }, IDLE_STEP_MS)
+    return () => window.clearInterval(timer)
+  }, [isIdle, fixedPose])
+
+  const statePose: Pose | null =
+    state === 'sleeping' ? 'sleep' :
+    state === 'playing' ? 'turn' :
+    null
+
+  const pose = fixedPose ?? statePose ?? (isIdle ? IDLE_POSES[idlePoseIndex % IDLE_POSES.length] : 'front')
+  const src = photoUrl && pose === 'front' ? photoUrl : POSE_FILES[pose]
+
+  const sleeping = state === 'sleeping'
+  const alert = state === 'alert'
+  const abnormal = state === 'abnormal'
+  const showBlink = pose === 'front' && !sleeping
 
   return (
-    <img
-      src={`/cards/${id}.jpg`}
-      alt={alt}
-      onError={() => setFailed(true)}
-      loading="lazy"
-    />
+    <div className={`avatar-stage state-${state}`}>
+      <div className="hatched-stage">
+        {/* key={pose} 让每次姿态切换重新挂载，触发淡入；图片自身做呼吸与状态动画，两层互不覆盖 */}
+        <div className="avatar-pose-wrap" key={pose}>
+          <img
+            className={`avatar-hatched-img avatar-live state-${state} pose-${pose}`}
+            src={src}
+            alt={`专属虚拟形象，姿态：${POSE_LABELS[pose]}，状态：${STATE_BADGE[state]}`}
+            draggable={false}
+          />
+          {showBlink && (
+            <>
+              <div className="avatar-blink avatar-blink-left" />
+              <div className="avatar-blink avatar-blink-right" />
+            </>
+          )}
+        </div>
+        {decorations.length > 0 && <div className="hatched-deco-label">已装扮 {decorations.length} 件</div>}
+        {alert && <div className="hatched-alert-ring" />}
+        {abnormal && <div className="hatched-alert-ring dashed" />}
+        {sleeping && <div className="hatched-zzz">z z z</div>}
+        <div className="hatched-state-badge">{STATE_BADGE[state]}</div>
+        <div className="hatched-pose-badge">{POSE_LABELS[pose]}</div>
+      </div>
+    </div>
   )
 }

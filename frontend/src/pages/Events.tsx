@@ -1,0 +1,288 @@
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { api } from '../api/client'
+import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
+import { Toast } from '../components/Common'
+
+const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
+  { value: 'drinking', label: '饮水' },
+  { value: 'eating', label: '进食' },
+  { value: 'active', label: '活动中' },
+  { value: 'low_activity', label: '活动减少' },
+  { value: 'scratching', label: '频繁挠抓' },
+  { value: 'near_hazard', label: '靠近危险区' },
+  { value: 'vomiting', label: '疑似呕吐' },
+]
+
+const BEHAVIOR_LABEL: Record<string, string> = Object.fromEntries(
+  BEHAVIOR_OPTIONS.map((b) => [b.value, b.label]),
+)
+const SOURCE_LABEL: Record<SourceKind, string> = {
+  dji: '大疆摄像头', video: '本地视频', simulated: '模拟事件',
+}
+const BUCKET_LABEL: Record<string, string> = {
+  normal: '常规', watch: '需关注', alert: '需立即处理',
+}
+
+export default function Events() {
+  const [sources, setSources] = useState<MediaSourcesData | null>(null)
+  const [actions, setActions] = useState<CareAction[]>([])
+  const [event, setEvent] = useState<DetectedEvent | null>(null)
+  const [history, setHistory] = useState<DetectedEvent[]>([])
+  const [selectedAction, setSelectedAction] = useState<string>('')
+  const [corrected, setCorrected] = useState<BehaviorCode | ''>('')
+  const [unreliable, setUnreliable] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState('')
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
+  const [aiFrame, setAiFrame] = useState<string | null>(null)
+  const [aiNotice, setAiNotice] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
+
+  const loadHistory = useCallback(() => {
+    api.eventsToday().then((r) => setHistory(r.items)).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    api.mediaSources().then(setSources).catch(() => undefined)
+    api.careActions().then((r) => setActions(r.items)).catch(() => undefined)
+    api.aiStatus().then(setAiStatus).catch(() => undefined)
+    api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
+    loadHistory()
+  }, [loadHistory])
+
+  async function switchSource(source: SourceKind) {
+    try {
+      await api.setMediaSource(source)
+      const next = await api.mediaSources()
+      setSources(next)
+      setEvent(null)
+      setToast(`已切换到${SOURCE_LABEL[source]}：${next.items.find((s) => s.source === source)?.note ?? ''}`)
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '切换失败')
+    }
+  }
+
+  async function detect(hint?: BehaviorCode) {
+    setBusy(true)
+    setUnreliable(null)
+    setEvent(null)
+    setCorrected('')
+    try {
+      const response = await api.detectEvent(hint)
+      if (!response.reliable) {
+        setUnreliable(response.message)
+        return
+      }
+      setEvent(response.event)
+      setSelectedAction(response.event.suggested_action_ids[0] ?? '')
+      loadHistory()
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '识别服务暂时不可用')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function handleFrame(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => setAiFrame(typeof reader.result === 'string' ? reader.result : null)
+    reader.readAsDataURL(file)
+  }
+
+  async function aiDetect() {
+    setAiBusy(true)
+    setUnreliable(null)
+    setEvent(null)
+    setAiNotice('')
+    setCorrected('')
+    try {
+      const response = await api.aiRecognize(aiFrame, species)
+      if (!response.reliable) {
+        setUnreliable(response.message)
+        return
+      }
+      const result = response.result
+      setEvent(result.event)
+      setSelectedAction(result.event.suggested_action_ids[0] ?? '')
+      setAiNotice(result.notice)
+      loadHistory()
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'AI 识别服务暂时不可用')
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  const dataLabel = (id: string) => actions.find((a) => a.action_id === id)?.title ?? id
+
+  async function confirm() {
+    if (!event) return
+    if (!selectedAction) {
+      setToast('先选一个照护动作')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.confirmEvent(event.event_id, selectedAction, corrected || undefined)
+      setToast(`已生成任务并挂到「${dataLabel(selectedAction)}」，到今日页完成`)
+      setEvent(null)
+      setCorrected('')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '确认失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!sources) return <div className="empty">正在读取画面来源…</div>
+
+  return (
+    <>
+      <section className="section">
+        <h2 className="section-title">画面来源</h2>
+        <div className="card">
+          <div className="chips">
+            {sources.items.map((item) => (
+              <button
+                key={item.source}
+                className={`chip${sources.active_source === item.source ? ' active' : ''}`}
+                onClick={() => switchSource(item.source)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="hint">
+            当前来源：{SOURCE_LABEL[sources.active_source]}。画面与视频文件留在本机，接口只接收行为码、分档与依据文本。
+            大疆设备当前用于取帧，后续替换为监控摄像头时接口不变。
+          </div>
+          <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => detect()} disabled={busy}>
+            {busy ? '识别中…' : '触发一次行为识别'}
+          </button>
+          <div className="hint">无设备时可指定一个演示行为：</div>
+          <div className="chips" style={{ marginTop: 8 }}>
+            {BEHAVIOR_OPTIONS.map((b) => (
+              <button key={b.value} className="chip" onClick={() => detect(b.value)} disabled={busy}>
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <h2 className="section-title">AI 视觉行为识别</h2>
+        <div className="card">
+          <div className="hatch-status">
+            <span className={`status-dot${aiStatus && !aiStatus.degraded ? ' live' : ''}`} />
+            {aiStatus?.notice ?? '正在读取 AI 服务状态…'}
+          </div>
+          <div className="hint" style={{ marginTop: 10 }}>
+            选一帧本机画面（照片或监控截帧），由视觉语言模型判定行为码、置信度与可见依据；输出落进原有证据链，画面用完即弃、不留存。没配密钥时自动退回固定规则，演示不中断。
+          </div>
+          <div className="ai-frame-row">
+            <label className="ai-frame-pick">
+              {aiFrame ? '已选一帧 · 点击更换' : '选择一帧画面'}
+              <input type="file" accept="image/*" onChange={handleFrame} hidden />
+            </label>
+            {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
+            <button className="btn-primary" onClick={aiDetect} disabled={aiBusy}>
+              {aiBusy ? '模型判定中…' : '用 AI 识别这一帧'}
+            </button>
+          </div>
+          {aiNotice && <div className="ai-note">{aiNotice}</div>}
+          <div className="hint" style={{ marginTop: 8 }}>
+            模型只描述可见动作，不推断病因、不下诊断；判定为「看不清」或置信度过低时按证据不足处理，不生成任务。
+          </div>
+        </div>
+      </section>
+
+      {unreliable && (
+        <section className="section">
+          <div className="card">
+            <div style={{ fontSize: 14 }}>{unreliable}</div>
+            <div className="hint">证据不足时不生成任务，也不会弹错误。可换一个来源重试，或到「任务」页手动挑一项。</div>
+          </div>
+        </section>
+      )}
+
+      {event && (
+        <section className="section">
+          <h2 className="section-title">识别到一件事，请你定</h2>
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <div style={{ fontSize: 15, fontWeight: 500 }}>{BEHAVIOR_LABEL[event.behavior_code] ?? event.behavior_code}</div>
+              <div className={`badge${event.bucket === 'alert' ? ' warn' : ''}`}>{BUCKET_LABEL[event.bucket]}</div>
+            </div>
+            <div className="evidence-trace">
+              <div className="evidence-trace-title">依据</div>
+              <div>{event.reason}</div>
+              <div className="dish-meta">
+                置信度 {Math.round(event.confidence * 100)}% · 来源 {SOURCE_LABEL[event.source]}
+                {event.ai_generated ? ' · AI 判定' : event.simulated ? ' · 演示数据' : ''}
+              </div>
+              <div className="dish-meta">本机证据 {event.evidence_ref}（原画面不上传）</div>
+            </div>
+
+            <div className="field" style={{ marginTop: 14 }}>
+              <label className="dish-meta">如果判定不对，可以纠正</label>
+              <select className="select" value={corrected} onChange={(e) => setCorrected(e.target.value as BehaviorCode | '')}>
+                <option value="">维持原判定</option>
+                {BEHAVIOR_OPTIONS.map((b) => (
+                  <option key={b.value} value={b.value}>{b.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label className="dish-meta">挑一个照护动作</label>
+              <div className="chips">
+                {event.suggested_action_ids.length === 0 && <span className="hint">当前行为没有固定映射，请从下方选。</span>}
+                {(event.suggested_action_ids.length > 0
+                  ? actions.filter((a) => event.suggested_action_ids.includes(a.action_id))
+                  : actions
+                ).map((a) => (
+                  <button
+                    key={a.action_id}
+                    className={`chip${selectedAction === a.action_id ? ' active' : ''}`}
+                    onClick={() => setSelectedAction(a.action_id)}
+                  >
+                    {a.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button className="btn-primary" style={{ width: '100%' }} onClick={confirm} disabled={busy}>
+              确认并生成任务
+            </button>
+            <div className="hint">动作来自固定库，不由模型现场生成；纠正记录会进入证据链。</div>
+          </div>
+        </section>
+      )}
+
+      <section className="section">
+        <h2 className="section-title">今日事件</h2>
+        <div className="card" style={{ padding: 0 }}>
+          {history.length === 0 && <div className="empty">还没有事件。触发一次识别即可看到。</div>}
+          {history.map((item) => (
+            <div className="reminder" key={item.event_id}>
+              <div className="reminder-main">
+                <div className="reminder-label">
+                  {BEHAVIOR_LABEL[item.behavior_code] ?? item.behavior_code}
+                  <span className={`badge${item.bucket === 'alert' ? ' warn' : ''}`}>{BUCKET_LABEL[item.bucket]}</span>
+                </div>
+                <div className="dish-meta">{item.reason}{item.ai_generated && ' · AI 判定'}</div>
+              </div>
+              <div className="dish-meta">{Math.round(item.confidence * 100)}%</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {toast && <Toast message={toast} onDone={() => setToast('')} />}
+    </>
+  )
+}

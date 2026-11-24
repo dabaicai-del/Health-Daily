@@ -1,30 +1,33 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { PlanToday, WatchMode } from '../api/types'
+import type { ObserveMode, PlanToday, ScheduleItem } from '../api/types'
 import { Toast } from '../components/Common'
 
-const PRESETS = [
-  { type: 'class', title: '上午两节课', start: '08:00', end: '10:00' },
-  { type: 'study', title: '自习', start: '10:00', end: '11:30' },
-  { type: 'work', title: '做项目', start: '14:00', end: '16:00' },
-  { type: 'workout', title: '身体活动', start: '19:00', end: '20:00' },
+const PRESETS: ScheduleItem[] = [
+  { type: 'away', title: '主人外出', start: '09:00', end: '18:00' },
+  { type: 'alone', title: '宠物独处', start: '13:00', end: '17:00' },
+  { type: 'return', title: '回家照护', start: '18:30', end: '19:00' },
+  { type: 'care', title: '早间照护', start: '07:00', end: '07:30' },
+  { type: 'sleep', title: '夜间休息', start: '22:00', end: '06:00' },
 ]
 
-const WATCH_LABEL: Record<WatchMode, string> = {
-  none: '不监督',
-  focus: '按段授权',
-  form: '挑了才看',
-  meal: '拍一张',
+const OBSERVE_LABEL: Record<ObserveMode, string> = {
+  none: '不采集',
+  observe: '按段授权',
+  care: '照护确认',
 }
 
 export default function Schedule() {
-  const [items, setItems] = useState<typeof PRESETS>([])
+  const [items, setItems] = useState<ScheduleItem[]>([])
   const [plan, setPlan] = useState<PlanToday | null>(null)
-  const [shifted, setShifted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
 
-  function toggle(preset: (typeof PRESETS)[number]) {
+  useEffect(() => {
+    api.plansToday().then(setPlan).catch(() => undefined)
+  }, [])
+
+  function toggle(preset: ScheduleItem) {
     setItems((prev) =>
       prev.some((i) => i.title === preset.title)
         ? prev.filter((i) => i.title !== preset.title)
@@ -39,11 +42,9 @@ export default function Schedule() {
     }
     setBusy(true)
     try {
-      const res = await api.createSchedule(items)
-      setShifted(res.dinner_shifted)
-      const today = await api.plansToday()
-      setPlan(today)
-      setToast(res.shift_reason ?? '已按安排排出一天')
+      await api.createSchedule(items)
+      setPlan(await api.plansToday())
+      setToast('已按安排排出今天的观察时段')
     } catch (error) {
       setToast(error instanceof Error ? error.message : '生成失败')
     } finally {
@@ -54,7 +55,7 @@ export default function Schedule() {
   return (
     <>
       <section className="section">
-        <h2 className="section-title">导入近期安排</h2>
+        <h2 className="section-title">导入今日安排</h2>
         <div className="card">
           <div className="chips">
             {PRESETS.map((preset) => (
@@ -67,7 +68,9 @@ export default function Schedule() {
               </button>
             ))}
           </div>
-          <div className="hint">每一段的类型决定那一段用哪种监督方式；上课与考试段静默且不开摄像头，餐次由系统按窗口自动补进时间轴。</div>
+          <div className="hint">
+            每段类型决定该段是否采集画面：外出与独处段默认按段授权，照护段用于确认任务，夜间休息段静默且不开启采集。
+          </div>
           <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={submit} disabled={busy}>
             {busy ? '生成中…' : '生成今天的计划'}
           </button>
@@ -84,43 +87,37 @@ export default function Schedule() {
               <div className="timeline">
                 {plan.segments.map((segment) => (
                   <div className="timeline-item" key={segment.segment_id}>
-                    <div className="timeline-time">
-                      {segment.start} – {segment.end}
-                    </div>
+                    <div className="timeline-time">{segment.start} – {segment.end}</div>
                     <div className="timeline-title">
                       {segment.title}
                       {segment.quiet && <span className="badge">静默</span>}
-                      <span className="badge">{WATCH_LABEL[segment.watch.mode]}</span>
-                      {segment.type === 'meal' && shifted && segment.title === '晚餐' && (
-                        <span className="badge warn">已前移</span>
-                      )}
-                      {segment.routine && segment.routine.length > 0 && (
-                        <span className="badge">{segment.routine.length} 个动作</span>
-                      )}
+                      <span className="badge">{OBSERVE_LABEL[segment.observe.mode]}</span>
+                      {segment.observe.requires_consent && <span className="badge warn">需授权</span>}
                     </div>
                   </div>
                 ))}
               </div>
             )}
             <div className="hint" style={{ marginTop: 10 }}>
-              「按段授权」的段第一次会问一次是否开启，之后按段记住；自习段连续用眼满 10 分钟才有提醒资格，自发抬头超过 2 秒计时清零，45 分钟最多 2 次。眨眼只在休息与睡前复盘中采样，不在专注时弹窗。
+              后端只下发每段的默认模式，是否开启由本机按段记住。原始画面不上传，只有结构化事件进入接口。
             </div>
           </div>
         </section>
       )}
 
-      {plan && plan.meal_plan.length > 0 && (
+      {plan && (
         <section className="section">
-          <h2 className="section-title">今天怎么吃</h2>
+          <h2 className="section-title">照护窗口</h2>
           <div className="card">
-            {plan.meal_plan.map((meal) => (
-              <div key={meal.meal_type} style={{ padding: '6px 0', fontSize: 14 }}>
-                <span style={{ color: 'var(--text-sub)', marginRight: 8 }}>
-                  {meal.meal_type === 'lunch' ? '午餐' : '晚餐'}
-                </span>
-                {meal.suggestion}
-              </div>
-            ))}
+            <div style={{ padding: '6px 0', fontSize: 14 }}>
+              <span style={{ color: 'var(--text-sub)', marginRight: 8 }}>早间</span>
+              {plan.care_windows.morning.start} – {plan.care_windows.morning.end}
+            </div>
+            <div style={{ padding: '6px 0', fontSize: 14 }}>
+              <span style={{ color: 'var(--text-sub)', marginRight: 8 }}>晚间</span>
+              {plan.care_windows.evening.start} – {plan.care_windows.evening.end}
+            </div>
+            <div className="hint">窗口按日常作息预填，可修改；不按时完成也不扣好感度。</div>
           </div>
         </section>
       )}

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""
+后端契约冒烟测试 —— 不依赖第三方库，直接打 HTTP。
+
+覆盖最容易回归的几条硬约束：
+  1. 统一响应壳 {code,data,message}
+  2. 业务日期按 UTC+8 归日
+  3. 事件确认幂等（同一事件重复确认不重复建任务）
+  4. 任务完成只结算一次积分（好感度不被重复加）
+  5. 模型任务编排只允许动作库内的 action_id
+  6. 采纳幂等（同一天同一动作只建一次）
+  7. 装扮切换可回滚（只改外观，不动判定）
+  8. 非法入参返回业务错误码而不是 500
+
+用法：
+    python backend/smoke_test.py [--base http://127.0.0.1:8000]
+"""
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+API = "/api/v1"
+PASS, FAIL = [], []
+
+
+def call(base: str, path: str, method: str = "GET", body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(
+        base + API + path, data=data, method=method,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        # FastAPI 的入参校验失败会返回 422 与 detail 结构，测试里也要能看见
+        return {"code": exc.code, "message": exc.read().decode()[:200], "data": None}
+
+
+def check(name: str, cond: bool, detail: str = "") -> None:
+    (PASS if cond else FAIL).append(name)
+    print(("  ✓ " if cond else "  ✗ ") + name + (f"  [{detail}]" if detail and not cond else ""))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default="http://127.0.0.1:8000")
+    base = ap.parse_args().base
+
+    print("== 0. 重置演示数据 ==")
+    call(base, "/demo/reset", "POST", {})
+
+    print("== 1. 统一响应壳与健康检查 ==")
+    health = call(base, "/health")
+    check("health 返回 code=0", health.get("code") == 0, str(health)[:80])
+    check("health 含 data/message", "data" in health and "message" in health)
+
+    print("== 2. 业务日期按 UTC+8 归日 ==")
+    today = call(base, "/events/today")
+    utc8 = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d")
+    check("events/today 默认日期 = UTC+8 今天", today["data"]["date"] == utc8, f'{today["data"]["date"]} vs {utc8}')
+
+    print("== 3. 事件确认幂等 ==")
+    det = call(base, "/events/detect", "POST", {"hint": "eating"})
+    check("检测接口可按 hint 产出结构化事件", det.get("code") == 0, str(det)[:80])
+    events = call(base, "/events/today")["data"]["items"]
+    check("今日存在可确认事件", len(events) > 0, f"events={len(events)}")
+    if events:
+        ev = events[0]
+        aid = (ev.get("suggested_action_ids") or ["care_observe"])[0]
+        r1 = call(base, f'/events/{ev["event_id"]}/confirm', "POST", {"action_id": aid})
+        r2 = call(base, f'/events/{ev["event_id"]}/confirm', "POST", {"action_id": aid})
+        t1 = r1["data"]["task"]["task_id"]
+        t2 = r2["data"]["task"]["task_id"]
+        check("同一事件重复确认复用同一任务", t1 == t2, f"{t1} vs {t2}")
+
+    print("== 4. 任务完成只结算一次 ==")
+    before = call(base, "/avatar")["data"]
+    pending = call(base, "/today")["data"]["pending_tasks"]
+    if pending:
+        tid = pending[0]["task_id"]
+        c1 = call(base, f"/tasks/{tid}/complete", "POST", {})
+        check("首次完成成功", c1.get("code") == 0, str(c1)[:80])
+        after1 = call(base, "/avatar")["data"]
+        c2 = call(base, f"/tasks/{tid}/complete", "POST", {})
+        after2 = call(base, "/avatar")["data"]
+        check("重复完成被拒绝或不再加分",
+              c2.get("code") != 0 or after2["points"] == after1["points"],
+              f'points {after1["points"]}→{after2["points"]}')
+        check("完成后积分增加", after1["points"] > before["points"],
+              f'{before["points"]}→{after1["points"]}')
+    else:
+        check("确认事件后产生待办任务", False, "pending_tasks 为空")
+
+    print("== 5. 模型任务编排的白名单约束 ==")
+    lib = {a["action_id"] for a in call(base, "/care-actions")["data"]["items"]}
+    plan = call(base, "/ai/task-plan")["data"]
+    ids = [it["action_id"] for it in plan["items"]]
+    check("任务非空", len(ids) > 0, str(ids))
+    check("全部 action_id 都在动作库内", set(ids) <= lib, f"越界 {set(ids) - lib}")
+    check("标题/时长来自库而非模型",
+          all(it["title"] and it["duration_min"] > 0 for it in plan["items"]))
+
+    print("== 6. 采纳幂等 ==")
+    if ids:
+        a1 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": ids[0], "reason": "冒烟测试"})
+        a2 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": ids[0], "reason": "重复采纳"})
+        check("首次采纳新建", a1["data"]["reused"] is False, str(a1["data"].get("reused")))
+        check("重复采纳复用", a2["data"]["reused"] is True, str(a2["data"].get("reused")))
+
+    print("== 7. 非法入参走业务错误码 ==")
+    bad = call(base, "/ai/task-plan/adopt", "POST", {"action_id": "__not_exist__"})
+    check("非法 action_id 返回 4001", bad.get("code") == 4001, str(bad)[:80])
+
+    print("== 8. 装扮只改外观（不影响判定与好感度） ==")
+    av = call(base, "/avatar")["data"]
+    free_item = next(d["item_id"] for d in av["available_decorations"] if d["cost"] == 0)
+    before_deco = list(av["decorations"])
+    d1 = call(base, "/avatar/decorate", "PUT", {"item_id": free_item, "equipped": True})
+    check("穿上免费装扮成功", d1.get("code") == 0, str(d1)[:100])
+    check("穿上后装扮列表包含该道具", free_item in d1["data"]["decorations"], str(d1["data"]["decorations"]))
+    check("装扮不改好感度", d1["data"]["affection"] == av["affection"],
+          f'{av["affection"]}→{d1["data"]["affection"]}')
+    d2 = call(base, "/avatar/decorate", "PUT", {"item_id": free_item, "equipped": False})
+    check("卸下后恢复原装扮", d2["data"]["decorations"] == before_deco, str(d2["data"]["decorations"]))
+    d3 = call(base, "/avatar/decorate", "PUT", {"item_id": "__not_exist__", "equipped": True})
+    check("非法道具返回 4001", d3.get("code") == 4001, str(d3)[:80])
+
+    print("== 9. 形象台词可用 ==")
+    line = call(base, "/ai/pet-line")["data"]
+    check("台词非空", bool(line.get("line")))
+    check("台词标注了降级状态", "degraded" in line and "notice" in line)
+
+    print(f"\n通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
+    if FAIL:
+        print("失败项：" + "、".join(FAIL))
+    return 0 if not FAIL else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

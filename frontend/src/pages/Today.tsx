@@ -1,289 +1,237 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { Mood, RecommendationData, TodayData, TomorrowAdjustment } from '../api/types'
-import { CardImage, Privacy, Toast } from '../components/Common'
+import type { CareAdvice, DetectedEvent, PetLine, TodayData, TomorrowAdjustment } from '../api/types'
+import { AvatarSprite, type AvatarSkin } from '../components/AvatarSprite'
+import { LiveCamera } from '../components/LiveCamera'
+import { Privacy, Toast } from '../components/Common'
 
-const MOODS: { value: Mood; label: string }[] = [
-  { value: 'good', label: '状态不错' },
-  { value: 'neutral', label: '一般' },
-  { value: 'tired', label: '有点累' },
-]
+const SOURCE_LABEL: Record<string, string> = { dji: '大疆摄像头', video: '本地视频', simulated: '模拟事件' }
+const SKIN_KEY = 'pet_care_custom_skin'
 
-const VISIBILITY_LABEL: Record<string, string> = {
-  checkable: '能看动作',
-  countable: '只计数',
-  timer_only: '只计时',
+function loadCustomSkin(): AvatarSkin | null {
+  try {
+    const raw = localStorage.getItem(SKIN_KEY)
+    return raw ? (JSON.parse(raw) as AvatarSkin) : null
+  } catch {
+    return null
+  }
 }
 
 export default function Today() {
   const [data, setData] = useState<TodayData | null>(null)
-  const [mood, setMood] = useState<Mood | null>(null)
-  const [moodId, setMoodId] = useState<string | null>(null)
+  const [events, setEvents] = useState<DetectedEvent[]>([])
   const [tomorrow, setTomorrow] = useState<TomorrowAdjustment | null>(null)
-  const [recommendation, setRecommendation] = useState<RecommendationData | null>(null)
-  const [showOptions, setShowOptions] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [advice, setAdvice] = useState<CareAdvice | null>(null)
+  const [line, setLine] = useState<PetLine | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [toast, setToast] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [customSkin] = useState<AvatarSkin | null>(loadCustomSkin)
 
   const load = useCallback(async () => {
     const today = await api.today()
     setData(today)
-    setMood(today.daily_card.mood)
+    const [list, adjustment, careAdvice, petLine] = await Promise.all([
+      api.eventsToday(),
+      api.tomorrow(),
+      api.careAdvice(),
+      api.petLine(),
+    ])
+    setEvents(list.items)
+    setTomorrow(adjustment)
+    setAdvice(careAdvice)
+    setLine(petLine)
   }, [])
 
   useEffect(() => {
-    load()
-    api.tomorrow().then(setTomorrow).catch(() => undefined)
+    load().catch(() => setToast('读取数据失败，请稍后再试'))
   }, [load])
 
-  async function pickMood(next: Mood) {
-    if (saving) return
-    setSaving(true)
+  async function handleTask(taskId: string, action: 'complete' | 'skip') {
+    setBusyId(taskId)
     try {
-      const result = await api.setMood(next)
-      setMood(next)
-      setMoodId(result.mood_id)
-      setData((prev) => (prev ? { ...prev, daily_card: result.card } : prev))
-      setToast(`已记为「${MOODS.find((m) => m.value === next)?.label}」，今天的卡片换了一组`)
-      api.tomorrow().then(setTomorrow).catch(() => undefined)
+      if (action === 'complete') {
+        const result = await api.completeTask(taskId)
+        setToast(`好感度 +${result.affection_delta}，积分 +${result.points_delta}`)
+      } else {
+        const result = await api.skipTask(taskId)
+        setToast(result.tomorrow_change)
+      }
+      await load()
     } catch (error) {
-      setToast(error instanceof Error ? error.message : '记录失败，稍后再试')
+      setToast(error instanceof Error ? error.message : '操作失败')
     } finally {
-      setSaving(false)
+      setBusyId(null)
     }
   }
 
-  async function feedback(fit: boolean) {
-    if (!moodId) {
-      setToast('先标记一次状态，再给反馈')
-      return
-    }
-    try {
-      const result = await api.moodFeedback(moodId, fit)
-      setToast(result.next_change)
-    } catch {
-      setToast('反馈未提交，稍后再试')
-    }
-  }
+  if (!data) return <div className="empty">正在读取今天的数据…</div>
 
-  async function handleReminder(id: string, action: 'complete' | 'skip') {
-    try {
-      const result =
-        action === 'complete' ? await api.completeReminder(id) : await api.skipReminder(id)
-      setData((prev) =>
-        prev
-          ? { ...prev, pending_reminders: prev.pending_reminders.filter((r) => r.reminder_id !== id) }
-          : prev,
-      )
-      setToast(result.tomorrow_change)
-    } catch {
-      setToast('操作失败，稍后再试')
-    }
-  }
-
-  async function openRecommendations() {
-    if (showOptions) {
-      setShowOptions(false)
-      return
-    }
-    try {
-      const result = await api.recommendations()
-      setRecommendation(result)
-      setShowOptions(true)
-    } catch {
-      setToast('选项暂时没取到，稍后再试')
-    }
-  }
-
-  function chooseOption(optionId: string, label: string, cameraRequired: boolean) {
-    setSelected(optionId)
-    setToast(cameraRequired ? `已选「${label}」，点「跟着做」才开摄像头` : `已选「${label}」，只计时，不用开摄像头`)
-  }
-
-  if (!data) {
-    return <div className="empty">正在读取今天的数据…</div>
-  }
-
-  const card = data.daily_card
-  const percent = Math.min((data.kcal.total / data.kcal.target) * 100, 100)
+  const avatar = data.avatar
+  const affectionPercent = Math.max(0, Math.min(100, avatar.affection))
 
   return (
     <>
-      <section className="section">
-        <div className="card daily-card">
-          <div className="daily-card-media">
-            <CardImage id={card.illustration} alt="每日卡片配图" />
+      {/* 首屏第一眼：摄像头实景。先看见它，再看到它的数字分身 */}
+      <LiveCamera petName={data.pet.name} stateLabel={avatar.state_label} events={events} />
+
+      {/* 杂志封面：编辑编号 + 超大衬线标题 + 立绘破格主视觉 + 大数字数据 */}
+      <section className="cover-hero">
+        <div className="cover-copy">
+          <div className="cover-kicker">No. 001&nbsp;&nbsp;/&nbsp;&nbsp;今日档案 · 数字分身</div>
+          <h2 className="cover-title">
+            {data.pet.name}今天<br />
+            <span className="cover-title-accent">还好吗</span>
+          </h2>
+          <p className="cover-lede">
+            一面摄像头，读懂它独自在家的每一段日常。
+            所有判断都写明依据，形象的变化有据可查。
+          </p>
+          <div className="cover-meta">
+            <div className="cover-stat">
+              <b>{avatar.affection}</b><span>好感度</span>
+            </div>
+            <div className="cover-stat">
+              <b>{avatar.points}</b><span>积分</span>
+            </div>
+            <div className="cover-stat">
+              <b>{avatar.level}</b><span>等级</span>
+            </div>
           </div>
-          {card.text_enabled && (
-            <div className="daily-card-body">
-              <div className="daily-card-quote">{card.quote}</div>
-              <div className="daily-card-lines">
-                {card.lines.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </div>
+          <div className="progress" aria-label={`好感度 ${avatar.affection}%`}>
+            <div className="progress-bar" style={{ width: `${affectionPercent}%` }} />
+          </div>
+          <div className="cover-state">
+            <span className="cover-state-dot" />当前状态 · {avatar.state_label}
+          </div>
+          {line && (
+            <div className="pet-line">
+              「{line.line}」
+              <span className="pet-line-from">{data.pet.name}</span>
             </div>
           )}
-          <div className="daily-card-foot">
-            <div className="mood-picker">
-              {MOODS.map((item) => (
-                <button
-                  key={item.value}
-                  className={`mood-btn${mood === item.value ? ' active' : ''}`}
-                  onClick={() => pickMood(item.value)}
-                  disabled={saving}
-                >
-                  {item.label}
+        </div>
+        <figure className="cover-stage">
+          <AvatarSprite
+            state={avatar.state}
+            species={data.pet.species}
+            decorations={avatar.decorations}
+            skin={customSkin}
+            size={260}
+          />
+          <figcaption>FIG. 01 — 实时状态驱动的虚拟形象</figcaption>
+        </figure>
+      </section>
+
+      {avatar.last_change && (
+        <div className="cover-trace">
+          <span className="cover-trace-tag">变化有据</span>
+          <span>{avatar.last_change.basis}</span>
+          <span className="cover-trace-ref">任务 {avatar.last_change.task_id}</span>
+        </div>
+      )}
+
+      <section className="section">
+        <h2 className="section-title">现在的照护任务</h2>
+        <div className="lead-card">
+          <span className="lead-no">01</span>
+          <div>
+            <div className="lead-title">{data.next_action.label}</div>
+            <div className="dish-meta">{data.next_action.reason}</div>
+            <div className="hint">今日事件 {data.event_count} 条 · 待办 {data.pending_tasks.length} 项</div>
+          </div>
+        </div>
+
+        {data.pending_tasks.length === 0 && (
+          <div className="card empty">今天没有待办。可以到「事件」页触发一次识别，或在「任务」页挑一项。</div>
+        )}
+
+        {data.pending_tasks.map((task, index) => {
+          const source = task.source_event_id
+            ? events.find((e) => e.event_id === task.source_event_id)
+            : undefined
+          return (
+            <div className="card task-card" key={task.task_id}>
+              <div className="task-head">
+                <span className="task-no">{String(index + 2).padStart(2, '0')}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="task-title">{task.label}</div>
+                  <div className="dish-meta">{task.reason}</div>
+                </div>
+                <div className="task-points">+{task.points}<small>积分</small></div>
+              </div>
+              <div className="chips" style={{ marginTop: 10 }}>
+                <span className="badge">{task.visibility === 'checkable' ? '可判定' : '仅计时'}</span>
+                <span className="badge">{task.duration_min} 分钟</span>
+                {task.source_event_id && <span className="badge">来自事件 {task.source_event_id}</span>}
+                {task.simulated && <span className="badge warn">演示数据</span>}
+              </div>
+              {task.source_event_id && (
+                <button className="btn-ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => setExpanded(expanded === task.task_id ? null : task.task_id)}>
+                  {expanded === task.task_id ? '收起依据 ↑' : '查看判定依据 ↓'}
                 </button>
-              ))}
-            </div>
-            {mood && (
-              <button className="icon-btn" onClick={() => feedback(false)} title="换一组文案">
-                不太像
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="hint" style={{ marginTop: 8 }}>
-          状态由你标记，只调整卡片与建议的语气；不改提醒条数、间隔与任何数值。
-        </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">今天摄入</h2>
-        <div className="card">
-          <div className="kcal-top">
-            <span className="kcal-number">{data.kcal.total}</span>
-            <span className="kcal-unit">/ {data.kcal.target} kcal</span>
-            <span className="kcal-target">
-              {data.kcal.exceeded ? '超出目标' : `还剩 ${data.kcal.remaining}`}
-            </span>
-          </div>
-          <div className="progress">
-            <div
-              className={`progress-bar${data.kcal.exceeded ? ' over' : ''}`}
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-          <div className="meal-grid">
-            <div className="meal-cell">
-              目标
-              <b>{data.kcal.target}</b>
-            </div>
-            <div className="meal-cell">
-              已摄入
-              <b>{data.kcal.total}</b>
-            </div>
-            <div className="meal-cell">
-              剩余
-              <b>{data.kcal.remaining}</b>
-            </div>
-            <div className="meal-cell">
-              不适记录
-              <b>{data.discomfort_count}</b>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">现在适合做什么</h2>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15 }}>{data.next_action.label}</div>
-              <div className="dish-meta">{data.next_action.reason}</div>
-            </div>
-            <button className="btn-primary" style={{ padding: '7px 12px' }} onClick={openRecommendations}>
-              {showOptions ? '收起' : '看看选项'}
-            </button>
-          </div>
-
-          {showOptions && recommendation && (
-            <div style={{ marginTop: 14 }}>
-              <div className="hint" style={{ marginBottom: 8 }}>
-                久坐 {recommendation.sedentary_minutes} 分钟 · 先过滤（{recommendation.filters_applied.length} 条）再排序 · 只给 {recommendation.options.length} 个选项
-              </div>
-              {recommendation.options.map((option) => (
-                <div
-                  key={option.option_id}
-                  className="reminder"
-                  style={{ borderTop: '1px solid var(--line)' }}
-                >
-                  <div className="reminder-main">
-                    <div className="reminder-label">
-                      {option.label}
-                      <span className="badge" style={{ verticalAlign: '1px' }}>
-                        {VISIBILITY_LABEL[option.visibility]}
-                      </span>
-                    </div>
-                    <div className="dish-meta">{option.reason}</div>
-                  </div>
-                  <button
-                    className={selected === option.option_id ? 'btn-primary' : 'icon-btn'}
-                    style={{ padding: '7px 12px' }}
-                    onClick={() => chooseOption(option.option_id, option.label, option.camera_required)}
-                  >
-                    {selected === option.option_id ? '已选' : '选这个'}
-                  </button>
+              )}
+              {expanded === task.task_id && (
+                <div className="evidence-trace" style={{ marginTop: 8 }}>
+                  {source ? (
+                    <>
+                      <div className="evidence-trace-title">行为判定依据</div>
+                      <div>{source.reason}</div>
+                      <div className="dish-meta">
+                        置信度 {Math.round(source.confidence * 100)}% · 分档 {source.bucket} · 来源 {SOURCE_LABEL[source.source] ?? source.source}
+                      </div>
+                      <div className="dish-meta">本机证据标识 {source.evidence_ref}（原画面不上传）</div>
+                    </>
+                  ) : (
+                    <div>该任务由主人手动选择，没有关联事件。</div>
+                  )}
                 </div>
-              ))}
-              <div className="hint" style={{ marginTop: 8 }}>{recommendation.notice}</div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">待办提醒</h2>
-        <div className="card" style={{ padding: 0 }}>
-          {data.pending_reminders.length === 0 ? (
-            <div className="empty">今天没有待办，挺好。</div>
-          ) : (
-            data.pending_reminders.map((item) => (
-              <div className="reminder" key={item.reminder_id}>
-                <div className="reminder-main">
-                  <div className="reminder-label">{item.label}</div>
-                  <div className="reminder-time">
-                    {new Date(item.due_at).toLocaleTimeString('zh-CN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </div>
-                </div>
-                <button className="icon-btn" onClick={() => handleReminder(item.reminder_id, 'skip')}>
+              )}
+              <div className="task-actions">
+                <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id}>
                   略过
                 </button>
-                <button className="btn-primary" style={{ padding: '7px 12px' }} onClick={() => handleReminder(item.reminder_id, 'complete')}>
-                  完成
+                <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id}>
+                  {busyId === task.task_id ? '处理中…' : '完成照护'}
                 </button>
               </div>
-            ))
-          )}
-        </div>
+            </div>
+          )
+        })}
       </section>
 
       {tomorrow && (
         <section className="section">
-          <h2 className="section-title">明天会怎么变</h2>
-          <div className="card">
-            {tomorrow.changes.length === 0 ? (
-              <div className="empty">今天证据还不够，先不改。</div>
-            ) : (
-              tomorrow.changes.map((change) => (
-                <div key={change.text} style={{ display: 'flex', gap: 10, padding: '5px 0' }}>
-                  <span style={{ color: 'var(--accent)', fontSize: 12 }}>·</span>
-                  <span style={{ fontSize: 14 }}>{change.text}</span>
-                </div>
-              ))
-            )}
+          <h2 className="section-title">明天只改这一处</h2>
+          <div className="card tomorrow-card">
+            <span className="tomorrow-mark">↑</span>
+            {tomorrow.changes.map((change) => (
+              <div key={change.text} className="tomorrow-line">{change.text}</div>
+            ))}
             {tomorrow.hypothesis && (
-              <div className="hint" style={{ marginTop: 8 }}>
+              <div className="hint" style={{ marginTop: 10 }}>
                 正在验证：{tomorrow.hypothesis.statement}（第 {tomorrow.hypothesis.day_index} / {tomorrow.hypothesis.days_total} 天，一次只改一个变量）
               </div>
             )}
-            <div className="hint">{tomorrow.basis}</div>
+            <div className="hint">{tomorrow.verification}</div>
+          </div>
+        </section>
+      )}
+
+      {advice && (
+        <section className="section">
+          <h2 className="section-title">今日照护手记</h2>
+          <div className="card ai-journal">
+            <div className="ai-journal-kicker">
+              每日收口
+              <span className={`badge${advice.degraded ? '' : ' warn'}`}>
+                {advice.degraded ? '规则文案' : '大模型生成'}
+              </span>
+            </div>
+            <div className="ai-journal-headline">{advice.headline}</div>
+            <div className="ai-journal-advice">{advice.advice}</div>
+            <p className="ai-journal-note">{advice.note}</p>
+            <div className="hint" style={{ marginTop: 10 }}>{advice.notice}</div>
           </div>
         </section>
       )}

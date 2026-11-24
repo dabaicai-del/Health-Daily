@@ -4,139 +4,143 @@ export interface ApiEnvelope<T> {
   data: T
 }
 
-export type Mood = 'good' | 'neutral' | 'tired'
-export type Visibility = 'checkable' | 'countable' | 'timer_only'
-export type WatchMode = 'none' | 'focus' | 'form' | 'meal'
+export type Species = 'cat' | 'dog'
+export type SourceKind = 'dji' | 'video' | 'simulated'
+export type BehaviorCode =
+  | 'drinking'
+  | 'eating'
+  | 'active'
+  | 'low_activity'
+  | 'scratching'
+  | 'near_hazard'
+  | 'vomiting'
+  | 'unknown'
+export type Bucket = 'normal' | 'watch' | 'alert'
+export type AvatarStateCode = 'idle' | 'eating' | 'sleeping' | 'playing' | 'alert' | 'abnormal'
+export type TaskStatus = 'pending' | 'done' | 'skipped'
+export type ObserveMode = 'none' | 'observe' | 'care'
+export type ActionCategory = 'hydrate' | 'feed' | 'play' | 'groom' | 'litter' | 'safety' | 'rest'
+export type Visibility = 'checkable' | 'timer_only'
 
-export interface DailyCard {
-  mood: Mood | null
-  source: 'mood' | 'default'
-  illustration: string
-  quote: string
-  lines: string[]
-  text_enabled: boolean
-}
-
-export interface TodayData {
-  date: string
-  headline: string
-  daily_card: DailyCard
-  kcal: { total: number; target: number; remaining: number; exceeded: boolean }
-  discomfort_count: number
-  alert: null | { type: string; text: string; reason: string }
-  pending_reminders: { reminder_id: string; label: string; due_at: string }[]
-  next_action: { type: string; label: string; reason: string; entry?: 'recommendations' }
-  privacy: { tagline: string; scope: string; disclaimer: string }
-}
-
-export interface MoodResult {
-  mood_id: string
-  date: string
-  mood: Mood
-  card: DailyCard
-  tone: 'light' | 'neutral' | 'gentle'
-  notice: string
-}
-
-export interface Dish {
-  dish_id: string
-  canteen: string
-  window: string
+export interface Pet {
+  pet_id: string
   name: string
-  aliases: string[]
-  standard_portion_g: number
-  kcal_per_100g: number
-  tags: string[]
-  image_url: string | null
-  verified: boolean
+  species: Species
+  breed: string
+  age_years: number
+  weight_kg: number
+  neutered: boolean
+  avatar_style: string
+  created_at: string
+  updated_at: string
 }
 
-export interface Candidate {
-  dish_id: string
-  name: string
-  confidence: number
-  portion_hint: 'less' | 'standard' | 'more'
+export interface Decoration {
+  item_id: string
+  label: string
+  cost: number
+  /** 是否已拥有：免费道具恒为 true，付费道具购买后为 true */
+  owned: boolean
+  equipped: boolean
 }
 
-export interface RecognizeData {
-  photo_id: string
-  candidates: Candidate[]
-  uncertain_areas: { area_id: string; reason: string; hint: string }[]
+export interface AvatarState {
+  state: AvatarStateCode
+  state_label: string
+  affection: number
+  points: number
+  level: number
+  decorations: string[]
+  available_decorations: Decoration[]
+  last_change: {
+    affection_delta: number
+    points_delta: number
+    basis: string
+    task_id: string
+  } | null
+  simulated: boolean
+  updated_at: string
+}
+
+export interface MediaSource {
+  source: SourceKind
+  label: string
+  availability: 'available' | 'unavailable'
   note: string
 }
 
-export interface MealResult {
-  meal_id: string
-  date: string
-  meal_type: string
-  items: {
-    dish_id: string
-    name: string
-    portion_ratio: number
-    kcal: number
-    estimated: boolean
-    basis: string
-  }[]
-  subtotal_kcal: number
-  day_total_kcal: number
-  target_kcal: number
-  suggestion: null | { type: string; text: string }
+export interface MediaSourcesData {
+  items: MediaSource[]
+  active_source: SourceKind
 }
 
-export interface MealSummary {
-  date: string
-  total_kcal: number
-  target_kcal: number
-  remaining_kcal: number
-  by_meal: Record<string, number>
-  estimated_ratio: number
-  exceeded: boolean
-  exceeded_by_kcal: number
-  intensity_band: 'none' | 'light' | 'moderate' | 'ease_off'
-  suggestion: null | { type: string; text: string }
+export interface DetectedEvent {
+  event_id: string
+  behavior_code: BehaviorCode
+  confidence: number
+  bucket: Bucket
+  reason: string
+  evidence_ref: string
+  source: SourceKind
+  simulated: boolean
+  /** 行为码与依据是否由视觉大模型生成；规则/演示判定时为 false */
+  ai_generated?: boolean
+  detected_at: string
+  suggested_action_ids: string[]
 }
 
-export interface DiscomfortDictionary {
-  parts: { code: string; label: string }[]
+export interface Task {
+  task_id: string
+  action_id: string
+  label: string
+  reason: string
+  source_event_id: string | null
+  visibility: Visibility
+  duration_min: number
+  points: number
+  status: TaskStatus
+  due_at: string
+  simulated: boolean
+}
+
+export interface CareAction {
+  action_id: string
+  title: string
+  category: ActionCategory
+  steps: string[]
+  duration_min: number
+  points: number
+  species: Species[]
+  checkable: boolean
+  tags: string[]
+}
+
+export interface CareActionsData {
+  items: CareAction[]
+  total: number
+}
+
+export interface AnomalyDictionary {
+  behaviors: { code: BehaviorCode; label: string }[]
   levels: { code: number; label: string; hint: string }[]
   notice: string
 }
 
-/** 固定动作库条目，7.3 GET /relief-methods 与 7.2 matched_methods 共用。 */
-export interface ReliefMethod {
-  method_id: string
-  title: string
-  reason?: string
-  steps: string[]
-  duration_min: number
-  category?: 'relief' | 'activity'
-  parts?: string[]
-  impact?: 'low' | 'medium' | 'high'
-  space?: 'standing' | 'mat' | 'wall'
-  visibility?: Visibility
-  checkable?: boolean
-  pose_key?: string | null
-  demo?: string | null
-  suitable_levels?: number[]
-  avoid_when?: string[]
+export interface AnomalyContext {
+  scene?: 'home' | 'night' | 'after_meal' | 'unknown'
+  trigger?: 'new_food' | 'environment_change' | 'long_alone' | 'unknown'
 }
 
-export interface DiscomfortResult {
+export interface AnomalyResult {
   record_id: string
-  matched_methods: ReliefMethod[]
+  matched_actions: CareAction[]
   reminder: { reminder_id: string; label: string; due_at: string } | null
-  alert: null | { type: string; text: string; reason: string }
-  activity_entry: {
-    label: string
-    hint: string
-    filters: { part: string; avoid: string[] }
-  }
+  alert: { type: string; text: string; reason: string } | null
   notice: string
 }
 
-/** 8.2 watch：后端只下发默认模式，是否真的开启由前端本机按 segment_id 记住。 */
-export interface WatchConfig {
-  mode: WatchMode
+export interface ObserveConfig {
+  mode: ObserveMode
   enabled: boolean
   requires_consent: boolean
 }
@@ -148,30 +152,28 @@ export interface PlanSegment {
   type: string
   title: string
   quiet: boolean
-  watch: WatchConfig
-  workout_id?: string
-  routine?: { pose_key: string; sets: number; target_sec: number }[]
+  observe: ObserveConfig
 }
 
 export interface PlanToday {
   date: string
   segments: PlanSegment[]
-  meal_plan: { meal_type: string; suggestion: string }[]
+  care_windows: { morning: { start: string; end: string }; evening: { start: string; end: string } }
 }
 
-export interface Profile {
-  gender: string
-  age: number
-  height_cm: number
-  weight_kg: number
-  activity_level: 'low' | 'moderate' | 'high'
-  goal: 'lose' | 'maintain' | 'gain'
-  target_kcal: number
-  dietary_notes: string[]
-  updated_at: string
+export interface ScheduleItem {
+  type: 'away' | 'alone' | 'return' | 'care' | 'sleep' | 'other'
+  title: string
+  start: string
+  end: string
 }
 
-/** 9.3 一次只保留一个待验证变量（N-of-1）。 */
+export interface ScheduleResult {
+  schedule_id: string
+  windows: PlanToday['care_windows']
+  note: string
+}
+
 export interface Hypothesis {
   hypothesis_id: string
   category: 'behavior' | 'action' | 'diet' | 'time'
@@ -189,40 +191,138 @@ export interface TomorrowAdjustment {
   changes: { field: string; text: string }[]
   hypothesis: Hypothesis | null
   basis: string
+  verification: string
 }
 
-/** 9.4 推荐在前：给 2–3 个选项，但不打开摄像头。 */
-export interface RecommendationOption {
-  option_id: string
-  method_id: string
-  label: string
-  duration_min: number
-  visibility: Visibility
-  camera_required: boolean
-  impact: 'low' | 'medium' | 'high'
-  reason: string
-}
-
-export interface RecommendationData {
+export interface TodayData {
   date: string
-  intensity_band: 'none' | 'light' | 'moderate' | 'ease_off'
-  sedentary_minutes: number
-  filters_applied: string[]
-  options: RecommendationOption[]
+  headline: string
+  pet: Pick<Pet, 'pet_id' | 'name' | 'species' | 'avatar_style'>
+  avatar: AvatarState
+  event_count: number
+  pending_tasks: Task[]
+  alert: { type: string; text: string; reason: string } | null
+  next_action: { label: string; reason: string; entry: 'tasks' }
+  privacy: { tagline: string; scope: string; disclaimer: string }
+}
+
+export interface DecorateResult extends AvatarState {
+  /** 本次实际扣除的积分；免费或已拥有道具为 0 */
+  points_spent: number
+}
+
+export interface ConfirmResult {
+  task: Task
+  avatar: AvatarState
+}
+
+export interface CompleteResult {
+  task_id: string
+  status: TaskStatus
+  affection_delta: number
+  points_delta: number
+  avatar: AvatarState
+  verification_link: { category: string; variable: string } | null
+}
+
+export interface SkipResult {
+  task_id: string
+  status: TaskStatus
+  tomorrow_change: string
+}
+
+/** 形象建档结果：skin 直接喂给 AvatarSprite 换皮，骨架不变 */
+export interface HatchResult {
+  skin: { prefix: string; label: string }
+  provider: 'jimeng' | 'wanxiang' | 'demo'
+  degraded: boolean
   notice: string
 }
 
-/** 8.10 一组动作的判定写回，返回一句人话而不是分数。 */
-export interface WorkoutSetResult {
-  set_id: string
-  pose_key: string
-  unclear: boolean
-  summary: string
-  tags: string[]
-  hypothesis_link: null | { category: string; variable: string }
+/** 图生图服务状态 */
+export interface ImagegenStatus {
+  active: string
+  jimeng: boolean
+  wanxiang: boolean
+  degraded: boolean
+  notice: string
 }
 
-export interface ReliefMethodsData {
-  items: ReliefMethod[]
-  total: number
+/** 统一 AI 能力层状态：视觉行为识别 + 照护建议是否走真实模型 */
+export interface AiStatus {
+  active: string
+  ark: boolean
+  qwen: boolean
+  degraded: boolean
+  capabilities: string[]
+  notice: string
+}
+
+/** VLM 视觉行为识别结果：event 结构与 /events/detect 完全一致 */
+export interface AiRecognizeResult {
+  event: DetectedEvent
+  degraded: boolean
+  provider: string
+  notice: string
+}
+
+/** LLM 生成的今日概括 / 照护建议 / 每日手记 */
+export interface CareAdvice {
+  headline: string
+  advice: string
+  note: string
+  model: string
+  provider: string
+  degraded: boolean
+  notice: string
+}
+
+/** LLM 生成的异常趋势叙述：只描述走势，不下诊断 */
+export interface AnomalyNote {
+  trend: string
+  note: string
+  advice: string
+  model: string
+  provider: string
+  degraded: boolean
+  notice: string
+}
+
+/** LLM 生成的形象台词 */
+export interface PetLine {
+  line: string
+  mood: 'calm' | 'happy' | 'expect' | 'wait'
+  model: string
+  provider: string
+  degraded: boolean
+  notice: string
+}
+
+/** 大模型从固定动作库挑选出的任务建议 */
+export interface TaskPlanItem {
+  action_id: string
+  title: string
+  reason: string
+  duration_min: number
+  points: number
+  priority: number
+  source: 'llm' | 'rules'
+}
+
+export interface TaskPlan {
+  items: TaskPlanItem[]
+  degraded: boolean
+  provider: string
+  notice: string
+}
+
+export interface AdoptResult {
+  task: Task
+  reused: boolean
+}
+
+export interface RecommendData {
+  date: string
+  basis: string
+  options: Task[]
 }
