@@ -19,6 +19,32 @@
 
 **统一约定**：修改页面前，核对 `frontend/src/api/types.ts` 与接口契约的字段名及枚举值。常见问题集中在字段拼写、可选字段判空与分档换算——`bucket` 一律采用后端下发值，前端不自行换算。
 
+### 环境约定（两套运行模式）
+
+| 命令 | 数据来源 | 用途 |
+|---|---|---|
+| `npm run dev` | 本地演示数据（mock） | 纯前端打磨，不需要后端 |
+| `npm run dev:api` | 本地后端真实接口 | 联调、验收、答辩前 |
+
+`npm run dev:api` 读取仓库内已提交的 `frontend/.env.api`，**不需要各自新建 `.env.local`**。联调前先起后端（`cd backend && uvicorn app.main:app --reload --port 8000`）。
+
+交付到 `main` 的界面必须在 `dev:api` 下验过一遍；只在 mock 下验过的视为未完成。另外 `getUserMedia` 仅在 `localhost` 或 HTTPS 下可用，用局域网 IP 在手机上测摄像头拿不到权限属于浏览器限制，不是代码问题。
+
+### 目录所有权（一个文件只有一个负责人）
+
+| 模块 | 负责人 | 目录 |
+|---|---|---|
+| 后端、脚本、共享前端层 | 组长 | `backend/`、`scripts/`、`frontend/src/api/`、`src/styles/`、`src/components/`、`src/theme.ts` |
+| 今日 / 事件 / 姿态采集 | 学妹 A | `src/pages/Today.tsx`、`Events.tsx`、`pet/HatchSection.tsx`、`components/LiveCamera.tsx` |
+| 任务 / 异常 / 计划 / 档案装扮 | 学妹 B | `src/pages/Tasks.tsx`、`Anomaly.tsx`、`Schedule.tsx`、`pet/AvatarShowcase.tsx`、`pet/PetProfileCard.tsx` |
+
+**共享层只读**：需要改 `types.ts` / `client.ts` / `theme.css` 时，写一句需求给组长，由组长合入。完整分工、分支策略与第一周排期见 [`docs/team-split.md`](docs/team-split.md)。
+
+### 自由发挥位
+
+排期之外每人留一块自选题：自己提 Issue、自己做、自己答辩时讲。约束是**不改契约字段、不新增依赖、不动共享层，限 1–2 天可交付**。候选方向见 `docs/team-split.md` 第六节，池子外的想法同样欢迎。
+
+
 ---
 
 ## 二、Agent 协作规范

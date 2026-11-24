@@ -62,9 +62,7 @@ Swagger 在 <http://127.0.0.1:8000/docs>，可直接调试接口。
 ```bash
 # 终端 2
 cd frontend
-cp .env.example .env.local
-# 把 VITE_USE_MOCK 改成 false
-npm run dev
+npm run dev:api    # 读 .env.api（VITE_USE_MOCK=false），无需自建 .env.local
 ```
 
 Vite 已配置代理，`/api` 转发至 `127.0.0.1:8000`，无需处理跨域。
@@ -91,6 +89,7 @@ DEEPSEEK_API_KEY=         # DeepSeek：仅文本，做任务编排与文案
 ├── frontend/                     React 18 + TypeScript + Vite
 │   ├── src/api/                  数据层：client.ts / mock.ts / types.ts
 │   ├── src/pages/                六个页面
+│   ├── src/pages/pet/            宠物页拆出的四个区块组件
 │   ├── src/components/           形象、监控、公共组件
 │   ├── src/styles/theme.css      设计变量与全局样式
 │   └── public/avatars/           立绘、三层切片、转圈帧
@@ -238,6 +237,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
+| [`docs/team-split.md`](docs/team-split.md) | 三人分工、目录所有权、分支策略与第一周排期 |
 | [`docs/git-workflow.md`](docs/git-workflow.md) | Git 与 GitHub 日常操作手册（新手向） |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 协作规范、验收标准与流程表 |
 
