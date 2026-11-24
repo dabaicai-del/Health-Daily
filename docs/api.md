@@ -1,0 +1,488 @@
+# 宠物远程照护助手 · 接口契约
+
+> 版本 v0.1.0。本文件是前后端唯一字段契约；字段变更须先改本文件，再改代码。
+> 技术栈保持 React 18 + TypeScript + Vite 与 Python + FastAPI，不引入数据库。
+
+## 1 产品定位
+
+面向「主人白天外出、宠物独自在家」的场景。系统接收摄像头来源产生的行为事件，将事件翻译为可执行的照护任务，任务完成结果反馈到宠物的虚拟形象（好感度、积分、装扮）与一个三日验证假设。虚拟形象是照护闭环的反馈界面，而非独立的养成游戏：每个形象状态变化都必须能回溯到具体事件、任务与验证记录。
+
+明确边界：
+
+1. 不诊断疾病，不给出用药建议；异常行为只输出「建议观察或就医」的提示。
+2. 摄像头来源当前为大疆设备，后续替换为普通监控摄像头；两类设备共用同一事件接口。
+3. 原始画面留在本机，常规事件接口只接收结构化事件、不上传视频流。启用 VLM 视觉识别时，由本机**主动提交单帧 dataURL** 供模型判定，用完即弃、不落库、不留存（见 4.10）；该入口与「原始画面不上云」的口径一致，且可由主人随时不启用。
+4. 情绪与疾病类判断不宣称由视频直接得出，一律以可观察行为作为代理指标并经主人确认。
+
+## 2 通用约定
+
+| 项 | 约定 |
+|---|---|
+| 基础路径 | `/api/v1` |
+| 统一返回 | `{ "code": 0, "message": "OK", "data": {...} }` |
+| 业务失败 | HTTP 200，`code` 非 0；前端按 `code` 分支，不依赖 HTTP 状态码 |
+| 认证 | `Authorization: Bearer {token}`；演示令牌由 `POST /auth/demo-login` 获取 |
+| 数据 | 后端数据保存在进程内存，重启恢复初始示例；不接数据库 |
+| 时间 | 时间戳为 ISO 8601 UTC，以 `Z` 结尾；业务日期 `YYYY-MM-DD` 固定按 **UTC+8** 计算（后端 `day_of()`、前端 `dayOf()`），跨日归属以 UTC+8 为准，不用服务器本地时区 |
+| 演示标记 | `simulated: true` 表示数据来自模拟来源或人工演示，前端须显式标注 |
+| AI 标记 | `ai_generated: true` 表示行为码与依据文本由视觉模型生成，前端须标注「AI 判定」；规则/演示判定为 `false` 或省略 |
+| 前端数据入口 | `src/api/client.ts`；页面只调用 `api.xxx()`，不直接写 `fetch` |
+
+常用业务码：
+
+| code | 含义 | 前端处理 |
+|---|---|---|
+| 0 | 成功 | 正常渲染 |
+| 4001 | 参数不合法 | 提示并检查输入 |
+| 4002 | 资源已结算，不可重复操作 | 刷新任务状态，禁止重复领取积分 |
+| 4004 | 资源不存在 | 提示后回到列表 |
+| 4100 | 事件不可信，不生成任务 | 展示「证据不足」卡片，提供手动选任务入口，不弹错误 |
+| 4102 | 形象生成失败 / 服务不可用 | 提示重试；未配 Key 时后端自动降级，一般不会触发 |
+
+## 3 数据模型
+
+### 3.1 Pet 宠物档案
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `pet_id` | string | 宠物标识 |
+| `name` | string | 名字 |
+| `species` | `'cat' \| 'dog'` | 物种（当前仅支持猫与狗） |
+| `breed` | string | 品种，可为空串 |
+| `age_years` | number | 年龄（年） |
+| `weight_kg` | number | 体重（千克） |
+| `neutered` | boolean | 是否绝育 |
+| `avatar_style` | string | 虚拟形象花色标识，见下方花色枚举；不可识别时按物种回退到默认花色 |
+| `created_at` / `updated_at` | string | 时间 |
+
+**花色枚举（`avatar_style`）**：仅改变外观贴图，不影响骨架动作、状态判定与可回溯机制。
+
+- 猫：`cat_orange`（橘白，默认）、`cat_tabby`（狸花）、`cat_tuxedo`（奶牛）、`cat_calico`（三花）、`cat_siamese`（暹罗）
+- 狗：`dog_corgi`（柯基，默认）、`dog_shiba`（柴犬）、`dog_golden`（金毛）、`dog_husky`（哈士奇）、`dog_spots`（斑点）
+
+### 3.2 AvatarState 虚拟形象状态
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `state` | `'idle' \| 'eating' \| 'sleeping' \| 'playing' \| 'alert' \| 'abnormal'` | 状态枚举，对应有限状态动画 |
+| `state_label` | string | 状态中文名 |
+| `affection` | number | 好感度 0–100 |
+| `points` | number | 可用积分 |
+| `level` | number | 等级，按累计积分换算 |
+| `decorations` | string[] | 已装扮的道具标识 |
+| `available_decorations` | `{item_id, label, cost, owned, equipped}[]` | 可兑换道具；`owned` 表示是否已拥有（免费道具恒为 true，付费道具购买后为 true） |
+| `last_change` | `null \| {affection_delta, points_delta, basis, task_id}` | 最近一次变化的依据，用于可回溯 |
+| `simulated` | boolean | 是否处于演示状态 |
+| `updated_at` | string | 时间 |
+
+### 3.3 MediaSource 画面来源
+
+`source` 取值：`'dji'`（大疆摄像头）、`'video'`（本地视频文件）、`'simulated'`（模拟事件）。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `source` | SourceKind | 来源标识 |
+| `label` | string | 中文名 |
+| `availability` | `'available' \| 'unavailable'` | 是否可用 |
+| `note` | string | 隐私与用途说明 |
+
+### 3.4 DetectedEvent 行为事件
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `event_id` | string | 事件标识 |
+| `behavior_code` | BehaviorCode | 行为枚举，见 3.5 |
+| `confidence` | number | 0–1 |
+| `bucket` | `'normal' \| 'watch' \| 'alert'` | 分档，前端不自行换算 |
+| `reason` | string | 可解释依据，说明由哪些观察得出 |
+| `evidence_ref` | string | 本机缩略图标识；不上传原图 |
+| `source` | SourceKind | 产生事件的来源 |
+| `simulated` | boolean | 是否演示数据 |
+| `ai_generated` | boolean（可选） | 行为码与 `reason` 是否由视觉语言模型生成；规则/演示判定时为 `false`。不改变其余任何字段 |
+| `detected_at` | string | 时间 |
+| `suggested_action_ids` | string[] | 后端固定映射给出的照护动作候选 |
+
+### 3.5 BehaviorCode 行为枚举
+
+| code | 中文 | 分档 | 可解释依据示例 |
+|---|---|---|---|
+| `drinking` | 饮水 | watch | 在水碗区域停留 12 秒，头部接近碗口 |
+| `eating` | 进食 | watch | 在食盆区域停留超过 15 秒 |
+| `active` | 活动中 | normal | 连续运动强度高于基线 |
+| `low_activity` | 活动减少 | watch | 连续 6 小时位移低于个人基线 |
+| `scratching` | 频繁挠抓 | watch | 同一部位短时重复动作达到阈值 |
+| `near_hazard` | 靠近危险区 | alert | 越过阳台或窗台的虚拟警戒线 |
+| `vomiting` | 疑似呕吐 | alert | 出现疑似呕吐姿态，需主人复核 |
+| `unknown` | 未确认 | normal | 证据不足，不生成任务 |
+
+`alert` 档事件才会触发推送，且推送须由主人主动开启。
+
+### 3.6 Task 照护任务
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `task_id` | string | 任务标识 |
+| `action_id` | string | 对应固定动作库条目 |
+| `label` | string | 任务标题 |
+| `reason` | string | 生成原因，须可回溯到事件 |
+| `source_event_id` | `string \| null` | 来源事件；手动任务为 `null` |
+| `visibility` | `'checkable' \| 'timer_only'` | 可判定或仅计时 |
+| `duration_min` | number | 预计时长 |
+| `points` | number | 完成可得积分 |
+| `status` | `'pending' \| 'done' \| 'skipped'` | 状态 |
+| `due_at` | string | 期望完成时间 |
+| `simulated` | boolean | 是否演示数据 |
+
+### 3.7 CareAction 固定照护动作库
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `action_id` | string | 动作标识，固定不变 |
+| `title` | string | 标题 |
+| `category` | `'hydrate' \| 'feed' \| 'play' \| 'groom' \| 'litter' \| 'safety' \| 'rest'` | 分类 |
+| `steps` | string[] | 执行步骤 |
+| `duration_min` | number | 建议时长 |
+| `points` | number | 完成积分 |
+| `species` | `('cat' \| 'dog')[]` | 适用物种 |
+| `checkable` | boolean | 是否可由画面判定完成 |
+| `tags` | string[] | 标签 |
+
+固定动作库是可回溯与三日验证的前提：动作不由模型现场生成，返回库中不存在的 `action_id` 一律丢弃。
+
+### 3.8 AnomalyRecord 异常行为记录
+
+`POST /anomalies` 只接收结构化字段：`behavior_code`、`level`、`context`。`context` 含 `scene`（`home` / `night` / `after_meal` / `unknown`）与 `trigger`（`new_food` / `environment_change` / `long_alone` / `unknown`）。主人描述原文不上传。
+
+### 3.9 Hypothesis 三日验证假设
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `hypothesis_id` | string | 假设标识 |
+| `category` | `'behavior' \| 'action' \| 'diet' \| 'time'` | 变量类别 |
+| `variable` | string | 唯一被改动的变量 |
+| `statement` | string | 假设陈述 |
+| `start_date` | string | 起始日期 |
+| `day_index` / `days_total` | number | 当前天数 / 总天数 3 |
+| `status` | `'observing' \| 'confirmed' \| 'rejected'` | 状态 |
+| `next_candidate` | string | 不成立时的下一候选变量 |
+
+三日结果只作提示性依据，不作因果断言。
+
+## 4 接口清单
+
+### 4.1 认证
+
+`POST /auth/demo-login` → `data: {access_token, token_type, expires_in, user:{user_id, nickname}}`
+
+`GET /auth/me` → `data: {user_id, user_name, nickname, created_at}`
+
+### 4.2 宠物档案
+
+`GET /pets/current` → `data: Pet`
+
+`PUT /pets/current` 请求体为 `Partial<Pet>`；忽略 `pet_id` 与 `created_at`，返回 `data: Pet`。
+
+### 4.3 虚拟形象
+
+`GET /avatar` → `data: AvatarState`
+
+`PUT /avatar/decorate` 请求体 `{item_id: string, equipped: boolean}`。采用**购买制**：付费道具首次装备时扣分并置 `owned=true`；已拥有后卸下再穿不重复扣费，卸下不退款；免费道具直接穿戴。积分不足返回 `code: 4001`。返回 `data: AvatarState & {points_spent: number}`（`points_spent` 为本次实际扣除的积分，未购买时为 0）。
+
+**形象建档（照片 → 专属虚拟形象，B 档图生图链路）**
+
+`GET /avatar/imagegen/status` → `data: ImagegenStatus`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `active` | string | 当前服务：`jimeng` / `wanxiang` / `demo` |
+| `jimeng` / `wanxiang` | boolean | 对应 Key 是否已配置 |
+| `degraded` | boolean | 是否处于演示降级（未配 Key） |
+| `notice` | string | 给前端展示的服务状态说明 |
+
+`POST /avatar/hatch` 请求体 `{photos: string[], species: 'cat'|'dog', label?: string}`。`photos` 为前端本机照片或监控截帧的 dataURL 数组（只用第一张作身份参考），**原始照片不落库、生成后即删**。服务端调用图生图服务生成宝可梦风卡通立绘，自动切成头/身/尾三层注册为新皮肤；骨架动画与状态映射完全复用（换皮不换骨）。返回：
+
+```json
+{
+  "code": 0,
+  "data": {
+    "skin": { "prefix": "hatched_1763900000000", "label": "团子的专属形象" },
+    "provider": "jimeng",
+    "degraded": false,
+    "notice": "已通过即梦按参考照片生成专属立绘并套入通用骨架。"
+  }
+}
+```
+
+- `provider` 为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
+- 前端拿到 `skin.prefix` 传给 `AvatarSprite` 的 `skin` 属性即可换肤，无需改动骨架。
+- 参数不合法返回 `4001`，第三方生成失败返回 `4102`。
+
+图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|jimeng|wanxiang|demo`；即梦用 `VOLC_AK` / `VOLC_SK`（可选用 `JIMENG_REQ_KEY` 覆盖请求键），通义万相用 `DASHSCOPE_API_KEY`（可选用 `WANXIANG_MODEL` 覆盖模型）。未配置任何 Key 时自动降级 `demo`，保证演示不中断。
+
+**形象资源契约（静态文件，不走接口）**
+
+前端只认两套约定好的目录结构，换宠物、加皮肤都不改代码：
+
+| 用途 | 路径 | 说明 |
+|---|---|---|
+| 骨架三层 | `public/avatars/rig/<prefix>-{head,body,tail}.png` | 1024²、透明底、三层共享同一画布；由 `scripts/make_avatar.py` 从一张立绘切出 |
+| 转圈三帧 | `public/avatars/rig/turntable-<skin>-{front,side,back}.png` | 1024²、透明底；由 `scripts/make_turntable.py` 统一缩放与基线 |
+
+骨架层的 `transform-origin` 必须落在**尾巴与身体的根部**，且随皮肤变化（不同皮肤尾巴可能左右不同），因此 `AvatarSkin.tailOrigin` 随皮肤下发，而不是写死在 CSS。切图时尾巴根部会向身体方向多留 72px 重叠，两层都保留这块内容：尾巴旋转时根部始终有像素衔接，静止时重叠部分同色并被身体盖住。
+
+转圈帧只做序列帧，不做真 3D。三帧按 alpha 包围盒统一高度、底边对齐、水平居中——只有重心一致，序列帧才会被读成同一只宠物在转身。切换帧处用短交叉淡化 + 3% 横向压窄衔接，掩盖两帧轮廓差。
+
+自检工具：`python scripts/preview_rig.py <prefix> --origin 72,62 --angles=-18,0,18` 输出尾巴摆动三连帧，用来确认旋转时不断连；`python backend/smoke_test.py` 覆盖接口层硬约束。
+
+### 4.4 画面来源
+
+`GET /media/sources` → `data: {items: MediaSource[], active_source: SourceKind}`
+
+`POST /media/source` 请求体 `{source: SourceKind}`。返回 `data: {source, note}`。
+
+说明：接口不接收视频流。本机负责取帧、检测与规则判断，只把结构化事件提交给 `POST /events/detect`。
+
+### 4.5 事件与任务
+
+`POST /events/detect`
+
+请求体：`{source?: SourceKind, hint?: BehaviorCode}`。`hint` 用于人工指定模拟事件，便于无设备时演示。
+
+返回 `data: DetectedEvent`。证据不足时返回 `code: 4100`，`data: {reason: 'low_confidence', candidates: []}`。
+
+AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与本节字段结构完全一致，下游 `confirm`、证据链、三日验证均无需区分事件来自规则还是模型。
+
+示例：
+
+```json
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "event_id": "ev_5001",
+    "behavior_code": "drinking",
+    "confidence": 0.86,
+    "bucket": "watch",
+    "reason": "在水碗区域停留 12 秒，头部接近碗口",
+    "evidence_ref": "frame_5001",
+    "source": "dji",
+    "simulated": false,
+    "detected_at": "2026-11-22T09:12:00Z",
+    "suggested_action_ids": ["care_water_refresh"]
+  }
+}
+```
+
+`POST /events/{event_id}/confirm`
+
+请求体：`{action_id: string, corrected_behavior?: BehaviorCode}`。`corrected_behavior` 存在时表示主人纠正了识别结果，纠正记录进入证据链。
+
+返回 `data: {task: Task, avatar: AvatarState, reused: boolean}`。
+
+**幂等**：同一个 `event_id` 重复确认（双击、弱网重试、页面重放）只产生一条任务。已有任务时返回既有 `task` 并置 `reused=true`，避免同一行为重复入队、完成后重复加分，也让三日验证的计数不被污染。
+
+`GET /events/today` → `data: {date: string, items: DetectedEvent[]}`
+
+`GET /tasks/recommend` → `data: {date, basis, options: Task[]}`。`options` 长度为 2–3，先过滤再排序；本接口绝不打开摄像头。
+
+`POST /tasks/{task_id}/complete` 请求体 `{duration_sec?: number, simulated?: boolean}`。
+
+返回 `data: {task_id, status, affection_delta, points_delta, avatar: AvatarState, verification_link: {category, variable} | null}`。
+
+`POST /tasks/{task_id}/skip` 返回 `data: {task_id, status, tomorrow_change}`。
+
+### 4.6 照护动作库与异常
+
+`GET /care-actions` 查询参数 `category` / `species` / `exclude`。返回 `data: {items: CareAction[], total: number}`。
+
+`GET /anomalies/dictionary` 返回 `data: {behaviors: {code,label}[], levels: {code,label,hint}[], notice}`。
+
+`POST /anomalies` 请求体 `{behavior_code, level, context}`。
+
+返回 `data: {record_id, matched_actions: CareAction[], reminder: {reminder_id,label,due_at} | null, alert: {type,text,reason} | null, notice}`。
+
+硬规则：同一行为连续 3 天且程度未下降，或单次程度为 3，输出「建议就医」提示。提示不写病因、不涉及用药。
+
+### 4.7 计划与验证
+
+`POST /schedules` 请求体 `{items: {type, title, start, end}[]}`。`type` 取值 `away` / `alone` / `return` / `care` / `sleep` / `other`。返回 `data: {schedule_id, windows, note}`。
+
+`GET /plans/today` → `data: {date, segments: PlanSegment[], care_windows}`。
+
+`PlanSegment`：`{segment_id, start, end, type, title, quiet, observe: {mode: ObserveMode, enabled: boolean, requires_consent: boolean}}`。`ObserveMode = 'none' | 'observe' | 'care'`；后端只下发默认模式，是否开启由前端本机按段记住。`sleep` 段静默且不开启画面采集。
+
+`GET /adjustments/tomorrow` → `data: TomorrowAdjustment`。只给一处调整，保留一个待验证假设。
+
+### 4.8 总览
+
+`GET /today` → `data: TodayData`：
+
+```json
+{
+  "date": "2026-11-22",
+  "headline": "团子今天有 3 件照护待办",
+  "pet": { "pet_id": "pet_demo", "name": "团子", "species": "cat", "avatar_style": "cat_orange" },
+  "avatar": { "state": "idle", "state_label": "安静", "affection": 62, "points": 180, "level": 4 },
+  "event_count": 2,
+  "pending_tasks": [],
+  "alert": null,
+  "next_action": { "label": "看看现在适合做什么", "reason": "按今天的事件与异常记录，给 2–3 个能马上做完的照护动作", "entry": "tasks" },
+  "privacy": { "tagline": "画面留在本机，事件才上传", "scope": "...", "disclaimer": "..." }
+}
+```
+
+### 4.9 运维
+
+`GET /health` → `data: {status, build_time}`。为兼容部署探针，同时提供根路径 `/health` 与基础路径下的 `/api/v1/health`。
+
+`GET /version` → `data: {status, version, build_time}`
+
+`POST /demo/reset` → 把进程内的演示数据恢复到初始快照（档案、积分、装扮、事件、任务、异常、计划、假设），返回 `data: {date: string}`。用于答辩现场反复演示，无需重启服务；浏览器本地保存的参考照片与孵化形象由前端同步清除。
+
+### 4.10 大模型能力（统一网关）
+
+`backend/app/ai.py` 是**统一 AI 能力层**，与 `imagegen.py` 并列：图生图解决「建档时长什么样」（4.3），本层解决「每天看到的事件从哪来、给出的建议怎么说」。两类模型能力收敛到一处，业务层只调 `ai.recognize()` / `ai.care_advice()`，不直接碰厂商 SDK，也不在多个页面各调各的模型。
+
+**五条硬约束**（改动前务必读）：
+
+1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途只输出 `headline / advice / note`、`trend / note / advice` 或 `line / mood` 三组字段之一。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
+2. **行为码白名单**。模型输出的行为码不在 3.5 枚举内一律丢弃并降级，防止「发明新行为」污染下游固定映射。
+3. **不作诊断**。prompt 明令禁止推断病因、用药、诊断与因果断言；解析后再做一次敏感词校验，命中即降级。三日验证相关内容只写「继续观察」，不写「已证实」。
+4. **降级不翻车**。未配 Key / 无可用画面 / 超时 / HTTP 错误 / JSON 解析失败 / 字段不合法，全部收敛成规则结果，演示现场行为与接入大模型之前完全一致。
+5. **隐私口径一致**。LLM 只接收结构化事件文本，不接收原始画面；VLM 的本机抓帧作为 dataURL 传入，用完即弃、不落库、不写日志。
+
+`GET /ai/status` → `data: AiStatus`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `active` | string | 当前服务：`ark` / `qwen` / `demo` |
+| `ark` / `qwen` | boolean | 对应 Key 是否已配置 |
+| `degraded` | boolean | 是否处于规则降级（未配 Key） |
+| `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` |
+| `notice` | string | 给前端展示的服务状态说明，不含 Key |
+
+`POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），可省略；省略或没配 Key 时按规则降级。返回 `data: AiRecognizeResult`：
+
+```json
+{
+  "code": 0,
+  "data": {
+    "event": { "...": "与 4.5 DetectedEvent 字段完全一致，ai_generated=true" },
+    "degraded": false,
+    "provider": "ark",
+    "notice": "行为码、置信度与依据文本由视觉语言模型生成，已落入证据链。"
+  }
+}
+```
+
+- `degraded=true` 时 `provider` 为 `demo`、`event.ai_generated=false`，行为与 `POST /events/detect` 一致。
+- 模型判定为 `unknown` 或 `confidence < 0.5` 时返回 `code: 4100`（`data.reason='low_confidence'`），**不生成任务**，复用既有「证据不足」卡片。
+- `species` 不合法返回 `4001`；`frame` 不是合法 dataURL 或超过 8MB 返回 `4001`。
+
+`GET /ai/care-advice` → `data: CareAdvice`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `headline` | string | 今日概括，≤24 字 |
+| `advice` | string | 一条最值得先做的照护建议，≤46 字，必须落在固定动作库范围内 |
+| `note` | string | 每日收口手记，≤90 字 |
+| `model` | string | `llm`（模型生成）或 `rules`（降级） |
+| `provider` | string | `ark` / `qwen` / `demo` |
+| `degraded` | boolean | 是否降级到固定规则文案 |
+| `notice` | string | 服务状态说明，前端须展示 |
+
+输入由后端组装：宠物档案、今日事件（行为码/分档/依据）、异常记录、任务完成情况、固定动作库标题、当前假设。**只传结构化文本，不传原始画面与用户隐私**。前端在今日页以「今日照护手记」卡片展示，并标注「大模型生成 / 规则文案」。
+
+`GET /ai/anomaly-note` → `data: AnomalyNote`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `trend` | string | 对记录走势的客观描述，≤30 字 |
+| `note` | string | 观察提示，≤88 字；记录少于两条时必须写明「记录还少，先继续观察」 |
+| `advice` | string | 一条照护建议，≤40 字，只能取自固定动作库 |
+| `model` | string | `llm` 或 `rules` |
+| `provider` / `degraded` / `notice` | — | 同 `CareAdvice` |
+
+额外约束：除通用诊断词外，还拦截「已证实 / 已确认 / 已经好转 / 已痊愈 / 明显改善 / 病情 / 疗程」等结论性措辞——三日验证尚未完成时，模型不得替主人下结论。仅供异常页「记录走势」卡片展示，**不参与判定、不影响提醒与告警**。
+
+`GET /ai/pet-line` → `data: PetLine`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `line` | string | 宠物第一人称台词，≤30 字 |
+| `mood` | string | `calm` / `happy` / `expect` / `wait`，用于形象区的语气微调 |
+| `model` / `provider` / `degraded` / `notice` | — | 同上 |
+
+禁止描述疼痛或身体不适、禁止提医疗与用药、禁止承诺会好转、禁止催促主人回家。台词为纯展示装饰，**不写入事件、不影响好感度与状态机**。
+
+`GET /ai/task-plan` → `data: {items: PlanItem[], provider, degraded, notice}`
+
+由模型从**固定动作库**里挑今天的 2–4 件事，只做「挑选 + 说理由」，不生成动作本身。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `action_id` | string | **必须在动作库内**，越界项直接丢弃 |
+| `title` | string | 取自动作库，不采信模型输出 |
+| `reason` | string | 模型给出的挑选理由，≤60 字 |
+| `duration_min` / `points` | number | 取自动作库 |
+| `priority` | number | 展示顺序，从 1 开始 |
+| `source` | string | `llm` 或 `rules` |
+
+约束与降级：
+- 模型返回的 `action_id` 若不在库内、或与当前物种不匹配，整条丢弃；全部丢弃时退回规则匹配（`source=rules`）。
+- 返回项数上限 4；已在待办中的动作会作为 `pending_actions` 传给模型，减少重复推荐。
+- 无 Key 时按事件分档规则给出同样结构，`degraded=true`，前端展示「模型挑选 / 规则匹配」标签。
+
+`POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string}`。
+
+返回 `data: {task: Task, reused: boolean}`。**幂等**：同一天、同一 `action_id` 且仍在待办中时，返回既有任务并置 `reused=true`，不重复建单；`action_id` 不在库内或与物种不匹配返回 `4001`。
+
+采纳后的任务与 `confirm` 生成的任务结构完全一致，后续 `complete` / `skip` / 三日验证无需区分来源。
+
+**环境变量**：`AI_PROVIDER=auto|ark|qwen|deepseek|demo`（默认 `auto`，按已配置的 Key 探测，都没有则降级）。
+
+| 变量 | 用途 |
+|---|---|
+| `ARK_API_KEY` | 火山方舟 / 豆包，Bearer 鉴权 |
+| `DASHSCOPE_API_KEY` | 阿里百炼 / 通义千问；**可与 4.3 的通义万相复用同一个 Key** |
+| `DEEPSEEK_API_KEY` | DeepSeek，OpenAI 兼容协议 |
+| `ARK_BASE_URL` / `QWEN_BASE_URL` / `DEEPSEEK_BASE_URL` | 端点覆盖，默认官方地址 |
+| `ARK_VLM_MODEL` / `ARK_LLM_MODEL` | 方舟视觉 / 文本模型名覆盖 |
+| `QWEN_VLM_MODEL` / `QWEN_LLM_MODEL` | 百炼视觉 / 文本模型名覆盖 |
+| `DEEPSEEK_MODEL` | DeepSeek 模型名，按控制台可用模型填写 |
+
+模型名与端点随厂商调整，全部收敛在上述变量中，控制台开通后按实际文档核对即可，业务层不用改。真服务调用需要自备密钥；未用真实账号联调过的部分不宣称已验证。
+
+## 5 规则层
+
+1. **事件到任务**：`behavior_code` 经固定映射到 `suggested_action_ids`，主人确认后生成任务。主人可纠正行为码，纠正结果写入事件证据链。
+2. **好感度与积分**：任务完成 `affection_delta = 3`（来自 alert 事件再加 2），`points_delta` 取动作库的 `points`；`points` 是可消费积分，`level = floor(累计获得积分 / 60) + 1`，购买装扮只扣可消费积分、不降低等级。积分仅用于兑换装扮，不影响照护建议排序。
+3. **装扮**：道具固定定价；采用购买制——首次装备扣除积分并写入 `owned` 与 `decorations`，之后可免费反复穿戴，卸下不退款。装扮不改变宠物状态判定。
+4. **任务幂等**：`complete` 与 `skip` 只接受 `status: pending` 的任务，已结算任务返回 `code: 4002`，防止重复领取积分。推荐接口只返回候选预览（ID 前缀 `tk_preview_`），不入状态、不消耗任务计数器，主人确认时才生成正式任务。
+5. **演示重置**：`POST /demo/reset` 恢复初始快照，前后端行为一致。
+6. **异常提示**：按 4.6 的硬规则触发；连续天数按业务日期（UTC+8）去重计算。
+7. **三日验证**：同一时刻只有一个 `status: observing` 的假设；每次收口只改一个变量；第三天后由主人反馈决定 `confirmed` 或 `rejected`，不成立时取 `next_candidate`。
+8. **大模型边界**：AI 只提供行为判定与文案（见 4.10），不生成任务、不结算积分、不改状态机、不改写动作库；模型输出不合法、越界谈诊断或不可信时，一律降级到规则结果。任务、积分、装扮三块刻意不引入模型，以保证幂等与可回溯。
+
+## 6 隐私与合规
+
+1. 摄像头画面、视频文件、本机缩略图不进入接口；接口只接收行为码、分档、置信度、依据文本与来源。
+2. 主人可随时暂停画面来源、关闭事件推送、删除本机记录；推送与消息发送须由主人明确开启。
+3. 虚拟形象的实时表现采用有限状态动画；演示模式事件须带 `simulated: true`，前端须标注「演示数据」。
+4. 所有健康相关表述使用「建议观察」「建议就医」，不使用诊断、治疗、用药等措辞；大模型 prompt 与输出校验双重执行此规则（见 4.10）。
+5. 启用 VLM 视觉识别时，仅由本机主动提交**单帧**画面 dataURL，用完即弃、不落库、不写日志；LLM 只接收结构化事件文本。主人可不启用该能力，此时全链路退化为纯结构化事件，隐私口径与第 1 条一致。
+
+## 7 最小可运行单元
+
+前端默认读取本地演示数据（`VITE_USE_MOCK=true`），六页均可点击走通主线；后端启动后在 `frontend/.env.local` 设置 `VITE_USE_MOCK=false` 即切换为真实接口。演示数据不代表真实检测结果，界面须标注。
+
+页面与路由：
+
+| 页面 | 路径 | 职责 |
+|---|---|---|
+| 今日 | `/` | 虚拟形象、好感度与积分、今日任务、明日一处调整、今日照护手记、隐私说明 |
+| 事件 | `/events` | 来源切换、AI 视觉行为识别、事件候选确认与纠正、证据卡 |
+| 任务库 | `/tasks` | 固定照护动作库查询与筛选 |
+| 异常 | `/anomaly` | 异常行为打卡、照护动作匹配、就医提示 |
+| 计划 | `/schedule` | 照护计划导入、按段观察模式、时间轴 |
+| 宠物 | `/pet` | 宠物档案、虚拟形象装扮、数据范围、外观设置 |
