@@ -2,7 +2,7 @@
 
 > 你上班的时候，它一个人在家。这个原型把摄像头里能看见的行为，翻译成此刻该做的一件照护，再把结果反馈到一只会动、能转圈的虚拟形象上。
 
-界面刊头为「照护手记」，产品命名与备选见 [`docs/naming.md`](docs/naming.md)。
+**爪讯 Pawnews** —— 爪子发来的讯息。取名理由与备选池见 [`docs/naming.md`](docs/naming.md)。界面刊头用「照护手记」，与产品名解耦：刊头是内容栏目的名字，不该随品牌改名而变。
 
 ![React](https://img.shields.io/badge/React-18-1c332b?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-1c332b?style=flat-square&logo=typescript&logoColor=white)
@@ -103,7 +103,7 @@ DEEPSEEK_API_KEY=         # DeepSeek：仅文本，做任务编排与文案
 │   ├── make_avatar.py            立绘 → 去背 → 三层骨骼切片
 │   ├── make_turntable.py         三角度对齐 → 转圈序列帧
 │   └── preview_rig.py            尾巴根部自检三连帧
-├── docs/                         接口契约、产品、流程、设计规范、命名
+├── docs/                         接口契约、产品、流程、设计规范、命名、协作手册
 └── CONTRIBUTING.md               协作规范与验收标准
 ```
 
@@ -237,7 +237,8 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
-| [`docs/naming.md`](docs/naming.md) | 命名候选与推荐 |
+| [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
+| [`docs/git-workflow.md`](docs/git-workflow.md) | Git 与 GitHub 日常操作手册（新手向） |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 协作规范、验收标准与流程表 |
 
 ## 验证

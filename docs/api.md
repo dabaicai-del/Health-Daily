@@ -355,10 +355,10 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `active` | string | 当前服务：`ark` / `qwen` / `demo` |
-| `ark` / `qwen` | boolean | 对应 Key 是否已配置 |
+| `active` | string | 当前服务：`ark` / `qwen` / `deepseek` / `demo` |
+| `ark` / `qwen` / `deepseek` | boolean | 对应 Key 是否已配置 |
 | `degraded` | boolean | 是否处于规则降级（未配 Key） |
-| `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` |
+| `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
 | `notice` | string | 给前端展示的服务状态说明，不含 Key |
 
 `POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），可省略；省略或没配 Key 时按规则降级。返回 `data: AiRecognizeResult`：
