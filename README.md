@@ -74,10 +74,13 @@ Vite 已配置代理，`/api` 转发至 `127.0.0.1:8000`，无需处理跨域。
 ```bash
 cd desktop
 npm install
-npm start        # 自动构建前端 → 打开桌面窗口 → 拉起后端
+npm start        # 打开桌面窗口 → 拉起后端 → ffmpeg 就绪
+npm run dist     # 打成单文件 exe（后端一并打包，目标机器不用装 Python）
 ```
 
 写页面仍然用 `cd frontend && npm run dev`，热更新照旧，**写页面的同学不需要装 Electron**。接网络摄像头见 [`docs/desktop.md`](docs/desktop.md)。
+
+打包产物约 250MB，双击即用，不需要目标机器装 Python。首次启动会在 `%APPDATA%/pawnews-desktop/` 生成一份 `.env` 模板，填完 Key 重启即可启用大模型。
 
 ### 接大模型（可选）
 

@@ -116,17 +116,37 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 
 浏览器那条"必须 HTTPS 或 localhost"的限制，在壳里自动消失。
 
-## 六、打包的现实：Python 后端进不去 exe
+## 六、打包：后端已经打进安装包了
 
-`npm run dist` 打出来的是**前端 + 壳**，`backend/` 不会被装进去。三种交付方式：
+`npm run dist` 会依次做三件事：构建前端 → 用 PyInstaller 打后端 → 用 electron-builder 打壳。
+产物是**一个双击即用的 exe**，目标机器不需要装 Python。
+
+```
+frontend/dist            → resources/web        前端静态站点
+backend/dist/pawnews-server → resources/backend  Python 后端（PyInstaller 单目录产物）
+backend/.env.example     → resources/backend/.env.example  首次启动复制成配置模板
+```
+
+首次启动时，壳会把 `.env.example` 复制到用户数据目录，用户填完 Key 重启即可：
+
+```
+%APPDATA%/pawnews-desktop/.env
+%APPDATA%/pawnews-desktop/data/…      立绘图层等可写数据
+```
+
+启动顺序是**先等后端就绪，再开窗口**——否则首屏请求打在一个还没起来的服务上，用户会看到「正在读取…」停住，分不清是壳的问题还是后端的问题。
+
+三种交付形态，按需选：
 
 | 方式 | 做法 | 适合 |
 |---|---|---|
-| 壳 + 本机 Python | 评委机器装 Python 和依赖，壳自动拉起 uvicorn | 自己笔记本演示 |
-| 壳 + PyInstaller 后端 | `pyinstaller --onefile` 打 `backend` 成 exe，放进 `extraResources`，壳 spawn 它 | 交安装包 |
-| 壳 + 远程后端 | 后端部署到服务器，`PAWNEWS_API_BASE=https://...` | 多端共用、手机也能连 |
+| 壳 + 内置后端（默认） | `npm run dist`，后端已随包分发 | 交安装包给评委 |
+| 壳 + 本机 Python | `PAWNEWS_SKIP_BACKEND=1` + 自己起 uvicorn | 改后端代码时调试 |
+| 壳 + 远程后端 | `PAWNEWS_API_BASE=https://...` | 多端共用、手机也能连 |
 
-**初赛建议第一种**：现场用自己的笔记本，双击即用，最稳。
+**体积**：后端约 88MB，壳约 165MB，合成一个便携版 exe 约 250MB。这是 Python 运行时的代价，换来的是「评委机器双击就跑」。真嫌大，改 `--onedir` 为 `--onefile` 能小一点，但每次启动要多等 3–5 秒解压。
+
+**重复打包**：`backend/build_exe.py` 会先把旧产物改名挪开再构建。直接让 PyInstaller 覆盖已存在的目录，在部分环境会因批量删除受限而「打包成功但产物是旧的」——这个坑踩过一次。
 
 ## 七、排错
 
