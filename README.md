@@ -205,7 +205,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 本机照片(dataURL) → 图生图生成卡通立绘 → make_avatar.py 自动切片 → 新皮肤前缀 → 前端换皮
 ```
 
-其中 `backend/app/imagegen.py` 支持即梦 / 通义万相，都没配 Key 时降级为 `demo`（复制内置切片演示换皮流程），原始照片生成后即删、不入库。
+其中 `backend/app/imagegen.py` 支持火山方舟 Seedream / 智能视觉即梦 / 通义万相，都没配 Key 时降级为 `demo`（复制内置切片演示换皮流程），原始照片生成后即删、不入库。方舟这条路只要一把 `ARK_API_KEY`（与即梦是同一批 Seedream 模型），无需 AK/SK 签名。
 
 ## 接口约定
 

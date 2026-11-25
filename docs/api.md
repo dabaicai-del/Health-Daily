@@ -216,18 +216,24 @@
   "code": 0,
   "data": {
     "skin": { "prefix": "hatched_1763900000000", "label": "团子的专属形象" },
-    "provider": "jimeng",
+    "provider": "ark",
     "degraded": false,
-    "notice": "已通过即梦按参考照片生成专属立绘并套入通用骨架。"
+    "notice": "已通过火山方舟 Seedream 按参考照片生成专属立绘并套入通用骨架。"
   }
 }
 ```
 
-- `provider` 为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
+- `provider` 取值 `ark`（方舟 Seedream）/ `jimeng`（智能视觉即梦）/ `wanxiang`（通义万相）/ `demo`；为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
 - 前端拿到 `skin.prefix` 传给 `AvatarSprite` 的 `skin` 属性即可换肤，无需改动骨架。
-- 参数不合法返回 `4001`，第三方生成失败返回 `4102`。
+- 参数不合法返回 `4001`，第三方生成失败返回 `4102`（`message` 里是能照着做的原话，例如模型未开通）。
 
-图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|jimeng|wanxiang|demo`；即梦用 `VOLC_AK` / `VOLC_SK`（可选用 `JIMENG_REQ_KEY` 覆盖请求键），通义万相用 `DASHSCOPE_API_KEY`（可选用 `WANXIANG_MODEL` 覆盖模型）。未配置任何 Key 时自动降级 `demo`，保证演示不中断。
+图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|ark|jimeng|wanxiang|demo`，`auto` 探测顺序为 **方舟 → 火山 AK/SK → 百炼 → demo**。
+
+- 方舟（推荐）：只需 `ARK_API_KEY`，模型由 `JIMENG_MODEL` 指定（默认 `doubao-seedream-4-0-20260415`），尺寸由 `JIMENG_SIZE` 指定（默认 `2K`）。
+- 智能视觉即梦：`VOLC_AK` / `VOLC_SK`，可选用 `JIMENG_REQ_KEY` 覆盖请求键。
+- 通义万相：`DASHSCOPE_API_KEY`，可选用 `WANXIANG_MODEL` 覆盖模型。
+
+未配置任何 Key 时自动降级 `demo`，保证演示不中断。本地排查链路用 `python scripts/check_imagegen.py <宠物照片>`，它会把 provider 状态、真实生成、切片三步分开报错。
 
 **形象资源契约（静态文件，不走接口）**
 

@@ -4,11 +4,16 @@
 业务层只调用 hatch()，不关心用的是哪家服务。
 
 Provider（由环境变量 IMAGEGEN_PROVIDER 选择，默认 auto）：
-  - jimeng   即梦（火山引擎，AK/SK 签名，异步任务提交 + 轮询）
+  - ark      火山方舟 Seedream（即梦同款模型），Bearer API Key，同步返回 URL
+  - jimeng   火山引擎智能视觉「即梦图生图」，AK/SK 签名，异步任务提交 + 轮询
   - wanxiang 通义万相（阿里云百炼 / DashScope，OpenAI 兼容协议）
   - demo     无 Key 降级：复制内置切片到新前缀，保证答辩现场不翻车
 
-auto 策略：探测到对应 Key 就用真服务（jimeng 优先），否则自动降级 demo。
+auto 策略：方舟 Key > 火山 AK/SK > 百炼 Key，都没有则降级 demo。
+
+为什么方舟排第一：即梦 3.5 之后官方主推「方舟 + Seedream」这条路。
+只需一把 ARK_API_KEY，不用做 V4 签名、不用轮询异步任务，出错信息也直白
+（`ModelNotOpen` 就是没在控制台开通模型，改 Key 是没用的）。
 
 真服务接入须知（重要）：
   不同厂商的 model / req_key / 端点会调整，本模块把这些差异收敛在
@@ -114,19 +119,26 @@ def provider_status() -> dict[str, Any]:
     configured = _detect_provider()
     return {
         "active": configured,
+        "ark": bool(os.getenv("ARK_API_KEY")),
+        "ark_model": _ark_model() if os.getenv("ARK_API_KEY") else "",
         "jimeng": bool(os.getenv("VOLC_AK") and os.getenv("VOLC_SK")),
         "wanxiang": bool(os.getenv("DASHSCOPE_API_KEY")),
         "degraded": configured == "demo",
         "notice": (
-            "已接入真实图生图服务，按参考照片生成专属立绘"
+            f"已接入真实图生图服务（{_PROVIDER_LABEL.get(configured, configured)}），按参考照片生成专属立绘"
             if configured != "demo"
             else "未配置图像服务密钥，当前使用内置示例形象演示「换皮不换骨」流程"
         ),
     }
 
 
+_PROVIDER_LABEL = {"ark": "火山方舟 Seedream", "jimeng": "即梦", "wanxiang": "通义万相", "demo": "内置示例"}
+
+
 def _detect_provider() -> str:
     choice = (os.getenv("IMAGEGEN_PROVIDER") or "auto").lower()
+    if choice == "ark":
+        return "ark" if os.getenv("ARK_API_KEY") else "demo"
     if choice == "jimeng":
         return "jimeng" if os.getenv("VOLC_AK") and os.getenv("VOLC_SK") else "demo"
     if choice == "wanxiang":
@@ -134,6 +146,8 @@ def _detect_provider() -> str:
     if choice == "demo":
         return "demo"
     # auto：按优先级探测
+    if os.getenv("ARK_API_KEY"):
+        return "ark"
     if os.getenv("VOLC_AK") and os.getenv("VOLC_SK"):
         return "jimeng"
     if os.getenv("DASHSCOPE_API_KEY"):
@@ -215,6 +229,80 @@ def _download_image(url: str, dest: Path) -> None:
 
 
 # ---------------------------------------------------------------- 两家真实 provider
+
+# 方舟（Ark）图像生成：与即梦是同一批模型（Seedream），走 OpenAI 风格的同步接口。
+ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
+# 250828 已在官方公告里列为下线对象，默认用 20260415 这一版
+ARK_DEFAULT_MODEL = "doubao-seedream-4-0-20260415"
+# 方舟错误码 → 能直接照着做的提示。这类问题改代码没用，必须去控制台点一下。
+_ARK_ERROR_HINT = {
+    "ModelNotOpen": "该模型未在火山方舟控制台开通：模型广场 → 搜 Seedream → 开通（开通免费，按张计费）",
+    "InvalidEndpointOrModel.NotFound": "模型 ID 不存在或该账号不可见，请核对 JIMENG_MODEL",
+    "AuthenticationError": "ARK_API_KEY 无效或已过期，请重新生成",
+    "QuotaExceeded": "额度/并发已用尽，稍后再试或查看账户余额",
+    "AccountOverdueError": "账户欠费，请先充值",
+}
+
+
+def _ark_model() -> str:
+    return os.getenv("JIMENG_MODEL") or ARK_DEFAULT_MODEL
+
+
+def _ark_generate(photo: Path, dest: Path) -> None:
+    """方舟 Seedream 图生图：一次请求直接拿到图片 URL（无需轮询）。
+
+    与智能视觉那套 AK/SK 签名的区别：这里只要一把 Bearer Key，
+    参考图走 `image` 字段（data URL，MIME 必须小写），输出走 URL 而不是二进制。
+    计费按「实际生成的张数」算，所以显式关掉组图，只出 1 张。
+    """
+    api_key = os.environ["ARK_API_KEY"]
+    model = _ark_model()
+    fmt = (photo.suffix or ".png").lstrip(".").lower()
+    if fmt == "jpg":
+        fmt = "jpeg"  # 文档要求小写且必须是 jpeg 而不是 jpg
+    image = f"data:image/{fmt};base64," + base64.b64encode(photo.read_bytes()).decode("utf-8")
+    payload = {
+        "model": model,
+        "prompt": STYLE_PROMPT,
+        "image": image,
+        # 2K 与 1K 同为 0.2 元/张，但切片边缘更干净，不会有毛刺
+        "size": os.getenv("JIMENG_SIZE", "2K"),
+        # 组图按张计费，立绘只要一张
+        "sequential_image_generation": "disabled",
+        "response_format": "url",
+        "watermark": False,
+    }
+    url = f"{ARK_BASE}/images/generations"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "ignore")
+        code = ""
+        try:
+            code = json.loads(detail)["error"]["code"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        hint = _ARK_ERROR_HINT.get(code, detail[:300])
+        raise RuntimeError(f"方舟生图失败（model={model}）：{hint}") from exc
+
+    items = result.get("data") or []
+    if not items:
+        raise RuntimeError(f"方舟未返回图片：{str(result)[:300]}")
+    first = items[0]
+    if isinstance(first, dict) and first.get("url"):
+        _download_image(first["url"], dest)
+    elif isinstance(first, dict) and first.get("b64_json"):
+        dest.write_bytes(base64.b64decode(first["b64_json"]))
+    else:
+        raise RuntimeError(f"方舟返回了无法识别的图片字段：{str(first)[:200]}")
+
 
 def _jimeng_generate(photo: Path, dest: Path) -> None:
     """即梦图生图 3.0 智能参考：提交异步任务 → 轮询 → 下载立绘。
@@ -373,7 +461,9 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
     art_path = RIG_DIR / f"{prefix}-art.png"
     photo_path.write_bytes(base64.b64decode(b64))
     try:
-        if provider == "jimeng":
+        if provider == "ark":
+            _ark_generate(photo_path, art_path)
+        elif provider == "jimeng":
             _jimeng_generate(photo_path, art_path)
         else:
             _wanxiang_generate(photo_path, art_path)
@@ -401,5 +491,5 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
         "skin": {"prefix": prefix, "label": label},
         "provider": provider,
         "degraded": False,
-        "notice": f"已通过{'即梦' if provider == 'jimeng' else '通义万相'}按参考照片生成专属立绘并套入通用骨架。",
+        "notice": f"已通过{_PROVIDER_LABEL.get(provider, provider)}按参考照片生成专属立绘并套入通用骨架。",
     }

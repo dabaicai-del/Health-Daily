@@ -52,7 +52,7 @@ from fastapi import Body, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, imagegen, security, store
+from app import ai, imagegen, ratelimit, security, store
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -310,6 +310,8 @@ async def bind_user_state(request: Request, call_next):
     """把请求绑定到 token 对应的用户，未通过鉴权的业务请求直接拒绝。
 
     这里一次性覆盖全部 /api 路由，避免在 41 个函数上各加一个依赖时漏掉某个。
+    限流也挂在这一层：位置在「已识别用户」之后、「执行业务」之前，
+    这样既能按用户计，又能在烧钱接口真正调用模型前把请求挡掉。
     """
     path = request.url.path
     # 预检请求不带 Authorization，放行交给 CORS 中间件
@@ -317,20 +319,39 @@ async def bind_user_state(request: Request, call_next):
         return await call_next(request)
 
     user = security.try_user(request.headers.get("authorization"))
+
+    def reject(status: int, body: dict[str, Any], extra: dict[str, str] | None = None) -> JSONResponse:
+        """提前返回会绕过 CORS 中间件，这里补回响应头，否则浏览器只报跨域错误。"""
+        resp = JSONResponse(status_code=status, content=body)
+        origin = request.headers.get("origin")
+        if origin in ALLOWED_ORIGINS:
+            resp.headers["Access-Control-Allow-Origin"] = origin
+            resp.headers["Access-Control-Allow-Credentials"] = "true"
+            resp.headers["Vary"] = "Origin"
+        for k, v in (extra or {}).items():
+            resp.headers[k] = v
+        return resp
+
     if user:
         BINDER.activate(user["user_id"])
     elif path.startswith("/api/") and path.rstrip("/") not in PUBLIC_PATHS:
-        response = JSONResponse(
-            status_code=401,
-            content={"code": 4010, "message": "未登录或登录已过期", "data": None},
+        return reject(401, {"code": 4010, "message": "未登录或登录已过期", "data": None})
+
+    if path.startswith("/api/"):
+        client_ip = request.client.host if request.client else "unknown"
+        allowed, retry_after = ratelimit.check(
+            path, user["user_id"] if user else None, client_ip
         )
-        # 提前返回会绕过 CORS 中间件，这里补回响应头，否则浏览器只报跨域错误、看不到 401
-        origin = request.headers.get("origin")
-        if origin in ALLOWED_ORIGINS:
-            response.headers["Access-Control-Allow-Origin"] = origin
-            response.headers["Access-Control-Allow-Credentials"] = "true"
-            response.headers["Vary"] = "Origin"
-        return response
+        if not allowed:
+            return reject(
+                429,
+                {
+                    "code": 4290,
+                    "message": f"请求太频繁了，{retry_after} 秒后再试",
+                    "data": {"retry_after": retry_after},
+                },
+                {"Retry-After": str(retry_after)},
+            )
 
     response = await call_next(request)
     if user:
