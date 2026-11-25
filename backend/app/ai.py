@@ -148,18 +148,32 @@ CARE_USER_TEMPLATE = """宠物档案：{pet}
 def provider_status() -> dict[str, Any]:
     """给前端展示当前 AI 服务状态（不泄露 Key）。"""
     active = _detect_provider()
+    # 视觉能力必须如实反映：DeepSeek 是纯文本端点，配了它也不代表能看图。
+    # 状态接口撒谎，答辩现场一测就穿。
+    vision = bool(_endpoint()[2])
+    capabilities = ["care_advice", "anomaly_note", "pet_line", "task_plan"]
+    if vision:
+        capabilities.insert(0, "vision_recognize")
+
+    if active == "demo":
+        notice = "未配置大模型密钥，行为识别与照护文案走固定规则（演示降级）"
+    elif vision:
+        notice = "已接入大模型：视觉行为识别与照护建议由模型生成"
+    else:
+        notice = (
+            f"已接入文本模型（{active}）：照护文案由模型生成；"
+            "该模型无视觉能力，行为识别走固定规则"
+        )
+
     return {
         "active": active,
+        "vision": vision,
         "ark": bool(os.getenv("ARK_API_KEY")),
         "qwen": bool(os.getenv("DASHSCOPE_API_KEY")),
         "deepseek": bool(os.getenv("DEEPSEEK_API_KEY")),
         "degraded": active == "demo",
-        "capabilities": ["vision_recognize", "care_advice", "anomaly_note", "pet_line", "task_plan"],
-        "notice": (
-            "已接入大模型：视觉行为识别与照护建议由模型生成"
-            if active != "demo"
-            else "未配置大模型密钥，行为识别与照护文案走固定规则（演示降级）"
-        ),
+        "capabilities": capabilities,
+        "notice": notice,
     }
 
 
@@ -185,23 +199,26 @@ def _detect_provider() -> str:
 def _endpoint() -> tuple[str, str, str, str]:
     """返回 (base_url, api_key, vlm_model, llm_model)。vlm_model 为空表示该家没有视觉能力。"""
     provider = _detect_provider()
+    if provider == "demo":
+        # 无 Key 时返回空四元组：调用方应在此之前降级，这里不抛 KeyError
+        return ("", "", "", "")
     if provider == "ark":
         return (
             os.getenv("ARK_BASE_URL", ARK_BASE_URL),
-            os.environ["ARK_API_KEY"],
+            os.getenv("ARK_API_KEY", ""),
             os.getenv("ARK_VLM_MODEL", "doubao-seed-1-6-vision-250815"),
             os.getenv("ARK_LLM_MODEL", "doubao-seed-1-6-250615"),
         )
     if provider == "deepseek":
         return (
             os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_BASE_URL),
-            os.environ["DEEPSEEK_API_KEY"],
+            os.getenv("DEEPSEEK_API_KEY", ""),
             "",
             os.getenv("DEEPSEEK_MODEL", DEEPSEEK_MODEL),
         )
     return (
         os.getenv("QWEN_BASE_URL", QWEN_BASE_URL),
-        os.environ["DASHSCOPE_API_KEY"],
+        os.getenv("DASHSCOPE_API_KEY", ""),
         os.getenv("QWEN_VLM_MODEL", "qwen-vl-max-latest"),
         os.getenv("QWEN_LLM_MODEL", "qwen-plus"),
     )
