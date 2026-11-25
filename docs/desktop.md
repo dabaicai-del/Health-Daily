@@ -1,0 +1,157 @@
+# 桌面版（Electron 壳）
+
+`desktop/` 是外层容器，**不改 `frontend/` 一个文件**。它的存在只为一件事：给前端一个能跑原生进程的后台。
+
+```
+desktop/
+├── main.js               主进程：起本地服务、探活后端、注册 IPC
+├── preload.js            唯一的桥：window.pawnews.capture
+├── lib/
+│   ├── server.js         静态文件 + /api 代理 + MJPEG 预览
+│   ├── ffmpeg.js         RTSP 拉流、切帧、重连
+│   └── sources.js        sources.json 读写与可用性判断
+├── sources.example.json  来源模板（复制成 sources.json 再填）
+└── package.json          含 electron-builder 打包配置
+```
+
+## 一、三种运行方式
+
+| 场景 | 命令 | 说明 |
+|---|---|---|
+| 写页面（学妹日常） | `cd frontend && npm run dev` | 纯浏览器，热更新，**不需要装 Electron** |
+| 联调真后端 | `cd frontend && npm run dev:api` | 浏览器 + 本机后端 |
+| 跑桌面版 | `cd desktop && npm start` | 自动构建前端 → 起服务 → 开窗口 → 拉起后端 |
+| 打包成 exe | `cd desktop && npm run dist` | 产物在 `desktop/release/` |
+
+学妹**永远只用第一条**。加壳对她们零影响，拉代码也不用装 Electron。
+
+首次使用需装依赖：
+
+```bash
+cd desktop
+npm install
+```
+
+## 二、为什么不用 `loadFile(dist/index.html)`
+
+两个硬原因，都会直接白屏或废掉摄像头：
+
+1. Vite 产物的资源路径是 `/assets/...`，在 `file://` 下会解析到盘符根目录；
+2. `file://` 不是安全上下文，`getUserMedia` 拿不到摄像头。
+
+所以壳起了一个 `127.0.0.1:随机端口` 的本地服务，把 `dist` 当站点跑，并把 `/api` 转发到 `http://127.0.0.1:8000`。这样壳里的环境和 `npm run dev` 完全一致，前端代码一行不用改。
+
+## 三、接网络摄像头（RTSP）
+
+### 1. ffmpeg（已内置兜底，装新版更好）
+
+`npm install` 时会带一个 ffmpeg（`@ffmpeg-installer/ffmpeg`），**开箱即可连 RTSP，不需要额外安装**。但它是 4.1 版（2018 年），对 H.265 等新编码支持差。想要更好的兼容性，装一个新版：
+
+```bash
+winget install Gyan.FFmpeg
+```
+
+壳的查找顺序是：`PAWNEWS_FFMPEG` 环境变量 → `desktop/bin/ffmpeg.exe` → 系统 PATH → 常见安装位置 → npm 内置。**装了新版就自动优先用新版**，不用改配置。
+
+把 `ffmpeg.exe` 直接丢进 `desktop/bin/` 也认（该目录已 gitignore，适合放便携版）。
+
+没装、也没有 node_modules 时，壳不会崩：`listSources()` 里 RTSP 来源返回 `available: false` 和原因，前端选不了，其余功能正常。
+
+### 2. 填地址
+
+```bash
+cd desktop
+cp sources.example.json sources.json
+```
+
+编辑 `sources.json`（已在 `.gitignore` 里，含密码不会入库）：
+
+```json
+{
+  "sources": [
+    {
+      "id": "living-room",
+      "kind": "rtsp",
+      "label": "客厅摄像头",
+      "url": "rtsp://admin:pass123@192.168.1.64:554/Streaming/Channels/102",
+      "enabled": true
+    }
+  ]
+}
+```
+
+改完**重启桌面版**。
+
+### 3. 四个一定会踩的坑
+
+| 现象 | 真实原因 |
+|---|---|
+| 连接失败，密码明明是对的 | 密码里有 `@ : / #`，必须 URL 编码（`@` → `%40`） |
+| 连上就报解码错误 | 设备默认 H.265，去后台把子码流改成 H.264 |
+| 一直超时 | 路径错了（海康 `101/102`、大华 `cam/realmonitor?...`），或电脑和设备不在同一网段 |
+| 卡顿、延迟大 | 用了主码流，换子码流（`102`）；或把 `fps` 从 4 降到 2 |
+
+先用 `ffplay "rtsp://..."` 单独验证一次——**ffplay 能播，壳就能播**；ffplay 播不了，别在代码里找原因。
+
+## 四、画面怎么流
+
+```
+RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
+                                ├─ grab()  → dataURL → 本机识别
+                                └─ /preview/:id → <img> 实时预览（延迟 <1s）
+```
+
+- 一个 ffmpeg 进程同时服务抽帧和预览，不重复拉流
+- 只保留最新一帧，`grab()` 拿到的永远是新鲜画面；超过 8 秒没新帧直接报 `network`，**绝不返回空白图**（空白图会被模型当成"画面里没人"，这是最危险的误判）
+- 画面不落盘、不上传，符合"画面留在本机、只传结构化事件"的产品主张
+- ffmpeg 异常退出会自动重连（最多 3 次），10 秒内退出的算失败重试，跑稳了就重置计数
+
+## 五、权限（桌面版比浏览器简单）
+
+| 项 | Windows | macOS |
+|---|---|---|
+| 摄像头 | 首次弹窗允许一次 | `Info.plist` 声明 `NSCameraUsageDescription` |
+| 局域网 | 首次防火墙提示选"允许" | 新版系统会问"本地网络" |
+| RTSP 账号 | 摄像头自己的用户名密码 | 同左 |
+
+浏览器那条"必须 HTTPS 或 localhost"的限制，在壳里自动消失。
+
+## 六、打包的现实：Python 后端进不去 exe
+
+`npm run dist` 打出来的是**前端 + 壳**，`backend/` 不会被装进去。三种交付方式：
+
+| 方式 | 做法 | 适合 |
+|---|---|---|
+| 壳 + 本机 Python | 评委机器装 Python 和依赖，壳自动拉起 uvicorn | 自己笔记本演示 |
+| 壳 + PyInstaller 后端 | `pyinstaller --onefile` 打 `backend` 成 exe，放进 `extraResources`，壳 spawn 它 | 交安装包 |
+| 壳 + 远程后端 | 后端部署到服务器，`PAWNEWS_API_BASE=https://...` | 多端共用、手机也能连 |
+
+**初赛建议第一种**：现场用自己的笔记本，双击即用，最稳。
+
+## 七、排错
+
+日志在 `%APPDATA%/pawnews-desktop/desktop.log`（macOS 是 `~/Library/Application Support/pawnews-desktop/`）。里面能看到：ffmpeg 是否找到、本地服务端口、后端是否拉起、ffmpeg 的 stderr 尾部，以及一条启动自检：
+
+```
+[window] 渲染自检 nodes=100 bridge=object capture=true text="PET CARE NOTES · 远程照护手记 …"
+```
+
+`nodes` 太小说明白屏，`capture=false` 说明 preload 没注入。
+
+**启动就报 `Cannot read properties of undefined (reading 'isPackaged')`**：说明环境变量 `ELECTRON_RUN_AS_NODE=1` 被设置了，electron 会以纯 Node 模式运行，拿不到 GUI API。清掉再启动：
+
+```bash
+env -u ELECTRON_RUN_AS_NODE npm start
+```
+
+某些 IDE 的集成终端会带这个变量，独立终端一般不会。
+
+常用环境变量：
+
+| 变量 | 作用 |
+|---|---|
+| `PAWNEWS_API_BASE` | 后端地址，默认 `http://127.0.0.1:8000` |
+| `PAWNEWS_FFMPEG` | 指定 ffmpeg 路径 |
+| `PAWNEWS_PYTHON` | 指定 python 解释器，默认 `python` |
+| `PAWNEWS_SKIP_BACKEND=1` | 不自动拉起后端（自己手动起） |
+| `PAWNEWS_DEV_URL` | 指向 `http://localhost:5173`，调试壳的同时保留热更新 |

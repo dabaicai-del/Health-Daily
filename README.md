@@ -67,6 +67,18 @@ npm run dev:api    # 读 .env.api（VITE_USE_MOCK=false），无需自建 .env.l
 
 Vite 已配置代理，`/api` 转发至 `127.0.0.1:8000`，无需处理跨域。
 
+### 跑成桌面应用（可选）
+
+`desktop/` 是 Electron 壳，**不改 `frontend/` 任何代码**。它做三件浏览器做不到的事：起本地服务加载构建产物、自动拉起后端、用 ffmpeg 抽 RTSP 帧。
+
+```bash
+cd desktop
+npm install
+npm start        # 自动构建前端 → 打开桌面窗口 → 拉起后端
+```
+
+写页面仍然用 `cd frontend && npm run dev`，热更新照旧，**写页面的同学不需要装 Electron**。接网络摄像头见 [`docs/desktop.md`](docs/desktop.md)。
+
 ### 接大模型（可选）
 
 复制 `backend/.env.example` 为 `backend/.env`，填入任意一家 Key 即可自动启用；**不填也能完整演示**，每个能力都有等价的规则降级，界面会标注 `degraded`。
@@ -98,6 +110,10 @@ DEEPSEEK_API_KEY=         # DeepSeek：仅文本，做任务编排与文案
 │   ├── app/ai.py                 统一 AI 网关：方舟 / 百炼 / DeepSeek / 演示降级
 │   ├── app/imagegen.py           图生图适配：即梦 / 通义万相 / 演示降级
 │   └── smoke_test.py             22 项契约冒烟
+├── desktop/                      Electron 壳（不改前端一行）
+│   ├── main.js                   本地服务 + 后端探活 + IPC
+│   ├── preload.js                window.pawnews.capture 桥
+│   └── lib/ffmpeg.js             RTSP 拉流、切帧、自动重连
 ├── scripts/
 │   ├── make_avatar.py            立绘 → 去背 → 三层骨骼切片
 │   ├── make_turntable.py         三角度对齐 → 转圈序列帧
@@ -234,6 +250,8 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 |---|---|
 | [`docs/api.md`](docs/api.md) | 唯一字段契约：接口、枚举、错误码 |
 | [`docs/capture.md`](docs/capture.md) | 取帧层契约：本机摄像头 / RTSP / 大疆的接入方式与降级纪律 |
+| [`docs/desktop.md`](docs/desktop.md) | 桌面壳：为什么加壳、RTSP 配置、ffmpeg 安装、打包与排错 |
+| [`docs/deploy.md`](docs/deploy.md) | 密钥放哪、为何不能进客户端、部署拓扑与上线前的四个洞 |
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
