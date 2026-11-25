@@ -6,6 +6,38 @@ import { PHOTO_KEY } from './keys'
 
 type ReferencePhoto = { id: string; name: string; url: string }
 
+/** 参考图最长边上限。手机直出 4000px、3~8MB 的图，既会撑爆 localStorage 的 5MB 配额，
+    也会顶到图生图接口 10MB / 6000px 的限制，所以入队前先缩到 1280。 */
+const MAX_EDGE = 1280
+const JPEG_QUALITY = 0.88
+
+/** 读文件 → 等比缩放 → JPEG dataURL。缩图不改变"是不是同一只宠物"这个判断，只是把体积降下来。 */
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('图片读取失败'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('这不是一张能识别的图片'))
+      img.onload = () => {
+        const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(img.width * scale))
+        canvas.height = Math.max(1, Math.round(img.height * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          reject(new Error('本机画布不可用'))
+          return
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY))
+      }
+      img.src = String(reader.result)
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 function loadPhotos(): ReferencePhoto[] {
   try {
     return JSON.parse(localStorage.getItem(PHOTO_KEY) || '[]') as ReferencePhoto[]
@@ -55,7 +87,13 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
     }
     const next = [...photos, ...added]
     setPhotos(next)
-    localStorage.setItem(PHOTO_KEY, JSON.stringify(next))
+    try {
+      localStorage.setItem(PHOTO_KEY, JSON.stringify(next))
+    } catch {
+      // 配额满时只是"下次打开还记得"这个能力丢了，当前会话仍可继续用，不该中断流程
+      onToast('本机暂存已满，照片只在本次会话有效')
+      return
+    }
     onToast(`已加入 ${added.length} 张姿态参考，仅保存在本机`)
   }
 
@@ -67,15 +105,21 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
       return
     }
     Promise.all(
-      picked.map(
-        (file) =>
-          new Promise<{ name: string; url: string }>((resolve) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve({ name: file.name, url: String(reader.result) })
-            reader.readAsDataURL(file)
-          }),
+      picked.map((file) =>
+        fileToDataUrl(file)
+          .then((url) => ({ name: file.name, url }))
+          // 单张损坏不该拖垮整批，失败的那张直接跳过
+          .catch(() => null),
       ),
-    ).then(appendDataUrls)
+    ).then((results) => {
+      const ok = results.filter((item): item is { name: string; url: string } => item !== null)
+      if (ok.length === 0) {
+        onToast('这些图片都读不出来，换几张试试')
+        return
+      }
+      if (ok.length < picked.length) onToast(`${picked.length - ok.length} 张图片无法读取，已跳过`)
+      appendDataUrls(ok)
+    })
   }
 
   function captureFrame() {
@@ -84,13 +128,17 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
       onToast('视频尚未就绪，请稍候')
       return
     }
+    const srcW = video.videoWidth || 480
+    const srcH = video.videoHeight || 480
+    // 截帧同样要缩：1080p 的 PNG 转 base64 能到 3MB，完全没必要
+    const scale = Math.min(1, MAX_EDGE / Math.max(srcW, srcH))
     const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth || 480
-    canvas.height = video.videoHeight || 480
+    canvas.width = Math.max(1, Math.round(srcW * scale))
+    canvas.height = Math.max(1, Math.round(srcH * scale))
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    appendDataUrls([{ name: `姿态截帧_${Date.now()}`, url: canvas.toDataURL('image/png') }])
+    appendDataUrls([{ name: `姿态截帧_${Date.now()}`, url: canvas.toDataURL('image/jpeg', JPEG_QUALITY) }])
   }
 
   function loadVideo(file: File | null) {

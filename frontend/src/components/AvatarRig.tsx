@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { AvatarStateCode, Species } from '../api/types'
 import { resolveCoat, type CoatPreset } from './coats'
 
@@ -25,8 +26,46 @@ export function AvatarRig({ state, species = 'cat', coatId, decorations = [], si
   const isDog = species === 'dog'
   const coat = resolveCoat(species, coatId)
   const prefix = `${species}_${coat.id}`
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  /* 视线跟随：指针移动时只挪瞳仁，不动眼白与高光。
+     用 CSS 变量 + rAF 而不是 setState —— 这只 SVG 有几十个节点，
+     每帧重渲染会把呼吸/摆尾的动画一起拖卡。
+     睡眠时由 CSS 把偏移清零，不让它闭着眼还在追鼠标。 */
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    let frame = 0
+    let nx = 0
+    let ny = 0
+    const apply = () => {
+      frame = 0
+      box.style.setProperty('--gaze-x', `${(nx * 3).toFixed(2)}px`)
+      box.style.setProperty('--gaze-y', `${(ny * 2.6).toFixed(2)}px`)
+    }
+    const onMove = (event: PointerEvent) => {
+      const rect = box.getBoundingClientRect()
+      if (!rect.width) return
+      // 以「眼睛所在高度」为原点，否则从上往下看时眼球会一直往下坠
+      const dx = event.clientX - (rect.left + rect.width / 2)
+      const dy = event.clientY - (rect.top + rect.height * 0.4)
+      const dist = Math.hypot(dx, dy) || 1
+      // 越远偏得越多，但封顶 1；贴太近时按距离衰减，避免抖动
+      const k = Math.min(1, dist / (rect.width * 0.8))
+      nx = (dx / dist) * k
+      ny = (dy / dist) * k
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+    window.addEventListener('pointermove', onMove, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [])
+
   return (
-    <div className={`avatar-rig rig-${state}`} style={{ width: size, height: size }}>
+    <div className={`avatar-rig rig-${state}`} ref={boxRef} style={{ width: size, height: size }}>
       <svg viewBox="0 0 320 320" width="100%" height="100%" role="img"
         aria-label={`${isDog ? '狗' : '猫'}（${coat.label}）的虚拟形象，状态：${STATE_LABEL[state]}`}>
         <defs>
@@ -344,14 +383,16 @@ function DogBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
         <HeadMarks coat={coat} isDog />
         <Details coat={coat} isDog />
 
-        {/* 眼睛：整组缩放实现眨眼 */}
+        {/* 眼睛：整组缩放实现眨眼；瞳仁单独成组做视线跟随 */}
         <g className="rig-bone rig-eyes">
           <ellipse cx="137" cy="124" rx="15" ry="18" fill="#3b2a18" stroke={line} strokeWidth="1.6" />
           <ellipse cx="183" cy="124" rx="15" ry="18" fill="#3b2a18" stroke={line} strokeWidth="1.6" />
           <ellipse cx="137" cy="124" rx="12.5" ry="15.5" fill={eye} />
           <ellipse cx="183" cy="124" rx="12.5" ry="15.5" fill={eye} />
-          <ellipse cx="137" cy="127" rx="5" ry="9" fill="#21170c" />
-          <ellipse cx="183" cy="127" rx="5" ry="9" fill="#21170c" />
+          <g className="rig-gaze">
+            <ellipse cx="137" cy="127" rx="5" ry="9" fill="#21170c" />
+            <ellipse cx="183" cy="127" rx="5" ry="9" fill="#21170c" />
+          </g>
           <circle cx="132" cy="118" r="5" fill="#fff" opacity="0.95" />
           <circle cx="178" cy="118" r="5" fill="#fff" opacity="0.95" />
           <circle cx="142" cy="131" r="2" fill="#fff" opacity="0.7" />
@@ -431,8 +472,10 @@ function CatBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
           <ellipse cx="184" cy="124" rx="16" ry="20" fill="#3b2a18" stroke={line} strokeWidth="1.6" />
           <ellipse cx="136" cy="124" rx="13.5" ry="17.5" fill={eye} />
           <ellipse cx="184" cy="124" rx="13.5" ry="17.5" fill={eye} />
-          <ellipse cx="136" cy="127" rx="5" ry="10" fill="#21170c" />
-          <ellipse cx="184" cy="127" rx="5" ry="10" fill="#21170c" />
+          <g className="rig-gaze">
+            <ellipse cx="136" cy="127" rx="5" ry="10" fill="#21170c" />
+            <ellipse cx="184" cy="127" rx="5" ry="10" fill="#21170c" />
+          </g>
           <circle cx="131" cy="117" r="5" fill="#fff" opacity="0.95" />
           <circle cx="179" cy="117" r="5" fill="#fff" opacity="0.95" />
           <circle cx="141" cy="131" r="2.2" fill="#fff" opacity="0.7" />

@@ -224,8 +224,9 @@
 ```
 
 - `provider` 取值 `ark`（方舟 Seedream）/ `jimeng`（智能视觉即梦）/ `wanxiang`（通义万相）/ `demo`；为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
+- 真服务调用失败时默认**兜底**为 `demo` 并带 `fallback: true`（`detail` 里是原始错误，`notice` 只给一句人话），保证演示现场不红屏；设 `IMAGEGEN_FALLBACK=off` 可改为原样报错，方便联调。
 - 前端拿到 `skin.prefix` 传给 `AvatarSprite` 的 `skin` 属性即可换肤，无需改动骨架。
-- 参数不合法返回 `4001`，第三方生成失败返回 `4102`（`message` 里是能照着做的原话，例如模型未开通）。
+- 参数不合法（照片太大、base64 坏了、`species` 不对）返回 `4001`；服务端兜底关闭时的第三方失败返回 `4102`。
 
 图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|ark|jimeng|wanxiang|demo`，`auto` 探测顺序为 **方舟 → 火山 AK/SK → 百炼 → demo**。
 

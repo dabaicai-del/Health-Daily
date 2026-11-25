@@ -410,6 +410,16 @@ def _wanxiang_generate(photo: Path, dest: Path) -> None:
 
 # ---------------------------------------------------------------- 主流程
 
+def _copy_demo_skin(prefix: str) -> None:
+    """把内置示例切片复制成一份新皮肤。
+
+    两条路径共用：完全没配 Key（正常降级），以及真服务临时不可用（兜底）。
+    """
+    RIG_DIR.mkdir(parents=True, exist_ok=True)
+    for part in ("head", "body", "tail"):
+        shutil.copyfile(RIG_DIR / f"{DEMO_SOURCE_PREFIX}-{part}.png", RIG_DIR / f"{prefix}-{part}.png")
+
+
 def hatch(photos: list[str], species: str, label: str = "照片专属形象") -> dict[str, Any]:
     """从参考照片生成专属皮肤。
 
@@ -425,6 +435,11 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
     header, _, b64 = photos[0].partition(",")
     if "base64" not in header:
         raise ValueError("参考照片不是合法的 dataURL")
+    # 体积闸门：前端已缩到 1280px，正常只有几百 KB。这里兜住绕过前端的调用，
+    # 否则一张 20MB 的图会先进 JSON 解析、再进 Pillow 解码，两次吃满内存。
+    limit = int(os.getenv("PAWNEWS_MAX_PHOTO_MB", "8")) * 1024 * 1024
+    if len(b64) * 3 // 4 > limit:
+        raise ValueError(f"参考照片太大了（上限 {limit // 1024 // 1024} MB），换一张或先压缩")
     key = _photo_key(b64)
 
     provider = _detect_provider()
@@ -444,10 +459,7 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
 
     if provider == "demo":
         # 降级：复制内置切片到新前缀，完整走通「换皮不换骨」展示链路
-        for part in ("head", "body", "tail"):
-            src = RIG_DIR / f"{DEMO_SOURCE_PREFIX}-{part}.png"
-            dst = RIG_DIR / f"{prefix}-{part}.png"
-            shutil.copyfile(src, dst)
+        _copy_demo_skin(prefix)
         _remember(key, prefix, species)
         return {
             "skin": {"prefix": prefix, "label": label},
@@ -459,29 +471,55 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
     # 真实服务：解码第一张照片 → 生成立绘 → 自动切片 → 注册皮肤
     photo_path = RIG_DIR / f"{prefix}-source.png"
     art_path = RIG_DIR / f"{prefix}-art.png"
-    photo_path.write_bytes(base64.b64decode(b64))
     try:
-        if provider == "ark":
-            _ark_generate(photo_path, art_path)
-        elif provider == "jimeng":
-            _jimeng_generate(photo_path, art_path)
-        else:
-            _wanxiang_generate(photo_path, art_path)
+        # validate=True：dataURL 里不该有换行/空格，有就说明调用方拼错了，早报早修
+        raw = base64.b64decode(b64, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("参考照片不是有效的图片数据，请重新选择") from exc
+    photo_path.write_bytes(raw)
+    try:
+        try:
+            if provider == "ark":
+                _ark_generate(photo_path, art_path)
+            elif provider == "jimeng":
+                _jimeng_generate(photo_path, art_path)
+            else:
+                _wanxiang_generate(photo_path, art_path)
 
-        maker = _load_maker()
-        img = Image.open(art_path)
-        prepared = maker.add_sticker_outline(
-            maker.normalize_canvas(maker.remove_white_background(img))
-        )
-        head_cut, tail, tail_x, tail_y = maker.auto_regions(prepared, species)
-        layers = maker.slice_layers(
-            prepared, head_cut=head_cut, tail=tail,
-            tail_x=tail_x, tail_y=tail_y, feather=12,
-        )
-        for part, layer in layers.items():
-            layer.save(RIG_DIR / f"{prefix}-{part}.png")
-        # 三层贴图都落盘后才记账，避免索引指向半成品
-        _remember(key, prefix, species)
+            maker = _load_maker()
+            img = Image.open(art_path)
+            prepared = maker.add_sticker_outline(
+                maker.normalize_canvas(maker.remove_white_background(img))
+            )
+            head_cut, tail, tail_x, tail_y = maker.auto_regions(prepared, species)
+            layers = maker.slice_layers(
+                prepared, head_cut=head_cut, tail=tail,
+                tail_x=tail_x, tail_y=tail_y, feather=12,
+            )
+            for part, layer in layers.items():
+                layer.save(RIG_DIR / f"{prefix}-{part}.png")
+            # 三层贴图都落盘后才记账，避免索引指向半成品
+            _remember(key, prefix, species)
+        except Exception as exc:  # noqa: BLE001 - 兜底分支要看住所有失败形态
+            # 答辩现场最重要的一条：真服务挂了也不能让「建档」这一步直接红屏。
+            # 换成内置形象并在 notice 里写明原因——降级但不撒谎。
+            # 想排查问题就设 IMAGEGEN_FALLBACK=off，让错误原样抛到前端。
+            if (os.getenv("IMAGEGEN_FALLBACK", "demo") or "").lower() == "off":
+                raise
+            _copy_demo_skin(prefix)
+            reason = f"{type(exc).__name__}: {exc}"
+            # 原始错误写进 detail 与控制台日志，notice 只给人看一句话——
+            # 把长错误串塞进 toast 会被截断成半句话，比不说更难看。
+            print(f"[hatch] {provider} 生成失败，已用内置形象兜底：{reason}")
+            return {
+                "skin": {"prefix": prefix, "label": label},
+                "provider": "demo",
+                "degraded": True,
+                "fallback": True,
+                "detail": reason,
+                # 兜底不写缓存：否则服务恢复后同一张照片还会一直拿到内置形象
+                "notice": "生成服务暂时不可用，已先用内置形象兜底；稍后重试即可拿到专属立绘。",
+            }
     finally:
         # 原始照片与中间立绘不长期留存，只保留三层贴图（隐私口径一致）
         photo_path.unlink(missing_ok=True)

@@ -95,6 +95,26 @@ def classify(path: str) -> str:
     return "default"
 
 
+def client_ip(headers_get, fallback: str) -> str:
+    """取真实客户端 IP。
+
+    只认 `X-Forwarded-For` 的第一段，且**必须显式打开** `PAWNEWS_TRUST_PROXY=1`：
+    这个头任何人都能伪造，直连暴露时信它等于把限流交给攻击者。
+    放在 Caddy/Nginx 后面时打开，否则所有请求的来源都是 127.0.0.1，
+    全世界的匿名用户会共用一个桶，12 次登录额度被一个人用光。
+    """
+    if os.getenv("PAWNEWS_TRUST_PROXY") == "1":
+        forwarded = (headers_get("x-forwarded-for") or "").strip()
+        if forwarded:
+            first = forwarded.split(",")[0].strip()
+            if first:
+                return first
+        real = (headers_get("x-real-ip") or "").strip()
+        if real:
+            return real
+    return fallback
+
+
 def check(path: str, user_id: str | None, ip: str) -> tuple[bool, int]:
     """按「桶 + 身份」限流。用户优先，未登录按 IP。"""
     bucket = classify(path)

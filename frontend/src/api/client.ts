@@ -63,8 +63,14 @@ async function ensureToken(): Promise<string> {
   }
   if (!tokenPromise) {
     tokenPromise = fetch(`${BASE}/auth/demo-login`, { method: 'POST' })
-      .then((res) => res.json())
-      .then((body: ApiEnvelope<{ access_token: string }>) => {
+      .then(async (res) => {
+        const body = (await res.json()) as ApiEnvelope<{ access_token: string }>
+        /* 登录口被限流（429）或演示登录被关掉（4011）时，body.data 是空的。
+           这里必须显式抛出，否则会以「Cannot read properties of undefined」的形式
+           炸在页面里，看不出真实原因。 */
+        if (!res.ok || body.code !== 0 || !body.data?.access_token) {
+          throw new ApiError(body?.code || res.status, body?.message || `登录失败（HTTP ${res.status}）`)
+        }
         token = body.data.access_token
         localStorage.setItem('demo_token', token)
         return token
@@ -96,7 +102,21 @@ async function requestRaw<T>(path: string, init: RequestInit = {}): Promise<ApiE
     res = await send(await ensureToken())
   }
   if (!res.ok) {
-    throw new ApiError(res.status, `请求失败（HTTP ${res.status}）`)
+    /* 后端对 401 / 429 是「HTTP 状态码 + 统一信封」双写：状态码给机器看，
+       信封里的 message 是给人看的（"请求太频繁了，58 秒后再试"）。
+       只按状态码抛错会把这句话丢掉，用户只能看到干巴巴的 HTTP 429。 */
+    let code = res.status
+    let message = `请求失败（HTTP ${res.status}）`
+    let data: unknown
+    try {
+      const body = (await res.json()) as ApiEnvelope<unknown>
+      if (typeof body?.message === 'string' && body.message) message = body.message
+      if (typeof body?.code === 'number') code = body.code
+      data = body?.data
+    } catch {
+      // 非 JSON（反向代理的错误页等）就用上面的兜底文案
+    }
+    throw new ApiError(code, message, data)
   }
   return (await res.json()) as ApiEnvelope<T>
 }

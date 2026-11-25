@@ -338,7 +338,9 @@ async def bind_user_state(request: Request, call_next):
         return reject(401, {"code": 4010, "message": "未登录或登录已过期", "data": None})
 
     if path.startswith("/api/"):
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = ratelimit.client_ip(
+            request.headers.get, request.client.host if request.client else "unknown"
+        )
         allowed, retry_after = ratelimit.check(
             path, user["user_id"] if user else None, client_ip
         )
@@ -575,7 +577,10 @@ def hatch_avatar(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     label = str(payload.get("label") or "照片专属形象")[:40]
     try:
         result = imagegen.hatch(photos, species, label)
-    except (ValueError, RuntimeError) as exc:
+    except ValueError as exc:
+        # 入参问题（照片太大/格式坏了/species 不对）走 4001，别和「服务不可用」混在一起
+        return fail(4001, str(exc))
+    except RuntimeError as exc:
         return fail(4102, str(exc))
     except Exception as exc:  # 第三方服务异常统一收敛，不让演示现场崩掉
         return fail(4102, f"形象生成失败：{type(exc).__name__}")

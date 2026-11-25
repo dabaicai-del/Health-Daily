@@ -1117,6 +1117,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
   /* 关闭动效时眨眼层保持隐藏，避免盖住眼睛 */
   .avatar-blink { transform: scaleY(0) !important; }
+  .rig-gaze { transition: none !important; }
 }
 
 /* —— 分层骨骼形象：各部位独立绑定关节，做真正的骨骼动画 —— */
@@ -1141,6 +1142,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .rig-eyes   { transform-origin: 50% 50%; }
 .rig-tongue { transform-origin: 50% 12%; transform: scaleY(0); }
 .rig-all    { transform-origin: 50% 96%; }
+/* 瞳仁偏移由 AvatarRig 写 CSS 变量驱动（指针在窗口内移动时更新）。
+   幅度刻意压在 3 个单位内：再大就会滑出眼白，看起来像眼珠掉出来。 */
+.rig-gaze {
+  transform: translate(var(--gaze-x, 0px), var(--gaze-y, 0px));
+  transition: transform 0.18s ease-out;
+}
+/* 闭着眼还追鼠标会很怪，睡眠状态直接归零 */
+.rig-sleeping .rig-gaze { transform: none; }
 .rig-badge {
   position: absolute;
   top: 2px;
