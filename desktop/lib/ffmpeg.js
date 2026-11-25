@@ -49,6 +49,19 @@ function jpegSize(buf) {
   return { width: 0, height: 0 }
 }
 
+/** asar 内的 exe 无法被 spawn（Electron 不会替你解包可执行文件），
+ *  打包后 installer 报的路径在 app.asar 里，要改指 app.asar.unpacked。 */
+function unpackAsarExe(p) {
+  if (!p || !p.includes('app.asar') || p.includes('app.asar.unpacked')) return p
+  const unpacked = p.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')
+  try {
+    fs.accessSync(unpacked, fs.constants.X_OK)
+    return unpacked
+  } catch {
+    return p
+  }
+}
+
 /** 找 ffmpeg：环境变量 → desktop/bin → 系统 PATH → 常见位置 → npm 内置兜底。
  *  顺序是有意的：优先用户装的新版（解码器全），npm 附带的 4.1 只作最后兜底。 */
 function findFfmpeg(appRoot) {
@@ -75,7 +88,7 @@ function findFfmpeg(appRoot) {
     try {
       if (!candidate) continue
       fs.accessSync(candidate, fs.constants.X_OK)
-      return candidate
+      return unpackAsarExe(candidate)
     } catch {
       /* 下一个 */
     }
@@ -85,8 +98,9 @@ function findFfmpeg(appRoot) {
   try {
     const bundled = require('@ffmpeg-installer/ffmpeg')
     if (bundled && bundled.path) {
-      fs.accessSync(bundled.path, fs.constants.X_OK)
-      return bundled.path
+      const resolved = unpackAsarExe(bundled.path)
+      fs.accessSync(resolved, fs.constants.X_OK)
+      return resolved
     }
   } catch {
     /* 没装就继续返回 null */
