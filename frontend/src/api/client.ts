@@ -78,13 +78,23 @@ async function ensureToken(): Promise<string> {
 
 /** 返回完整信封，不抛业务错误，用于 4100 这类需要分支处理的场景。 */
 async function requestRaw<T>(path: string, init: RequestInit = {}): Promise<ApiEnvelope<T>> {
-  const accessToken = await ensureToken()
-  const headers = new Headers(init.headers)
-  headers.set('Authorization', `Bearer ${accessToken}`)
-  if (init.body && !(init.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json')
+  const send = (accessToken: string) => {
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', `Bearer ${accessToken}`)
+    if (init.body && !(init.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json')
+    }
+    return fetch(`${BASE}${path}`, { ...init, headers })
   }
-  const res = await fetch(`${BASE}${path}`, { ...init, headers })
+
+  let res = await send(await ensureToken())
+  /* 本地可能还留着旧版写死的 token（demo-jwt-token-string），而后端已经改成真 JWT。
+     遇到 401 就清掉缓存重新登录一次，用户不需要手动清 localStorage。 */
+  if (res.status === 401) {
+    token = null
+    localStorage.removeItem('demo_token')
+    res = await send(await ensureToken())
+  }
   if (!res.ok) {
     throw new ApiError(res.status, `请求失败（HTTP ${res.status}）`)
   }
