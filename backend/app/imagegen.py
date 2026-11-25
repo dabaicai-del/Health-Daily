@@ -13,7 +13,7 @@ auto 策略：探测到对应 Key 就用真服务（jimeng 优先），否则自
 真服务接入须知（重要）：
   不同厂商的 model / req_key / 端点会调整，本模块把这些差异收敛在
   _jimeng_generate / _wanxiang_generate 两个函数里，并用环境变量提供覆盖：
-    JIMENG_REQ_KEY      即梦图生图请求键（默认 jimeng_i2i_3_0）
+    JIMENG_REQ_KEY      即梦图生图请求键（默认 jimeng_i2i_v30，即梦图生图 3.0 智能参考）
     WANXIANG_MODEL      万相图生图模型（默认 wan2.7-image）
   控制台开通后按实际文档核对这两个值即可，业务层不用改。
 """
@@ -98,29 +98,44 @@ def _detect_provider() -> str:
 # ---------------------------------------------------------------- 火山引擎签名
 
 def _volc_sign(params: dict[str, str], body: str, method: str, path: str) -> dict[str, str]:
-    """火山引擎视觉智能 V4 签名（标准 HMAC-SHA256 流程）。"""
+    """火山引擎视觉智能 V4 签名（标准 HMAC-SHA256 流程）。
+
+    三处容易被漏掉、漏了只会报「签名不匹配」的细节：
+      1. Service 是 cv、Region 是 cn-north-1，不是 jimeng；
+      2. Region 必须同时出现在 credential scope 和派生密钥链里；
+      3. SignedHeaders 含 x-content-sha256，其值就是 body 的 sha256。
+    """
     ak, sk = os.environ["VOLC_AK"], os.environ["VOLC_SK"]
-    service = "jimeng"
+    service = "cv"
+    region = "cn-north-1"
     host = "visual.volcengineapi.com"
+    content_type = "application/json"
     now = datetime.now(timezone.utc)
     x_date = now.strftime("%Y%m%dT%H%M%SZ")
     short_date = now.strftime("%Y%m%d")
+    payload_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
 
     def hmac_sha256(key: bytes, msg: str) -> bytes:
         return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
     # 规范化查询串
     query = "&".join(f"{quote(k, safe='')}={quote(v, safe='')}" for k, v in sorted(params.items()))
-    signed_headers = "content-type;host;x-date"
+    signed_headers = "content-type;host;x-content-sha256;x-date"
     canonical = (
         f"{method}\n{path}\n{query}\n"
-        f"content-type:application/json\nhost:{host}\nx-date:{x_date}\n\n"
-        f"{signed_headers}\n{hashlib.sha256(body.encode('utf-8')).hexdigest()}"
+        f"content-type:{content_type}\n"
+        f"host:{host}\n"
+        f"x-content-sha256:{payload_hash}\n"
+        f"x-date:{x_date}\n\n"
+        f"{signed_headers}\n{payload_hash}"
     )
-    scope = f"{short_date}/{service}/request"
+    scope = f"{short_date}/{region}/{service}/request"
     canonical_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     string_to_sign = f"HMAC-SHA256\n{x_date}\n{scope}\n{canonical_hash}"
-    signing_key = hmac_sha256(hmac_sha256(hmac_sha256(sk.encode(), short_date), service), "request")
+    signing_key = hmac_sha256(
+        hmac_sha256(hmac_sha256(hmac_sha256(sk.encode(), short_date), region), service),
+        "request",
+    )
     signature = hmac.new(signing_key, string_to_sign.encode(), hashlib.sha256).hexdigest()
     authorization = (
         f"HMAC-SHA256 Credential={ak}/{scope}, "
@@ -129,7 +144,8 @@ def _volc_sign(params: dict[str, str], body: str, method: str, path: str) -> dic
     return {
         "Authorization": authorization,
         "X-Date": x_date,
-        "Content-Type": "application/json",
+        "X-Content-Sha256": payload_hash,
+        "Content-Type": content_type,
         "Host": host,
     }
 
@@ -155,50 +171,64 @@ def _download_image(url: str, dest: Path) -> None:
 # ---------------------------------------------------------------- 两家真实 provider
 
 def _jimeng_generate(photo: Path, dest: Path) -> None:
-    """即梦图生图 3.0 智能参考：提交异步任务 → 轮询 → 下载立绘。"""
-    req_key = os.getenv("JIMENG_REQ_KEY", "jimeng_i2i_3_0")
+    """即梦图生图 3.0 智能参考：提交异步任务 → 轮询 → 下载立绘。
+
+    接口形状按官方文档（即梦图生图3.0智能参考）对齐：
+      Action = CVSync2AsyncSubmitTask / CVSync2AsyncGetResult，Version = 2022-08-31
+      req_key = jimeng_i2i_v30
+      参考图走 binary_data_base64（纯 base64，不带 data: 前缀）
+      要拿到 URL 必须显式传 req_json.return_url = true，否则只回二进制
+    """
+    req_key = os.getenv("JIMENG_REQ_KEY", "jimeng_i2i_v30")
     image_b64 = base64.b64encode(photo.read_bytes()).decode("utf-8")
     host = "visual.volcengineapi.com"
-    common = {"Action": "SubmitTask", "Version": "2022-08-31"}
-    submit_body = json.dumps({
+
+    def post(action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        body = json.dumps(payload, ensure_ascii=False)
+        headers = _volc_sign({"Action": action, "Version": "2022-08-31"}, body, "POST", "/")
+        result = _http_json(f"https://{host}/?Action={action}&Version=2022-08-31",
+                            json.loads(body), headers, timeout=60)
+        code = result.get("code")
+        if code != 10000:
+            raise RuntimeError(
+                f"即梦返回 code={code} {result.get('message', '')}"
+                f"（req_key={req_key}；code=50413 多为该服务未开通）"
+            )
+        return result
+
+    submit = post("CVSync2AsyncSubmitTask", {
         "req_key": req_key,
         "prompt": STYLE_PROMPT,
-        "image_urls": [f"data:image/jpeg;base64,{image_b64}"],
-    }, ensure_ascii=False)
-
-    submit_headers = _volc_sign(common, submit_body, "POST", "/")
-    submit_headers["Content-Type"] = "application/json; charset=utf-8"
-    result = _http_json(
-        f"https://{host}/?Action=SubmitTask&Version=2022-08-31",
-        json.loads(submit_body), submit_headers,
-    )
-    task_id = (result.get("data") or {}).get("task_id")
+        "binary_data_base64": [image_b64],
+        # 1:1 出图，尺寸避开文档提示的「过小会全黑」区间
+        "width": 1024,
+        "height": 1024,
+        # 不传这个只会回 base64，拿不到可下载的 URL
+        "req_json": json.dumps({"return_url": True}),
+    })
+    task_id = (submit.get("data") or {}).get("task_id")
     if not task_id:
-        raise RuntimeError(f"即梦未返回 task_id：{str(result)[:300]}")
+        raise RuntimeError(f"即梦未返回 task_id：{str(submit)[:300]}")
 
-    # 轮询查询结果（最多约 90 秒）
-    query_body_template = {"req_key": req_key, "task_id": task_id}
-    for _ in range(30):
+    # 轮询查询结果（最多约 120 秒）
+    for _ in range(40):
         time.sleep(3)
-        qbody = json.dumps(query_body_template, ensure_ascii=False)
-        qheaders = _volc_sign(
-            {"Action": "GetTaskResult", "Version": "2022-08-31"}, qbody, "POST", "/"
-        )
-        qheaders["Content-Type"] = "application/json; charset=utf-8"
-        query = _http_json(
-            f"https://{host}/?Action=GetTaskResult&Version=2022-08-31",
-            query_body_template, qheaders,
-        )
+        query = post("CVSync2AsyncGetResult", {"req_key": req_key, "task_id": task_id})
         data = query.get("data") or {}
-        if data.get("status") == "done":
-            images = data.get("image_urls") or (data.get("images") or [])
-            if not images:
-                raise RuntimeError("即梦任务完成但未返回图片")
-            url = images[0] if isinstance(images[0], str) else images[0].get("url", "")
-            _download_image(url, dest)
-            return
-        if data.get("status") == "failed":
-            raise RuntimeError(f"即梦任务失败：{data.get('message', '')}")
+        status = data.get("status")
+        if status == "done":
+            urls = data.get("image_urls") or []
+            if urls:
+                url = urls[0] if isinstance(urls[0], str) else urls[0].get("url", "")
+                _download_image(url, dest)
+                return
+            blobs = data.get("binary_data_base64") or []
+            if blobs:
+                dest.write_bytes(base64.b64decode(blobs[0]))
+                return
+            raise RuntimeError("即梦任务完成但未返回图片")
+        if status in ("not_found", "expired"):
+            raise RuntimeError(f"即梦任务 {status}，请重新上传照片")
     raise RuntimeError("即梦生成超时，请稍后重试")
 
 
