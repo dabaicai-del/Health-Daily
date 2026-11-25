@@ -17,7 +17,7 @@ const BEHAVIOR_LABEL: Record<string, string> = Object.fromEntries(
   BEHAVIOR_OPTIONS.map((b) => [b.value, b.label]),
 )
 const SOURCE_LABEL: Record<SourceKind, string> = {
-  dji: '大疆摄像头', video: '本地视频', simulated: '模拟事件',
+  dji: '大疆摄像头', camera: '本机摄像头', rtsp: '网络摄像头', video: '本地视频', simulated: '模拟事件',
 }
 const BUCKET_LABEL: Record<string, string> = {
   normal: '常规', watch: '需关注', alert: '需立即处理',

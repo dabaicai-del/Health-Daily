@@ -5,7 +5,9 @@ export interface ApiEnvelope<T> {
 }
 
 export type Species = 'cat' | 'dog'
-export type SourceKind = 'dji' | 'video' | 'simulated'
+/* dji：大疆设备；camera：本机/免驱摄像头；rtsp：网络摄像头；
+   video：本地视频文件；simulated：模拟事件。契约见 docs/api.md 第 3 节。 */
+export type SourceKind = 'dji' | 'camera' | 'rtsp' | 'video' | 'simulated'
 export type BehaviorCode =
   | 'drinking'
   | 'eating'

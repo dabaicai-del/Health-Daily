@@ -186,6 +186,16 @@ MEDIA_SOURCES = [
 
 SOURCE_NOTES = {s["source"]: s["note"] for s in MEDIA_SOURCES}
 
+# 契约允许的全部来源取值（见 docs/api.md 3.3）。MEDIA_SOURCES 只列当前可用的三条，
+# 预留项等真机接入后再放出来，避免界面出现选了也连不上的选项。
+SOURCE_VALUES = {
+    "dji": "大疆设备",
+    "camera": "本机摄像头或免驱设备",
+    "rtsp": "网络摄像头，需桌面版本机转码",
+    "video": "本地视频文件",
+    "simulated": "模拟事件",
+}
+
 DECORATIONS = [
     {"item_id": "scarf_red", "label": "红色围巾", "cost": 0},
     {"item_id": "hat_wool", "label": "毛线帽", "cost": 60},
@@ -453,10 +463,10 @@ def media_sources() -> dict[str, Any]:
 @app.post(API + "/media/source")
 def set_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     source = payload.get("source")
-    if source not in SOURCE_NOTES:
+    if source not in SOURCE_VALUES:
         return fail(4001, "source 取值不合法")
     STATE["active_source"] = source
-    return ok({"source": source, "note": SOURCE_NOTES[source]})
+    return ok({"source": source, "note": SOURCE_NOTES.get(source, SOURCE_VALUES[source])})
 
 
 # ---------------------------------------------------------------- 事件与任务
