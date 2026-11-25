@@ -2,7 +2,7 @@
   "name": "pawnews-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "归巢 PawNews 桌面壳：本地静态服务 + 后端探活 + RTSP 取帧",
+  "description": "爪讯 Pawnews 桌面壳：本地静态服务 + 后端探活 + RTSP 取帧",
   "main": "main.js",
   "scripts": {
     "build:web": "npm --prefix ../frontend run build -- --mode api",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "cn.pawnews.desktop",
-    "productName": "归巢PawNews",
+    "productName": "爪讯Pawnews",
     "directories": {
       "output": "release"
     },

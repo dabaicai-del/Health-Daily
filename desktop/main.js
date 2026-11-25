@@ -20,6 +20,11 @@ const { RtspPool } = require('./lib/ffmpeg')
 const { SourceRegistry } = require('./lib/sources')
 
 const PROJECT_ROOT = path.resolve(__dirname, '..')
+
+// 数据目录固定成 ASCII 名，不跟随产品名：名字以后再改，用户已经建好的
+// 宠物档案和填好的 Key 不该跟着搬家。也顺带避开中文路径的麻烦——
+// 这个路径会原样传给 Python 后端。
+app.setPath('userData', path.join(app.getPath('appData'), 'pawnews-desktop'))
 // 打包后前端产物在 resources/web，配置要落到 userData（asar 内不可写）
 const DIST_DIR = app.isPackaged
   ? path.join(process.resourcesPath, 'web')
@@ -281,7 +286,7 @@ function createWindow() {
     height: 840,
     minWidth: 920,
     minHeight: 640,
-    title: '归巢 PawNews',
+    title: '爪讯 Pawnews',
     backgroundColor: '#f7f3ec',
     show: false,
     autoHideMenuBar: true,
