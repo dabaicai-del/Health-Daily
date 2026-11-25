@@ -45,8 +45,12 @@
         ]
       },
       {
-        "from": "../backend/.env.example",
-        "to": "backend/.env.example"
+        "from": "../backend",
+        "to": "backend",
+        "filter": [
+          ".env",
+          ".env.example"
+        ]
       }
     ],
     "win": {

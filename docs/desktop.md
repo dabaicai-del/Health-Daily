@@ -124,15 +124,21 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 ```
 frontend/dist            → resources/web        前端静态站点
 backend/dist/pawnews-server → resources/backend  Python 后端（PyInstaller 单目录产物）
-backend/.env.example     → resources/backend/.env.example  首次启动复制成配置模板
+backend/.env             → resources/backend/.env           随包配置（有就带，装完即用）
+backend/.env.example     → resources/backend/.env.example   没有 .env 时的兜底模板
 ```
 
-首次启动时，壳会把 `.env.example` 复制到用户数据目录，用户填完 Key 重启即可：
+首次启动时，壳按优先级把配置释放到用户数据目录：
+
+1. 随包的 `.env`（打正式版时会把本机配置一起带上，**装完直接能用真模型**）；
+2. 没有就退回 `.env.example`（只有模板，用户得自己填 Key，否则降级 demo）。
 
 ```
 %APPDATA%/pawnews-desktop/.env
 %APPDATA%/pawnews-desktop/data/…      立绘图层等可写数据
 ```
+
+**注意**：随包的 `.env` 含真实密钥，拿到 exe 的人解包就能读到。所以这个 exe 只适合本机答辩用，不要外传；要公开分发就把 `desktop/package.json` 里 extraResources 的 `.env` 项去掉，只留 `.env.example`。
 
 启动顺序是**先等后端就绪，再开窗口**——否则首屏请求打在一个还没起来的服务上，用户会看到「正在读取…」停住，分不清是壳的问题还是后端的问题。
 
@@ -147,6 +153,27 @@ backend/.env.example     → resources/backend/.env.example  首次启动复制�
 **体积**：后端约 88MB，壳约 165MB，合成一个便携版 exe 约 250MB。这是 Python 运行时的代价，换来的是「评委机器双击就跑」。真嫌大，改 `--onedir` 为 `--onefile` 能小一点，但每次启动要多等 3–5 秒解压。
 
 **重复打包**：`backend/build_exe.py` 会先把旧产物改名挪开再构建。直接让 PyInstaller 覆盖已存在的目录，在部分环境会因批量删除受限而「打包成功但产物是旧的」——这个坑踩过一次。
+
+**打包卡住不动（几乎都是下载）**：electron-builder 要从 GitHub 拉两样东西——Electron 本体、以及 `winCodeSign`（改 exe 图标/版本号用的 `rcedit`）。网络一差就是「卡十几分钟然后 `Response code 502`」，日志停在 `downloaded label=electron progress=100%` 后面没动静，产物目录 0 字节。此时**不要**反复重试，直接用本地已有的东西绕开网络：
+
+```bash
+cd desktop
+
+# ① Electron：让 builder 用 node_modules 里已解压好的那份，不再下载
+npx electron-builder --win portable \
+  --config.directories.output=release \
+  --config.electronDist="$(pwd)/node_modules/electron/dist"
+
+# ② winCodeSign：先手动取一次，解压到 builder 的缓存目录
+#    国内镜像比 GitHub 稳
+curl -L -o /tmp/wcs.7z \
+  "https://registry.npmmirror.com/-/binary/electron-builder-binaries/winCodeSign-2.6.0/winCodeSign-2.6.0.7z"
+#    用 electron-builder 自带的 7za 解压（路径见下）
+"$LOCALAPPDATA/electron-builder/Cache/7zip@1.0.0/7zip-win-x64-1nrf7/bin/7za.exe" \
+  x /tmp/wcs.7z -o"$LOCALAPPDATA/electron-builder/Cache/winCodeSign-2.6.0" -y
+```
+
+两个缓存就位后，同样的命令几秒钟就能进到 `packaging` 阶段。判断是否真卡住：看产物目录体积有没有在长（`du -sh release`），`win-unpacked` 到 500MB+ 之后进入 NSIS 压缩，这一步要几分钟且**体积涨得慢**，属正常。
 
 ## 七、排错
 
