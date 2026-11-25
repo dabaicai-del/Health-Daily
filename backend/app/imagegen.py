@@ -36,9 +36,11 @@ from urllib.parse import quote
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-RIG_DIR = ROOT / "frontend" / "public" / "avatars" / "rig"
-SCRIPTS_DIR = ROOT / "scripts"
+from app.paths import rig_dir, scripts_dir
+
+# 立绘目录需要可写：首次运行会把内置皮肤播种到可写目录（打包态见 paths.py）
+RIG_DIR = rig_dir()
+SCRIPTS_DIR = scripts_dir()
 
 # 生成风格提示词：约束正面坐姿、纯白底、宝可梦风卡通，便于自动切片。
 STYLE_PROMPT = (

@@ -17,13 +17,17 @@ from pathlib import Path
 import os
 from typing import Any
 
+# 必须在模块级调用 _load_dotenv() 之前导入
+from app.paths import env_file
+
 
 def _load_dotenv() -> None:
     """极简 .env 加载：只填充尚未设置的环境变量，不覆盖已有值。
 
     密钥不写进代码与文档，统一放在 backend/.env（已在 .gitignore 中）。
+    打包态的路径由 paths.env_file() 决定：与 exe 同级，方便用户直接改 Key。
     """
-    path = Path(__file__).resolve().parent.parent / ".env"
+    path = env_file()
     if not path.exists():
         return
     for raw in path.read_text(encoding="utf-8").splitlines():
