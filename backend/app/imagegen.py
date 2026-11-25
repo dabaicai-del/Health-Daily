@@ -4,12 +4,16 @@
 业务层只调用 hatch()，不关心用的是哪家服务。
 
 Provider（由环境变量 IMAGEGEN_PROVIDER 选择，默认 auto）：
+  - zhipu    智谱 CogView-3-Flash（官方免费模型，0 元/张）+ 免费视觉模型读照片
   - ark      火山方舟 Seedream（即梦同款模型），Bearer API Key，同步返回 URL
   - jimeng   火山引擎智能视觉「即梦图生图」，AK/SK 签名，异步任务提交 + 轮询
   - wanxiang 通义万相（阿里云百炼 / DashScope，OpenAI 兼容协议）
   - demo     无 Key 降级：复制内置切片到新前缀，保证答辩现场不翻车
 
-auto 策略：方舟 Key > 火山 AK/SK > 百炼 Key，都没有则降级 demo。
+auto 策略：智谱 Key（免费）> 方舟 Key > 火山 AK/SK > 百炼 Key，都没有则降级 demo。
+免费优先是有意的：这个项目真正要证明的是「换皮不换骨」的骨架，
+立绘用什么模型画并不影响结论，能白嫖就别花钱。想优先画质就把
+IMAGEGEN_PROVIDER 显式设成 ark。
 
 为什么方舟排第一：即梦 3.5 之后官方主推「方舟 + Seedream」这条路。
 只需一把 ARK_API_KEY，不用做 V4 签名、不用轮询异步任务，出错信息也直白
@@ -119,24 +123,39 @@ def provider_status() -> dict[str, Any]:
     configured = _detect_provider()
     return {
         "active": configured,
+        "zhipu": bool(_zhipu_key()),
+        "zhipu_model": _zhipu_image_model() if _zhipu_key() else "",
         "ark": bool(os.getenv("ARK_API_KEY")),
         "ark_model": _ark_model() if os.getenv("ARK_API_KEY") else "",
         "jimeng": bool(os.getenv("VOLC_AK") and os.getenv("VOLC_SK")),
         "wanxiang": bool(os.getenv("DASHSCOPE_API_KEY")),
         "degraded": configured == "demo",
+        # 前端可以把这条直接摆在按钮旁边，省得用户以为每次点击都在花钱
+        "free": configured == "zhipu",
         "notice": (
-            f"已接入真实图生图服务（{_PROVIDER_LABEL.get(configured, configured)}），按参考照片生成专属立绘"
+            f"已接入{_PROVIDER_LABEL.get(configured, configured)}，"
+            + ("按参考照片生成专属立绘（该模型免费，不产生费用）"
+               if configured == "zhipu"
+               else "按参考照片生成专属立绘")
             if configured != "demo"
             else "未配置图像服务密钥，当前使用内置示例形象演示「换皮不换骨」流程"
         ),
     }
 
 
-_PROVIDER_LABEL = {"ark": "火山方舟 Seedream", "jimeng": "即梦", "wanxiang": "通义万相", "demo": "内置示例"}
+_PROVIDER_LABEL = {
+    "zhipu": "智谱 CogView（免费）",
+    "ark": "火山方舟 Seedream",
+    "jimeng": "即梦",
+    "wanxiang": "通义万相",
+    "demo": "内置示例",
+}
 
 
 def _detect_provider() -> str:
     choice = (os.getenv("IMAGEGEN_PROVIDER") or "auto").lower()
+    if choice == "zhipu":
+        return "zhipu" if _zhipu_key() else "demo"
     if choice == "ark":
         return "ark" if os.getenv("ARK_API_KEY") else "demo"
     if choice == "jimeng":
@@ -145,7 +164,9 @@ def _detect_provider() -> str:
         return "wanxiang" if os.getenv("DASHSCOPE_API_KEY") else "demo"
     if choice == "demo":
         return "demo"
-    # auto：按优先级探测
+    # auto：免费的先来。这个项目要证的是骨架，不是立绘画质
+    if _zhipu_key():
+        return "zhipu"
     if os.getenv("ARK_API_KEY"):
         return "ark"
     if os.getenv("VOLC_AK") and os.getenv("VOLC_SK"):
@@ -228,7 +249,152 @@ def _download_image(url: str, dest: Path) -> None:
         dest.write_bytes(resp.read())
 
 
-# ---------------------------------------------------------------- 两家真实 provider
+# ---------------------------------------------------------------- 智谱：免费的文生图路线
+#
+# 智谱开放平台（bigmodel.cn）把 CogView-3-Flash 标成免费模型，0 元/张、无需充值，
+# 实名认证后建一把 API Key 就能调。缺点只有一个：它只支持文生图，不吃参考图。
+#
+# 于是这里多绕一步「先看懂，再画」：
+#   照片 → glm-4v-flash 读出毛色/花纹/眼色 → 拼成英文 prompt → CogView 出图
+# 这不是妥协，反而比图生图更可控：图生图会把照片里的姿态一起抄过去
+# （猫侧躺着，出来的立绘也侧躺，切片直接废掉），而文字描述只保留「长什么样」，
+# 姿势则由 prompt 强制成正面坐姿全身，正好是套骨架需要的形状。
+ZHIPU_BASE = "https://open.bigmodel.cn/api/paas/v4"
+
+# 智谱的错误码是数字串，含义固定。翻译成人话，避免只看到一串 JSON。
+_ZHIPU_ERROR_HINT = {
+    "1000": "认证失败：ZHIPU_API_KEY 无效或已过期，去控制台重新生成",
+    "1001": "API Key 格式不对，应以 id.secret 或直接是 sk- 开头",
+    "1113": "余额不足。CogView-3-Flash 本身是免费模型，出现这条通常是 ZHIPU_IMAGE_MODEL 被改成了付费型号",
+    "1211": "模型不存在或未开通，请核对 ZHIPU_IMAGE_MODEL / ZHIPU_VLM_MODEL",
+    "1261": "输入图片无法解析，换一张 JPG/PNG 再试",
+    "1301": "内容安全拦截：照片描述触发了审核，换一张照片试试",
+    "1302": "并发过高，等几秒再试",
+    "1303": "请求过于频繁，免费模型有频率限制，稍等再试",
+    "1304": "当日免费额度已用尽，明天恢复；急着出图可临时切 IMAGEGEN_PROVIDER=ark",
+}
+
+
+def _zhipu_key() -> str:
+    return (os.getenv("ZHIPU_API_KEY") or "").strip()
+
+
+def _zhipu_image_model() -> str:
+    return os.getenv("ZHIPU_IMAGE_MODEL") or "cogview-3-flash"
+
+
+def _zhipu_vlm_model() -> str:
+    return os.getenv("ZHIPU_VLM_MODEL") or "glm-4v-flash"
+
+
+def _zhipu_post(path: str, payload: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
+    """智谱 v4 接口统一调用。一把 Bearer Key，不用签名。"""
+    req = urllib.request.Request(
+        f"{ZHIPU_BASE}{path}",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {_zhipu_key()}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "ignore")
+        code = ""
+        try:
+            err = json.loads(body).get("error") or {}
+            code = str(err.get("code") or "")
+        except (ValueError, AttributeError):
+            pass
+        hint = _ZHIPU_ERROR_HINT.get(code) or body[:300]
+        raise RuntimeError(f"智谱接口失败（HTTP {exc.code}）：{hint}") from exc
+
+
+# 只问「看得见的东西」。让模型猜品种来源、年龄、情绪只会编，
+# 而这些编出来的词一旦进了 prompt，就会画出照片里根本不存在的斑纹。
+_DESCRIBE_PROMPT = (
+    "Describe this pet's appearance in one English sentence of at most 35 words. "
+    "Cover only what is clearly visible: species and breed, fur colours, marking pattern, "
+    "eye colour, ear shape. Do not guess age, gender, mood or background. "
+    "Answer with the sentence only. No preamble, no quotes, no bullet points."
+)
+
+
+def _zhipu_describe(photo: Path) -> str:
+    """用免费视觉模型读出照片里宠物的外观，返回一句英文描述。"""
+    suffix = (photo.suffix or "").lstrip(".").lower()
+    mime = "jpeg" if suffix in ("jpg", "jpeg") else "png"
+    data_url = f"data:image/{mime};base64," + base64.b64encode(photo.read_bytes()).decode("utf-8")
+    result = _zhipu_post(
+        "/chat/completions",
+        {
+            "model": _zhipu_vlm_model(),
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        # 图片放在文字前面：智谱多模态要求图先于问句，
+                        # 反过来个别版本会只回一句「请提供图片」。
+                        {"type": "image_url", "image_url": {"url": data_url}},
+                        {"type": "text", "text": _DESCRIBE_PROMPT},
+                    ],
+                }
+            ],
+            "max_tokens": 200,
+            "temperature": 0.2,
+        },
+        timeout=60,
+    )
+    try:
+        text = result["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(f"视觉模型没有返回描述：{str(result)[:200]}") from exc
+    if isinstance(text, list):  # 少数版本返回分段结构
+        text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+    text = " ".join((text or "").strip().strip('"').split())
+    if not text:
+        raise RuntimeError("视觉模型返回了空描述，换一张更清晰的照片")
+    return text[:300]
+
+
+def _zhipu_generate(photo: Path, dest: Path, species: str) -> None:
+    """先描述、再文生图。两步都是免费的，失败时外层统一兜底。"""
+    traits = _zhipu_describe(photo)
+    kind = "dog" if species == "dog" else "cat"
+    prompt = (
+        f"A collectible Pokemon-style cute cartoon character of a {kind}. {traits} "
+        "Sitting upright and facing the camera, full body centered, head, body and tail "
+        "all inside the frame with margin around them, simple pure white background, "
+        "clean bold outlines, soft cel shading, flat game character concept art, "
+        "no text, no watermark, no scenery, no ground shadow."
+    )
+    result = _zhipu_post(
+        "/images/generations",
+        {
+            "model": _zhipu_image_model(),
+            "prompt": prompt,
+            # CogView-3-Flash 只支持 1024x1024 这一档接近正方，
+            # 竖图(768x1344)切出来的头身比例更接近真实宠物，但尾巴容易顶出画外。
+            "size": os.getenv("ZHIPU_IMAGE_SIZE", "1024x1024"),
+        },
+        timeout=180,
+    )
+    items = result.get("data") or []
+    if not items:
+        raise RuntimeError(f"智谱未返回图片：{str(result)[:300]}")
+    first = items[0]
+    if isinstance(first, dict) and first.get("url"):
+        _download_image(first["url"], dest)
+    elif isinstance(first, dict) and first.get("b64_json"):
+        dest.write_bytes(base64.b64decode(first["b64_json"]))
+    else:
+        raise RuntimeError(f"智谱返回了无法识别的图片字段：{str(first)[:200]}")
+
+
+# ---------------------------------------------------------------- 方舟（Ark）
 
 # 方舟（Ark）图像生成：与即梦是同一批模型（Seedream），走 OpenAI 风格的同步接口。
 ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
@@ -479,7 +645,9 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
     photo_path.write_bytes(raw)
     try:
         try:
-            if provider == "ark":
+            if provider == "zhipu":
+                _zhipu_generate(photo_path, art_path, species)
+            elif provider == "ark":
                 _ark_generate(photo_path, art_path)
             elif provider == "jimeng":
                 _jimeng_generate(photo_path, art_path)
@@ -529,5 +697,8 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
         "skin": {"prefix": prefix, "label": label},
         "provider": provider,
         "degraded": False,
-        "notice": f"已通过{_PROVIDER_LABEL.get(provider, provider)}按参考照片生成专属立绘并套入通用骨架。",
+        "notice": (
+            f"已通过{_PROVIDER_LABEL.get(provider, provider)}按参考照片生成专属立绘并套入通用骨架"
+            + ("（该模型免费，不产生费用）。" if provider == "zhipu" else "。")
+        ),
     }

@@ -114,7 +114,7 @@ DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支�
 ├── backend/                      Python + FastAPI（SQLite 持久化 + JWT 鉴权）
 │   ├── app/main.py               全部接口
 │   ├── app/ai.py                 统一 AI 网关：方舟 / 百炼 / DeepSeek / 演示降级
-│   ├── app/imagegen.py           图生图适配：即梦 / 通义万相 / 演示降级
+│   ├── app/imagegen.py           图生图适配：智谱 CogView(免费) / 方舟 Seedream / 即梦 / 万相 / 演示降级
 │   └── smoke_test.py             22 项契约冒烟
 ├── desktop/                      Electron 壳（不改前端一行）
 │   ├── main.js                   本地服务 + 后端探活 + IPC
@@ -205,7 +205,11 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 本机照片(dataURL) → 图生图生成卡通立绘 → make_avatar.py 自动切片 → 新皮肤前缀 → 前端换皮
 ```
 
-其中 `backend/app/imagegen.py` 支持火山方舟 Seedream / 智能视觉即梦 / 通义万相，都没配 Key 时降级为 `demo`（复制内置切片演示换皮流程），原始照片生成后即删、不入库。方舟这条路只要一把 `ARK_API_KEY`（与即梦是同一批 Seedream 模型），无需 AK/SK 签名。
+其中 `backend/app/imagegen.py` 支持智谱 CogView（免费）/ 火山方舟 Seedream / 智能视觉即梦 / 通义万相，都没配 Key 时降级为 `demo`（复制内置切片演示换皮流程），原始照片生成后即删、不入库。
+
+**想零成本跑通**：在 [bigmodel.cn](https://bigmodel.cn) 注册 + 实名，建一把 API Key 填进 `ZHIPU_API_KEY` 即可。`cogview-3-flash` 是官方免费模型，0 元/张、不用充值；识图用的 `glm-4v-flash` 同样免费。这条路的流程是「视觉模型先读懂照片外观 → 拼成 prompt → 文生图」，因为免费模型不吃参考图——但这反而让出图姿势更规整（prompt 锁死正面坐姿全身），切片比图生图更稳。
+
+**想要更好画质**：方舟这条路只要一把 `ARK_API_KEY`（与即梦是同一批 Seedream 模型），无需 AK/SK 签名，开通免费、按张计费约 0.2 元/张。把 `IMAGEGEN_PROVIDER` 设成 `ark` 即可切过去。
 
 ## 接口约定
 

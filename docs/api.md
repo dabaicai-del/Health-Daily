@@ -223,18 +223,23 @@
 }
 ```
 
-- `provider` 取值 `ark`（方舟 Seedream）/ `jimeng`（智能视觉即梦）/ `wanxiang`（通义万相）/ `demo`；为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
+- `provider` 取值 `zhipu`（智谱 CogView，免费模型）/ `ark`（方舟 Seedream）/ `jimeng`（智能视觉即梦）/ `wanxiang`（通义万相）/ `demo`；为 `demo` 时表示未配 Key、复制内置切片演示换皮流程，`degraded=true`。
 - 真服务调用失败时默认**兜底**为 `demo` 并带 `fallback: true`（`detail` 里是原始错误，`notice` 只给一句人话），保证演示现场不红屏；设 `IMAGEGEN_FALLBACK=off` 可改为原样报错，方便联调。
 - 前端拿到 `skin.prefix` 传给 `AvatarSprite` 的 `skin` 属性即可换肤，无需改动骨架。
 - 参数不合法（照片太大、base64 坏了、`species` 不对）返回 `4001`；服务端兜底关闭时的第三方失败返回 `4102`。
 
-图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|ark|jimeng|wanxiang|demo`，`auto` 探测顺序为 **方舟 → 火山 AK/SK → 百炼 → demo**。
+图生图服务通过环境变量配置：`IMAGEGEN_PROVIDER=auto|zhipu|ark|jimeng|wanxiang|demo`，`auto` 探测顺序为 **智谱（免费）→ 方舟 → 火山 AK/SK → 百炼 → demo**。
 
-- 方舟（推荐）：只需 `ARK_API_KEY`，模型由 `JIMENG_MODEL` 指定（默认 `doubao-seedream-4-0-20260415`），尺寸由 `JIMENG_SIZE` 指定（默认 `2K`）。
+- 智谱（零成本首选）：只需 `ZHIPU_API_KEY`（bigmodel.cn 注册 + 实名，不用充值）。模型 `ZHIPU_IMAGE_MODEL`（默认免费模型 `cogview-3-flash`）、识图模型 `ZHIPU_VLM_MODEL`（默认 `glm-4v-flash`）、尺寸 `ZHIPU_IMAGE_SIZE`（默认 `1024x1024`）。
+  这条路的实现是**两段式**：先用视觉模型把照片里的毛色、花纹、眼色读成一句英文描述，再用文生图按描述画。原因是 CogView-3-Flash 不吃参考图。
+  两段式反而更适合骨架：图生图会把照片里的姿态一起抄过去（猫侧躺，立绘也侧躺，切片直接废），而描述只保留「长什么样」，姿势由 prompt 锁死成正面坐姿全身。
+- 方舟（画质best）：只需 `ARK_API_KEY`，模型由 `JIMENG_MODEL` 指定（默认 `doubao-seedream-4-0-20260415`），尺寸由 `JIMENG_SIZE` 指定（默认 `2K`），约 0.2 元/张。
 - 智能视觉即梦：`VOLC_AK` / `VOLC_SK`，可选用 `JIMENG_REQ_KEY` 覆盖请求键。
 - 通义万相：`DASHSCOPE_API_KEY`，可选用 `WANXIANG_MODEL` 覆盖模型。
 
-未配置任何 Key 时自动降级 `demo`，保证演示不中断。本地排查链路用 `python scripts/check_imagegen.py <宠物照片>`，它会把 provider 状态、真实生成、切片三步分开报错。
+`auto` 把免费模型排在第一位是有意的：项目要证明的是「换皮不换骨」的骨架，立绘由谁画不影响结论。想要更好画质就显式写 `IMAGEGEN_PROVIDER=ark`。
+
+未配置任何 Key 时自动降级 `demo`，保证演示不中断。本地排查链路用 `python scripts/check_imagegen.py <宠物照片>`，它会把 provider 状态、真实生成、切片三步分开报错；智谱路线加 `--describe` 可单独看识图结果（排查「画得不像」时先看这一步，能分清是识别丢信息还是画的时候跑偏），加 `--no-slice` 只验生图不切片。
 
 **形象资源契约（静态文件，不走接口）**
 
