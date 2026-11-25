@@ -233,7 +233,9 @@
 - 智谱（零成本首选）：只需 `ZHIPU_API_KEY`（bigmodel.cn 注册 + 实名，不用充值）。模型 `ZHIPU_IMAGE_MODEL`（默认免费模型 `cogview-3-flash`）、识图模型 `ZHIPU_VLM_MODEL`（默认 `glm-4v-flash`）、尺寸 `ZHIPU_IMAGE_SIZE`（默认 `1024x1024`）。
   这条路的实现是**两段式**：先用视觉模型把照片里的毛色、花纹、眼色读成一句英文描述，再用文生图按描述画。原因是 CogView-3-Flash 不吃参考图。
   两段式反而更适合骨架：图生图会把照片里的姿态一起抄过去（猫侧躺，立绘也侧躺，切片直接废），而描述只保留「长什么样」，姿势由 prompt 锁死成正面坐姿全身。
-- 方舟（画质best）：只需 `ARK_API_KEY`，模型由 `JIMENG_MODEL` 指定（默认 `doubao-seedream-4-0-20260415`），尺寸由 `JIMENG_SIZE` 指定（默认 `2K`），约 0.2 元/张。
+- 方舟（画质最好）：只需 `ARK_API_KEY`，模型由 `JIMENG_MODEL` 指定（已实测 `doubao-seedream-5-0-pro-260628`，约 0.2 元/张），尺寸由 `JIMENG_SIZE` 指定（默认 `2K`）。
+  **`JIMENG_MODEL` 必须填该账号「开通管理」里真的开通了那个**，否则报 `ModelNotOpen`——这是账号级权限，换 Key 不会好。
+  各 Seedream 版本支持的入参不一致（5.0 Pro 不认 `sequential_image_generation`），`_ark_generate` 会在参数校验失败时自动剥掉那个参数并记住，同一进程不再重复踩，所以换模型不需要改代码。
 - 智能视觉即梦：`VOLC_AK` / `VOLC_SK`，可选用 `JIMENG_REQ_KEY` 覆盖请求键。
 - 通义万相：`DASHSCOPE_API_KEY`，可选用 `WANXIANG_MODEL` 覆盖模型。
 

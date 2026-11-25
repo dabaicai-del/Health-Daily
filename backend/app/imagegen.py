@@ -34,6 +34,7 @@ import hmac
 import importlib.util
 import json
 import os
+import re
 import shutil
 import time
 import urllib.error
@@ -414,6 +415,13 @@ def _ark_model() -> str:
     return os.getenv("JIMENG_MODEL") or ARK_DEFAULT_MODEL
 
 
+# 每个 Seedream 版本支持的入参并不一致：4.0 认 `sequential_image_generation`，
+# 5.0 Pro 直接回「该参数不被当前模型支持」。与其为每个模型 ID 维护一张能力表
+# （模型还在快速迭代，表一定会过期），不如让第一次请求把这类参数剥掉并记住——
+# 同一进程内后续请求不再重复踩，换模型也不用改代码。
+_ARK_UNSUPPORTED: dict[str, set[str]] = {}
+
+
 def _ark_generate(photo: Path, dest: Path) -> None:
     """方舟 Seedream 图生图：一次请求直接拿到图片 URL（无需轮询）。
 
@@ -439,24 +447,54 @@ def _ark_generate(photo: Path, dest: Path) -> None:
         "watermark": False,
     }
     url = f"{ARK_BASE}/images/generations"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=180) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "ignore")
-        code = ""
+    skipped = _ARK_UNSUPPORTED.setdefault(model, set())
+    for key in skipped:
+        payload.pop(key, None)
+
+    size_fallback = False
+    result: dict[str, Any] | None = None
+    # 最多重试 3 轮：一次剥一个参数，正常最多踩两次（sequential / watermark）
+    for _ in range(3):
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            method="POST",
+        )
         try:
-            code = json.loads(detail)["error"]["code"]
-        except (ValueError, KeyError, TypeError):
-            pass
-        hint = _ARK_ERROR_HINT.get(code, detail[:300])
-        raise RuntimeError(f"方舟生图失败（model={model}）：{hint}") from exc
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "ignore")
+            code = ""
+            try:
+                code = json.loads(detail)["error"]["code"]
+            except (ValueError, KeyError, TypeError):
+                pass
+
+            # 情况一：某个参数不被当前模型支持 → 剥掉它再试一次。
+            # 参数校验失败不会真的出图，所以这次重试不计费。
+            bad = re.search(r"parameter `([A-Za-z_][A-Za-z0-9_]*)`", detail)
+            if code == "InvalidParameter" and bad and bad.group(1) in payload:
+                dropped = bad.group(1)
+                skipped.add(dropped)
+                payload.pop(dropped, None)
+                print(f"[ark] {model} 不支持参数 {dropped}，已自动去掉后重试")
+                continue
+
+            # 情况二：尺寸预设（1K/2K/4K）不被支持 → 换成显式像素再试一次
+            if code == "InvalidParameter" and "size" in detail and not size_fallback:
+                size_fallback = True
+                payload["size"] = "2048x2048"
+                print(f"[ark] {model} 不支持该尺寸预设，改用 2048x2048 重试")
+                continue
+
+            hint = _ARK_ERROR_HINT.get(code, detail[:300])
+            raise RuntimeError(f"方舟生图失败（model={model}）：{hint}") from exc
+
+    if result is None:
+        raise RuntimeError(f"方舟生图失败（model={model}）：参数反复不被接受，已放弃")
 
     items = result.get("data") or []
     if not items:
