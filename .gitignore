@@ -43,3 +43,9 @@ desktop/bin/
 
 # playwright-cli 调试产物
 .playwright-cli/
+
+# 本地数据库与签名密钥（含账号与业务数据，绝不入库）
+pawnews.db
+pawnews.db-shm
+pawnews.db-wal
+secret.key

@@ -111,7 +111,7 @@ DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支�
 │   ├── src/components/           形象、监控、公共组件
 │   ├── src/styles/theme.css      设计变量与全局样式
 │   └── public/avatars/           立绘、三层切片、转圈帧
-├── backend/                      Python + FastAPI（内存数据，无数据库）
+├── backend/                      Python + FastAPI（SQLite 持久化 + JWT 鉴权）
 │   ├── app/main.py               全部接口
 │   ├── app/ai.py                 统一 AI 网关：方舟 / 百炼 / DeepSeek / 演示降级
 │   ├── app/imagegen.py           图生图适配：即梦 / 通义万相 / 演示降级

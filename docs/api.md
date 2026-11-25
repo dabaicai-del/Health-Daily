@@ -21,8 +21,8 @@
 | 基础路径 | `/api/v1` |
 | 统一返回 | `{ "code": 0, "message": "OK", "data": {...} }` |
 | 业务失败 | HTTP 200，`code` 非 0；前端按 `code` 分支，不依赖 HTTP 状态码 |
-| 认证 | `Authorization: Bearer {token}`；演示令牌由 `POST /auth/demo-login` 获取 |
-| 数据 | 后端数据保存在进程内存，重启恢复初始示例；不接数据库 |
+| 认证 | `Authorization: Bearer {token}`；令牌由 `POST /auth/demo-login` 或 `POST /auth/login` 获取。除 `/health` 与三个登录/注册接口外，**所有 `/api` 请求缺少有效令牌一律返回 HTTP 401 + `code: 4010`** |
+| 数据 | 持久化在 SQLite（`pawnews.db`），重启不丢；不同账号各自一份状态，互不可见。演示可 `POST /demo/reset` 恢复初始数据 |
 | 时间 | 时间戳为 ISO 8601 UTC，以 `Z` 结尾；业务日期 `YYYY-MM-DD` 固定按 **UTC+8** 计算（后端 `day_of()`、前端 `dayOf()`），跨日归属以 UTC+8 为准，不用服务器本地时区 |
 | 演示标记 | `simulated: true` 表示数据来自模拟来源或人工演示，前端须显式标注 |
 | AI 标记 | `ai_generated: true` 表示行为码与依据文本由视觉模型生成，前端须标注「AI 判定」；规则/演示判定为 `false` 或省略 |
@@ -174,9 +174,17 @@
 
 ### 4.1 认证
 
+令牌为 HS256 签名的 JWT，默认有效期 7 天；密钥首次启动自动生成并落在 `secret.key`，重启后旧令牌仍有效。
+
 `POST /auth/demo-login` → `data: {access_token, token_type, expires_in, user:{user_id, nickname}}`
 
+`POST /auth/register` 请求体 `{user_name, password, nickname?}` → 同上；`user_name` 3~32 位、`password` 至少 6 位。已存在返回 `code: 4013`
+
+`POST /auth/login` 请求体 `{user_name, password}` → 同上；账号或密码错误统一返回 `code: 4010`（不区分账号是否存在，避免枚举）
+
 `GET /auth/me` → `data: {user_id, user_name, nickname, created_at}`
+
+`POST /demo/reset` → 仅重置**当前登录账号**的数据，返回 `data: {date}`；未登录返回 401
 
 ### 4.2 宠物档案
 
