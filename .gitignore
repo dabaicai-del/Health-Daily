@@ -49,3 +49,7 @@ pawnews.db
 pawnews.db-shm
 pawnews.db-wal
 secret.key
+
+# 运行时生成的专属皮肤与复用索引（每台机器各自生成）
+frontend/public/avatars/rig/hatched_*
+frontend/public/avatars/rig/hatch-index.json

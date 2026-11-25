@@ -53,6 +53,52 @@ STYLE_PROMPT = (
 # 内置降级皮肤（无 Key 时复制它的三层切片）
 DEMO_SOURCE_PREFIX = "pokemon-calico"
 
+# ---------------------------------------------------------------- 生成结果复用
+#
+# 即梦按次计费（免费试用 200 次），同一张照片重复点「生成」没有任何意义，
+# 所以按「照片内容哈希 + 物种」建索引：命中就直接返回上次的皮肤前缀。
+# 只存前缀不存图片，三层贴图本来就在 RIG_DIR 里。
+HATCH_INDEX = RIG_DIR / "hatch-index.json"
+HATCH_INDEX_LIMIT = 50
+
+
+def _photo_key(b64: str) -> str:
+    """照片内容指纹。用 base64 正文而非完整 dataURL，避免 MIME 差异导致重复。"""
+    return hashlib.sha256(b64.encode("utf-8")).hexdigest()[:16]
+
+
+def _load_index() -> dict[str, Any]:
+    try:
+        value = json.loads(HATCH_INDEX.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _cached_prefix(key: str, species: str) -> str | None:
+    entry = _load_index().get(key) or {}
+    prefix = entry.get("prefix")
+    if not prefix or entry.get("species") != species:
+        return None
+    # 贴图被人删了就不能再复用，否则前端会 404 白图
+    if not all((RIG_DIR / f"{prefix}-{part}.png").exists() for part in ("head", "body", "tail")):
+        return None
+    return prefix
+
+
+def _remember(key: str, prefix: str, species: str) -> None:
+    index = _load_index()
+    stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    index[key] = {"prefix": prefix, "species": species, "at": stamp}
+    if len(index) > HATCH_INDEX_LIMIT:
+        # 按写入顺序淘汰最早的，够用且不需要额外依赖
+        for old in list(index)[: len(index) - HATCH_INDEX_LIMIT]:
+            index.pop(old, None)
+    try:
+        HATCH_INDEX.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
 
 def _load_maker():
     """按文件路径加载切图脚本，避免 backend 与 scripts 的 sys.path 耦合。"""
@@ -288,9 +334,25 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
     if species not in ("cat", "dog"):
         raise ValueError("species 只能是 cat 或 dog")
 
+    header, _, b64 = photos[0].partition(",")
+    if "base64" not in header:
+        raise ValueError("参考照片不是合法的 dataURL")
+    key = _photo_key(b64)
+
     provider = _detect_provider()
     prefix = f"hatched_{int(time.time() * 1000)}"
     RIG_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 同一张照片已经生成过：直接复用，不再打一次计费接口
+    cached = _cached_prefix(key, species)
+    if cached:
+        return {
+            "skin": {"prefix": cached, "label": label},
+            "provider": provider,
+            "degraded": provider == "demo",
+            "notice": "这张照片已经生成过形象，直接复用，不重复消耗生成额度。",
+            "cached": True,
+        }
 
     if provider == "demo":
         # 降级：复制内置切片到新前缀，完整走通「换皮不换骨」展示链路
@@ -298,6 +360,7 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
             src = RIG_DIR / f"{DEMO_SOURCE_PREFIX}-{part}.png"
             dst = RIG_DIR / f"{prefix}-{part}.png"
             shutil.copyfile(src, dst)
+        _remember(key, prefix, species)
         return {
             "skin": {"prefix": prefix, "label": label},
             "provider": "demo",
@@ -306,9 +369,6 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
         }
 
     # 真实服务：解码第一张照片 → 生成立绘 → 自动切片 → 注册皮肤
-    header, _, b64 = photos[0].partition(",")
-    if "base64" not in header:
-        raise ValueError("参考照片不是合法的 dataURL")
     photo_path = RIG_DIR / f"{prefix}-source.png"
     art_path = RIG_DIR / f"{prefix}-art.png"
     photo_path.write_bytes(base64.b64decode(b64))
@@ -330,6 +390,8 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
         )
         for part, layer in layers.items():
             layer.save(RIG_DIR / f"{prefix}-{part}.png")
+        # 三层贴图都落盘后才记账，避免索引指向半成品
+        _remember(key, prefix, species)
     finally:
         # 原始照片与中间立绘不长期留存，只保留三层贴图（隐私口径一致）
         photo_path.unlink(missing_ok=True)
