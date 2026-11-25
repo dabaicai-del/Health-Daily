@@ -1,7 +1,10 @@
 """宠物照护助手 —— 初赛演示用最小后端。
 
 只做两件事：把接口契约里的 P0 接口跑起来，返回结构完整的示例数据。
-数据保存在进程内存里，重启即恢复初始状态，不接数据库。
+
+数据落 SQLite（`pawnews.db`），按账号隔离、重启不丢；
+鉴权为 HS256 JWT，除健康检查与登录/注册外，全部 `/api` 请求都要带 token。
+业务状态仍放在内存字典里，由中间件在请求边界切用户与写库（见 `store.StateBinder`）。
 
 统一返回结构：{"code": 0, "message": "OK", "data": {...}}
 业务失败也返回 HTTP 200，用 code 区分，前端按 code 处理。
@@ -45,10 +48,11 @@ _load_dotenv()
 # 避免本地时区与 UTC 跨日错位导致任务/事件归到错误的日期。
 CN_TZ = timezone(timedelta(hours=8))
 
-from fastapi import Body, FastAPI, Query
+from fastapi import Body, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app import ai, imagegen
+from app import ai, imagegen, security, store
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -65,7 +69,6 @@ app.add_middleware(
 )
 
 API = "/api/v1"
-DEMO_TOKEN = "demo-jwt-token-string"
 
 
 # ---------------------------------------------------------------- 统一返回
@@ -281,6 +284,60 @@ STATE: dict[str, Any] = {
 INITIAL_STATE = deepcopy(STATE)
 
 
+# ---------------------------------------------------------------- 持久化与鉴权装配
+#
+# 设计取舍：业务状态仍是这一份内存字典，所有路由一行都不用改；
+# 由中间件在请求进来时切到当前用户、处理完写回 SQLite。
+# 这样「重启不丢」「换账号不串」两项能力用最小改动拿到，
+# 而 41 个路由的写法、返回字段、业务规则全部保持原样。
+store.init_db()
+BINDER = store.StateBinder(STATE, lambda: deepcopy(INITIAL_STATE))
+
+# 不需要登录就能访问的路径：只有健康检查和登录/注册本身。
+PUBLIC_PATHS = {
+    "/health",
+    f"{API}/health",
+    f"{API}/auth/demo-login",
+    f"{API}/auth/login",
+    f"{API}/auth/register",
+}
+
+ALLOWED_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
+
+
+@app.middleware("http")
+async def bind_user_state(request: Request, call_next):
+    """把请求绑定到 token 对应的用户，未通过鉴权的业务请求直接拒绝。
+
+    这里一次性覆盖全部 /api 路由，避免在 41 个函数上各加一个依赖时漏掉某个。
+    """
+    path = request.url.path
+    # 预检请求不带 Authorization，放行交给 CORS 中间件
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    user = security.try_user(request.headers.get("authorization"))
+    if user:
+        BINDER.activate(user["user_id"])
+    elif path.startswith("/api/") and path.rstrip("/") not in PUBLIC_PATHS:
+        response = JSONResponse(
+            status_code=401,
+            content={"code": 4010, "message": "未登录或登录已过期", "data": None},
+        )
+        # 提前返回会绕过 CORS 中间件，这里补回响应头，否则浏览器只报跨域错误、看不到 401
+        origin = request.headers.get("origin")
+        if origin in ALLOWED_ORIGINS:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Vary"] = "Origin"
+        return response
+
+    response = await call_next(request)
+    if user:
+        BINDER.persist()
+    return response
+
+
 def decoration_view() -> list[dict[str, Any]]:
     equipped = set(STATE["avatar"]["decorations"])
     purchased = set(STATE["purchased_decorations"])
@@ -345,17 +402,67 @@ def sync_avatar(task: dict[str, Any], affection_delta: int, points_delta: int) -
 
 @app.post(API + "/auth/demo-login")
 def demo_login() -> dict[str, Any]:
+    """一键进入演示账号。
+
+    返回的是真 JWT（HS256 签名、默认 7 天有效），不再是固定字符串。
+    上线到公网时把 PAWNEWS_DISABLE_DEMO_LOGIN=1 打开，只保留账号密码登录。
+    """
+    if os.getenv("PAWNEWS_DISABLE_DEMO_LOGIN") == "1":
+        return fail(4011, "演示登录已关闭，请使用账号密码登录")
+    user = store.ensure_user("demo", "演示用户")
     return ok({
-        "access_token": DEMO_TOKEN,
+        "access_token": security.create_token(user["user_id"]),
         "token_type": "bearer",
-        "expires_in": 86400,
-        "user": {"user_id": "u_demo", "nickname": "演示用户"},
+        "expires_in": security.TOKEN_TTL,
+        "user": {"user_id": user["user_id"], "nickname": user["nickname"]},
     })
 
 
+def _session_payload(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "access_token": security.create_token(user["user_id"]),
+        "token_type": "bearer",
+        "expires_in": security.TOKEN_TTL,
+        "user": {"user_id": user["user_id"], "nickname": user["nickname"]},
+    }
+
+
+@app.post(API + "/auth/register")
+def register(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    user_name = str(payload.get("user_name") or "").strip()
+    password = str(payload.get("password") or "")
+    nickname = str(payload.get("nickname") or user_name).strip() or user_name
+    if not 3 <= len(user_name) <= 32:
+        return fail(4012, "账号长度需在 3~32 位之间")
+    if len(password) < 6:
+        return fail(4012, "密码至少 6 位")
+    if store.find_user(user_name):
+        return fail(4013, "该账号已被注册")
+    user = store.create_user(user_name, nickname, security.hash_password(password))
+    return ok(_session_payload(user), "注册成功")
+
+
+@app.post(API + "/auth/login")
+def login(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    user_name = str(payload.get("user_name") or "").strip()
+    password = str(payload.get("password") or "")
+    row = store.find_user(user_name)
+    # 账号不存在与密码错误返回同一句提示，避免被用来枚举账号
+    if not row or not row.get("pass_hash") or not security.verify_password(password, row["pass_hash"]):
+        return fail(4010, "账号或密码错误")
+    user = {"user_id": row["user_id"], "nickname": row["nickname"]}
+    return ok(_session_payload(user))
+
+
 @app.get(API + "/auth/me")
-def me() -> dict[str, Any]:
-    return ok({"user_id": "u_demo", "user_name": "demo", "nickname": "演示用户", "created_at": now_iso()})
+def me(user: dict[str, Any] = Depends(security.require_user)) -> dict[str, Any]:
+    row = store.get_user(user["user_id"]) or {}
+    return ok({
+        "user_id": user["user_id"],
+        "user_name": row.get("user_name") or "demo",
+        "nickname": row.get("nickname") or "演示用户",
+        "created_at": row.get("created_at") or now_iso(),
+    })
 
 
 @app.get(API + "/pets/current")
@@ -1121,8 +1228,10 @@ def version() -> dict[str, Any]:
 
 
 @app.post(API + "/demo/reset")
-def demo_reset() -> dict[str, Any]:
-    """把演示数据恢复到初始状态，便于答辩现场反复演示，不用重启服务。"""
-    STATE.clear()
-    STATE.update(deepcopy(INITIAL_STATE))
+def demo_reset(user: dict[str, Any] = Depends(security.require_user)) -> dict[str, Any]:
+    """把当前账号的演示数据恢复到初始状态，便于答辩现场反复演示，不用重启服务。
+
+    只重置调用者自己的数据；未登录一律拒绝，避免被人远程清库。
+    """
+    BINDER.reset()
     return ok({"date": today_str()}, "演示数据已重置")

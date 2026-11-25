@@ -56,7 +56,7 @@ def main() -> int:
         *add_data(REPO / "frontend" / "public" / "avatars" / "rig", "rig"),
         *add_data(REPO / "scripts" / "make_avatar.py", "scripts"),
     ]
-    for mod in ("app.main", "app.ai", "app.imagegen", "app.paths"):
+    for mod in ("app.main", "app.ai", "app.imagegen", "app.paths", "app.security", "app.store"):
         cmd += ["--hidden-import", mod]
 
     print("执行:", " ".join(cmd[:8]), "...")

@@ -24,14 +24,16 @@ from datetime import datetime, timedelta, timezone
 
 API = "/api/v1"
 PASS, FAIL = [], []
+# 登录后填入；call() 默认带上，鉴权相关用例显式传 auth=False 走匿名
+TOKEN = ""
 
 
-def call(base: str, path: str, method: str = "GET", body=None):
+def call(base: str, path: str, method: str = "GET", body=None, auth: bool = True):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(
-        base + API + path, data=data, method=method,
-        headers={"Content-Type": "application/json"},
-    )
+    headers = {"Content-Type": "application/json"}
+    if auth and TOKEN:
+        headers["Authorization"] = f"Bearer {TOKEN}"
+    req = urllib.request.Request(base + API + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             return json.loads(resp.read().decode())
@@ -49,6 +51,26 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8000")
     base = ap.parse_args().base
+
+    print("== 0. 登录与鉴权 ==")
+    global TOKEN
+    anon = call(base, "/events/today", auth=False)
+    check("匿名访问受保护接口被拒绝（401）", anon.get("code") == 401, str(anon)[:80])
+    forged = urllib.request.Request(
+        base + API + "/events/today",
+        headers={"Authorization": "Bearer demo-jwt-token-string"},
+    )
+    try:
+        with urllib.request.urlopen(forged, timeout=30) as resp:
+            forged_code = json.loads(resp.read().decode()).get("code")
+    except urllib.error.HTTPError as exc:
+        forged_code = exc.code
+    check("伪造 token 被拒绝（401）", forged_code == 401, str(forged_code))
+
+    session = call(base, "/auth/demo-login", "POST", {}, auth=False)
+    TOKEN = ((session.get("data") or {}).get("access_token") or "")
+    check("演示登录返回 JWT（三段式）", TOKEN.count(".") == 2, f"len={len(TOKEN)}")
+    check("/auth/me 能识别当前账号", call(base, "/auth/me")["data"]["user_id"] != "", "")
 
     print("== 0. 重置演示数据 ==")
     call(base, "/demo/reset", "POST", {})
