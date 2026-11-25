@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DetectedEvent } from '../api/types'
+import { CaptureError, createFrameSource, type FrameSource } from '../capture'
 
 const BEHAVIOR_LABEL: Record<string, string> = {
   drinking: '饮水',
@@ -39,18 +40,18 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
+  const sourceRef = useRef<FrameSource | null>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(timer)
   }, [])
 
-  // 离开页面或关闭本机摄像头时释放轨道，避免指示灯常亮
+  // 离开页面时释放设备，避免指示灯常亮
   useEffect(() => {
     return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
+      sourceRef.current?.close()
+      sourceRef.current = null
     }
   }, [])
 
@@ -70,32 +71,41 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
 
   async function connectCamera() {
     if (live) {
-      streamRef.current?.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
-      if (videoRef.current) videoRef.current.srcObject = null
+      sourceRef.current?.close()
+      sourceRef.current = null
+      if (videoRef.current) {
+        videoRef.current.srcObject = null
+        videoRef.current.removeAttribute('src')
+      }
       setLive(false)
       setNotice('已切回固定机位画面')
       return
     }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setNotice('当前浏览器不支持调用本机摄像头，继续使用固定机位画面')
-      return
-    }
     setPending(true)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      })
-      streamRef.current = stream
+      // 取帧层统一入口：以后换成 RTSP 或大疆设备，只改这里的 kind，页面其余部分不动
+      const source = createFrameSource('webcam')
+      const preview = await source.open()
+      sourceRef.current = source
       if (videoRef.current) {
-        videoRef.current.srcObject = stream
+        if (preview.type === 'stream') {
+          videoRef.current.srcObject = preview.stream
+        } else if (preview.type === 'url') {
+          videoRef.current.srcObject = null
+          videoRef.current.src = preview.url
+        }
         await videoRef.current.play().catch(() => undefined)
       }
       setLive(true)
       setNotice('已接入本机摄像头，画面只在本机解码，不上传')
-    } catch {
-      setNotice('没有拿到摄像头权限，继续使用固定机位画面')
+    } catch (error) {
+      sourceRef.current?.close()
+      sourceRef.current = null
+      setNotice(
+        error instanceof CaptureError
+          ? `${error.hint || error.message}，继续使用固定机位画面`
+          : '没有拿到摄像头权限，继续使用固定机位画面',
+      )
     } finally {
       setPending(false)
     }
