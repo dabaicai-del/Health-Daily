@@ -25,6 +25,14 @@ const DIST_DIR = app.isPackaged
   ? path.join(process.resourcesPath, 'web')
   : path.join(PROJECT_ROOT, 'frontend', 'dist')
 const BACKEND_DIR = app.isPackaged ? '' : path.join(PROJECT_ROOT, 'backend')
+// 打包态随包分发的后端可执行文件（PyInstaller 产物，见 package.json 的 extraResources）
+const PACKAGED_BACKEND = app.isPackaged
+  ? path.join(
+      process.resourcesPath,
+      'backend',
+      process.platform === 'win32' ? 'pawnews-server.exe' : 'pawnews-server',
+    )
+  : ''
 const API_BASE = process.env.PAWNEWS_API_BASE || 'http://127.0.0.1:8000'
 // 调试壳本身时用它指向 npm run dev，改前端仍享受热更新
 const DEV_URL = process.env.PAWNEWS_DEV_URL || ''
@@ -77,17 +85,62 @@ function probeBackend(base, timeoutMs = 1500) {
   })
 }
 
-/** 双击即用：后端没起就替用户拉起来，起不来也不阻塞窗口，前端会显示接口错误。 */
-async function ensureBackend() {
-  if (process.env.PAWNEWS_SKIP_BACKEND === '1') return
-  if (!BACKEND_DIR) {
-    log('[backend] 打包态不托管 Python 后端，请确认 PAWNEWS_API_BASE 指向可用服务')
+/** 首启动把配置模板复制到 userData，用户填完 Key 重启即可生效。
+ *  只在打包态做：源码态的配置本来就在 backend/.env。 */
+function ensureEnvTemplate() {
+  if (!app.isPackaged) return
+  const target = path.join(app.getPath('userData'), '.env')
+  if (fs.existsSync(target)) return
+  const example = path.join(process.resourcesPath, 'backend', '.env.example')
+  if (!fs.existsSync(example)) {
+    log('[env] 未随包携带 .env.example，跳过快进模板')
     return
   }
+  try {
+    fs.copyFileSync(example, target)
+    log(`[env] 已生成配置模板 ${target}（填好 Key 后重启生效）`)
+  } catch (e) {
+    log(`[env] 模板复制失败：${e.message}`)
+  }
+}
+
+/** 双击即用：后端没起就替用户拉起来，起不来也不阻塞窗口，前端会显示接口错误。
+ *
+ *  两种启动方式：
+ *    · 源码态 —— spawn `python -m uvicorn`，改后端代码立即生效
+ *    · 打包态 —— spawn 随包分发的 pawnews-server.exe（PyInstaller 产物），
+ *                用户机器不需要装 Python
+ */
+async function ensureBackend() {
+  if (process.env.PAWNEWS_SKIP_BACKEND === '1') return
   if (await probeBackend(API_BASE)) {
     log('[backend] 已在运行，复用')
     return
   }
+
+  const port = String(new URL(API_BASE).port || '8000')
+
+  // 打包态优先用内置后端；找不到才提示用户自行提供
+  if (app.isPackaged) {
+    if (!fs.existsSync(PACKAGED_BACKEND)) {
+      log(`[backend] 未找到内置后端 ${PACKAGED_BACKEND}，请确认 PAWNEWS_API_BASE 指向可用服务`)
+      return
+    }
+    log(`[backend] 启动内置后端 pawnews-server --port ${port}`)
+    backendChild = spawn(PACKAGED_BACKEND, ['--port', port], {
+      cwd: path.dirname(PACKAGED_BACKEND),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // 让后端把 .env 与立绘数据写到 userData，而不是安装目录（可能只读）
+      env: { ...process.env, PAWNEWS_USER_DIR: app.getPath('userData') },
+    })
+    attachBackendLogs()
+    // 首次启动要解压依赖，给足 25 秒（每 500ms 探一次）
+    await waitForBackend(50)
+    return
+  }
+
+  if (!BACKEND_DIR) return
   if (!fs.existsSync(path.join(BACKEND_DIR, 'app', 'main.py'))) {
     log('[backend] 未找到 backend/app/main.py，跳过')
     return
@@ -97,9 +150,15 @@ async function ensureBackend() {
   log(`[backend] 启动 ${python} -m uvicorn`)
   backendChild = spawn(
     python,
-    ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000', '--log-level', 'warning'],
+    ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port, '--log-level', 'warning'],
     { cwd: BACKEND_DIR, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
   )
+  attachBackendLogs()
+  await waitForBackend(16)
+}
+
+function attachBackendLogs() {
+  if (!backendChild) return
   backendChild.stdout.on('data', (d) => log(`[backend] ${String(d).trim()}`))
   backendChild.stderr.on('data', (d) => log(`[backend] ${String(d).trim()}`))
   backendChild.on('error', (e) => log(`[backend] 启动失败：${e.message}`))
@@ -107,15 +166,17 @@ async function ensureBackend() {
     log(`[backend] 退出 code=${code}`)
     backendChild = null
   })
+}
 
-  for (let i = 0; i < 20; i += 1) {
+async function waitForBackend(rounds) {
+  for (let i = 0; i < rounds; i += 1) {
     if (await probeBackend(API_BASE, 800)) {
       log('[backend] 就绪')
       return
     }
-    await new Promise((r) => setTimeout(r, 400))
+    await new Promise((r) => setTimeout(r, 500))
   }
-  log('[backend] 8 秒内未就绪，先开窗口，前端会显示接口错误')
+  log(`[backend] ${(rounds * 0.5).toFixed(0)} 秒内未就绪，先开窗口，前端会显示接口错误`)
 }
 
 function stopBackend() {
@@ -294,6 +355,8 @@ async function bootstrap() {
   log(`[server] http://127.0.0.1:${appServer.port} → ${DIST_DIR}`)
 
   registerIpc()
+  // 首启动给用户一份可编辑的配置模板（含各家 Key 的填法），不然装完不知道去哪配
+  ensureEnvTemplate()
   // 先让后端就绪再开窗口：否则首屏请求打在一个还没起来的服务上，
   // 用户看到的是"正在读取…"停住，很难判断到底是壳的问题还是后端的问题。
   await ensureBackend()
