@@ -87,8 +87,11 @@ npm start        # 自动构建前端 → 打开桌面窗口 → 拉起后端
 AI_PROVIDER=auto          # auto 按 方舟 > 百炼 > DeepSeek 顺序探测
 ARK_API_KEY=              # 火山方舟 / 豆包：视觉 + 文本
 DASHSCOPE_API_KEY=        # 阿里百炼：视觉 + 文本，与图生图万相共用
-DEEPSEEK_API_KEY=         # DeepSeek：仅文本，做任务编排与文案
+DEEPSEEK_API_KEY=         # 任意 OpenAI 兼容端点；文本与视觉可各指一个模型
+DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支持图片的模型名才启用
 ```
+
+> **DeepSeek 通道支持两个模型名**：`DEEPSEEK_MODEL` 跑文案与任务编排，`DEEPSEEK_VLM_MODEL` 跑看图识别。官方端点填 `deepseek-flash` 即可（它同时支持文本与图片）；用第三方兼容站时，视觉必须填该站支持的视觉模型，否则会返回 `is not a multimodal model` 并静默降级。`/ai/status` 的 `vision` 字段会如实反映当前是否真的能看图。
 
 ### 演示重置
 

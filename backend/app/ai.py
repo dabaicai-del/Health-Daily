@@ -53,11 +53,12 @@ FORBIDDEN_TERMS = ("确诊", "诊断为", "病因是", "处方", "服用", "喂�
 
 ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 QWEN_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-# DeepSeek 走 OpenAI 兼容协议。它只有文本模型、没有视觉能力，
-# 所以 recognize() 在 deepseek 通道下会直接降级到规则识别。
-# 默认指向官方端点；用第三方兼容服务时在 .env 里覆盖 BASE_URL 与模型名，业务层无需改动。
+# DeepSeek 走 OpenAI 兼容协议。视觉能力取决于所选模型：官方 deepseek-flash 支持图片输入，
+# 而不少第三方兼容站只转文本模型。因此视觉模型名单独用 DEEPSEEK_VLM_MODEL 配置——
+# 留空即视为无视觉，recognize() 会如实降级到规则识别，不会假报"已接入"。
+# 默认指向官方端点；用第三方兼容服务时在 .env 里覆盖 BASE_URL 与两个模型名，业务层无需改动。
 DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
-DEEPSEEK_MODEL = "deepseek-chat"
+DEEPSEEK_MODEL = "deepseek-flash"
 
 RECOGNIZE_SYSTEM = """你是宠物行为观察助手，只做一件事：根据一帧监控画面判断宠物正在做什么。
 必须只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 围栏，字段如下：
@@ -213,7 +214,8 @@ def _endpoint() -> tuple[str, str, str, str]:
         return (
             os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_BASE_URL),
             os.getenv("DEEPSEEK_API_KEY", ""),
-            "",
+            # 留空 = 该通道不具备视觉能力，recognize() 走规则降级
+            os.getenv("DEEPSEEK_VLM_MODEL", ""),
             os.getenv("DEEPSEEK_MODEL", DEEPSEEK_MODEL),
         )
     return (
