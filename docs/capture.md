@@ -1,0 +1,167 @@
+# 取帧层与画面来源接入
+
+> 本文定义「画面怎么进来」的客户端契约：所有来源收敛到一个 `FrameSource` 接口，页面只认接口、不认设备。
+> 来源取值以 [`api.md` 3.3](api.md) 为准；隐私边界见 [`product.md`](product.md) 第二章。
+> 一句话：**换设备只换一个实现，六个页面一行不改。**
+
+---
+
+## 一、为什么要有这一层
+
+原来的写法是页面里直接调 `navigator.mediaDevices.getUserMedia`。这在只有本机摄像头时没问题，但一旦要接网络摄像头或大疆设备，就会变成：
+
+- 每个用到画面的页面各写一份取流代码，四处 `getUserMedia`、四处错误处理；
+- 接 RTSP 时浏览器根本不能播，页面要么崩要么白屏，降级逻辑散落各处；
+- 页面在学妹手上，改一次取流就冲突一次。
+
+所以把「取流」提到 `frontend/src/capture/`，页面只调 `open()` / `grab()` / `close()`。
+
+```
+页面（Today / Events / Pet）
+        │  只调 FrameSource
+        ▼
+   createFrameSource(kind)          frontend/src/capture/index.ts
+        ├── webcam  → getUserMedia                    浏览器内
+        ├── file    → 文件选择器 + 播放器截帧          浏览器内
+        ├── rtsp    → 原生侧 ffmpeg 抽帧 / go2rtc     桌面版
+        └── simulated → 后端生成事件，不需要取帧        无画面
+```
+
+---
+
+## 二、契约
+
+```ts
+interface FrameSource {
+  readonly kind: 'webcam' | 'file' | 'rtsp' | 'simulated'
+  readonly label: string
+  open(): Promise<PreviewHandle>   // 权限只在这里请求
+  grab(): Promise<Frame>           // 取单帧，用完即弃
+  close(): void                    // 必须可重复调用
+}
+```
+
+`open()` 返回三种互斥形态之一：
+
+| 形态 | 含义 | 谁用 |
+|---|---|---|
+| `{ type: 'stream', stream }` | 浏览器内的 `MediaStream` | 本机摄像头 |
+| `{ type: 'url', url }` | 原生侧转好的本地流（HLS / MJPEG / WebRTC） | RTSP |
+| `{ type: 'none' }` | 只抽帧，不预览 | 后台巡检 |
+
+`grab()` 返回单帧 `dataURL`。这一帧只在本机内存里存在，交给识别后即丢弃——**不上传、不落盘、不写日志**。
+
+---
+
+## 三、客户端类型 → 上报值
+
+| 取帧实现 | `kind` | 上报 `source` | 说明 |
+|---|---|---|---|
+| 本机摄像头 / 免驱 UVC | `webcam` | `camera` | 笔记本、手机、USB 摄像头 |
+| 大疆 Osmo 的 webcam 模式 | `webcam` | `dji` | 设备切到网络摄像头后系统按普通摄像头识别 |
+| 网络摄像头 RTSP | `rtsp` | `rtsp` | 需桌面版；浏览器内抛 `not_supported` |
+| 本地视频文件 | `file` | `video` | 演示与回放 |
+| 后端模拟 | `simulated` | `simulated` | 事件带 `simulated: true` |
+
+映射函数已实现：`toSourceKind(kind, isDjiDevice)`。
+
+---
+
+## 四、错误码
+
+`CaptureError` 带 `code` 与一句可直接渲染的 `hint`。页面按 `code` 出文案，不解析异常文本。
+
+| `code` | 触发 | 界面文案方向 |
+|---|---|---|
+| `permission_denied` | 用户拒绝、非安全上下文 | 提示去允许权限；继续用固定机位 |
+| `no_device` | 找不到设备 | 提示检查设备或改用视频文件 |
+| `not_supported` | 浏览器不支持、RTSP 在浏览器里 | 说明需要桌面版，不弹错误 |
+| `network` | RTSP 连不上、超时 | 提示检查网段与账号 |
+| `busy` | 设备被占用、画面未就绪 | 提示关掉占用的程序或稍等 |
+| `closed` | 已关闭还调 `grab` | 内部错误，不该出现在界面 |
+
+**降级纪律**：任何取流失败都不中断演示，一律回落到固定机位画面 + 一条提示。这条与 `4100` 的处理方式一致——失败是状态，不是错误。
+
+---
+
+## 五、权限时机（三条纪律）
+
+1. **只在用户点击时 `open()`**，不在组件挂载时请求。挂载即请求会让用户一进首页就吃一个权限弹窗。
+2. **离开页面必须 `close()`**，否则摄像头指示灯常亮，用户会以为在偷拍。
+3. **不猜环境**：桌面版与否用 `window.pawnews?.capture` 是否存在判断，不读 UA。
+
+---
+
+## 六、RTSP 接入规范（桌面版原生侧）
+
+浏览器没有 RTSP 播放能力，这条路必须由原生侧完成。两种做法：
+
+**A. 只抽帧（推荐，符合隐私边界）**
+
+```bash
+ffmpeg -rtsp_transport tcp -i "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102" \
+  -vf fps=1/2 -q:v 2 -update 1 /tmp/pawnews/frame.jpg
+```
+
+原生侧定时读这一帧转 dataURL 交给识别，画面从不出设备。
+
+**B. 要实时预览时**，本机起 `go2rtc` 转 WebRTC，`open()` 返回 `{ type: 'url', url: 'http://127.0.0.1:1984/...' }`，前端 `<video>` 直接播本地流，延迟 1 秒内。
+
+**常见 RTSP 地址**（拿不到流先怀疑路径，不是密码）：
+
+| 品牌 | 地址 |
+|---|---|
+| 海康 | `/Streaming/Channels/101`（主码流）、`102`（子码流） |
+| 大华 | `/cam/realmonitor?channel=1&subtype=0` |
+| TP-Link / 通用 ONVIF | `/stream1`、`/stream2` |
+
+**四个会真卡住的坑**：
+
+1. **H.265 解不了**：不少新机器默认 H.265，ffmpeg 会报错。去摄像头后台把子码流切成 H.264。
+2. **密码含 `@ : / #`** 必须 URL 编码，否则报"连接失败"，其实是 URL 解析错位。
+3. **网络隔离**：摄像头常在另一网段或开了 AP 隔离，先 `ping` 通再谈接入。
+4. **码流选错**：主码流分辨率高但抽帧慢，只做识别用子码流足够。
+
+---
+
+## 七、大疆
+
+| 设备 | 能否接入 | 方式 |
+|---|---|---|
+| Osmo Pocket / Action 系列（部分机型） | 能 | 机身切到「网络摄像头 / Webcam」模式，系统识别为普通摄像头，`kind: 'webcam'`，**代码零改动** |
+| Mavic / Air / Mini 等无人机 | 不能直连 | 不是 UVC 设备，浏览器与桌面壳都没有它的接口 |
+| 行业机型（Mavic 3E/3T、M30、机场等） | 有条件 | DJI 上云 API：需企业开发者资质 + 机型在白名单 + 直播配置 |
+| 任意无人机 | 可行但重 | 遥控器/飞机推 RTMP 到本机，本机 ffmpeg 收流后抽帧 |
+
+结论：**桌面壳解决的是 RTSP，不解决无人机。** 无人机那条卡的是资质与机型，不是代码。演示想让画面有"大疆感"，走 Osmo 的 webcam 模式最划算。
+
+---
+
+## 八、原生桥接落点
+
+桌面版把下面四个方法注入到 `window.pawnews.capture`，前端代码其余部分完全不动：
+
+```ts
+interface NativeCaptureBridge {
+  listSources(): Promise<NativeSourceDescriptor[]>
+  open(id: string, options?: { preview?: boolean }): Promise<PreviewHandle>
+  grab(id: string): Promise<Frame>
+  close(id: string): Promise<void>
+}
+```
+
+| 壳 | 注入位置 |
+|---|---|
+| Electron | `preload.ts` 里 `contextBridge.exposeInMainWorld('pawnews', { capture })`，主进程用 `child_process.spawn('ffmpeg', ...)` |
+| Tauri | `#[tauri::command]` 三个命令 + `sidecar` 带上 ffmpeg 二进制，前端包装成同一个对象 |
+
+壳是可换的：两种情况对外都是同一份 bridge 契约，所以现在不必立刻决定用哪个。
+
+---
+
+## 九、不变量（改代码时守住）
+
+1. **画面不出设备**：`grab()` 的帧只在内存里，不进接口、不落库、不写日志。
+2. **接口只收结构化事件**：行为码、分档、置信度、依据文本、来源。
+3. **失败即降级**：取流失败回落到固定机位，不弹错误、不中断演示。
+4. **页面不出现 `getUserMedia`**：只允许出现在 `src/capture/webcam.ts` 一处。

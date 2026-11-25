@@ -233,6 +233,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 | 文档 | 内容 |
 |---|---|
 | [`docs/api.md`](docs/api.md) | 唯一字段契约：接口、枚举、错误码 |
+| [`docs/capture.md`](docs/capture.md) | 取帧层契约：本机摄像头 / RTSP / 大疆的接入方式与降级纪律 |
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
