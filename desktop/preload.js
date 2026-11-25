@@ -1,0 +1,41 @@
+'use strict'
+/* preload：唯一的渲染进程 ↔ 原生侧通道。
+ *
+ * 只暴露一个 window.pawnews.capture，形状与 frontend/src/capture/types.ts 的
+ * NativeCaptureBridge 严格一致。contextIsolation 打开、nodeIntegration 关闭，
+ * 页面代码拿不到 require/process —— 这是壳的安全底线。
+ */
+
+const { contextBridge, ipcRenderer } = require('electron')
+
+/** 主进程统一返回 { ok, value | error }，这里还原成异常，前端按 code 分支。 */
+function unwrap(result) {
+  if (result && result.ok) return result.value
+  const code = (result && result.error && result.error.code) || 'unknown'
+  const message = (result && result.error && result.error.message) || '原生侧调用失败'
+  const hint = (result && result.error && result.error.hint) || ''
+  // code 打进 message 前缀：跨 context 抛异常时自定义属性可能被剥离，
+  // 但字符串一定活着。前端 capture/index.ts 负责解析回来。
+  const err = new Error(`[${code}] ${message}`)
+  err.code = code
+  err.hint = hint
+  throw err
+}
+
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args).then(unwrap)
+
+contextBridge.exposeInMainWorld('pawnews', {
+  app: {
+    isDesktop: true,
+    version: process.env.PAWNEWS_VERSION || '',
+    platform: process.platform,
+  },
+  capture: {
+    listSources: () => invoke('capture:list-sources'),
+    open: (id, options) => invoke('capture:open', id, options),
+    grab: (id) => invoke('capture:grab', id),
+    close: (id) => invoke('capture:close', id),
+  },
+  /** 打开 sources.json 所在文件夹，方便用户改地址后重启 */
+  revealSources: () => invoke('app:reveal-sources'),
+})

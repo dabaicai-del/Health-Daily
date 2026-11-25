@@ -1,0 +1,49 @@
+{
+  "name": "pawnews-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "归巢 PawNews 桌面壳：本地静态服务 + 后端探活 + RTSP 取帧",
+  "main": "main.js",
+  "scripts": {
+    "build:web": "npm --prefix ../frontend run build -- --mode api",
+    "start": "electron .",
+    "dev": "electron .",
+    "verify": "node --check main.js && node --check preload.js && node --check lib/server.js && node --check lib/ffmpeg.js && node --check lib/sources.js",
+    "dist": "npm run build:web && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "cn.pawnews.desktop",
+    "productName": "归巢PawNews",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "sources.example.json",
+      "node_modules/**/*"
+    ],
+    "asarUnpack": [
+      "node_modules/@ffmpeg-installer/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "web"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0"
+  }
+}

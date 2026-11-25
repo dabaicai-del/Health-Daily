@@ -36,5 +36,10 @@ npm-debug.log*
 # archives
 *.zip
 
+# 桌面版：摄像头地址含账号密码，绝不入库
+desktop/sources.json
+desktop/release/
+desktop/bin/
+
 # playwright-cli 调试产物
 .playwright-cli/

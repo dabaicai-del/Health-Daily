@@ -1,0 +1,19 @@
+{
+  "_comment": "复制为 sources.json 后填写真实地址。sources.json 已被 gitignore，不会入库。",
+  "_notes": [
+    "密码里含 @ : / # 必须 URL 编码：@=%40  :=%3A  /=%2F  #=%23",
+    "海康主码流 /Streaming/Channels/101，子码流 102（子码流更省 CPU，推荐）",
+    "大华 /cam/realmonitor?channel=1&subtype=0",
+    "新设备默认 H.265 时 ffmpeg 常报错，去摄像头后台把子码流改成 H.264",
+    "改完这个文件要重启桌面版"
+  ],
+  "sources": [
+    {
+      "id": "living-room",
+      "kind": "rtsp",
+      "label": "客厅摄像头",
+      "url": "rtsp://用户名:密码@192.168.1.64:554/Streaming/Channels/102",
+      "enabled": false
+    }
+  ]
+}

@@ -1,5 +1,11 @@
 import { createWebcamSource } from './webcam'
-import { CaptureError, type CaptureKind, type FrameSource, type NativeCaptureBridge } from './types'
+import {
+  CaptureError,
+  type CaptureErrorCode,
+  type CaptureKind,
+  type FrameSource,
+  type NativeCaptureBridge,
+} from './types'
 
 export * from './types'
 export { createWebcamSource } from './webcam'
@@ -10,6 +16,28 @@ export function nativeBridge(): NativeCaptureBridge | null {
 }
 
 export const isDesktop = () => nativeBridge() !== null
+
+const KNOWN_CODES: CaptureErrorCode[] = [
+  'permission_denied',
+  'no_device',
+  'not_supported',
+  'network',
+  'busy',
+  'closed',
+  'unknown',
+]
+
+/** 原生侧的错误码约定放在 message 前缀 [code] 里 —— 跨 context 抛异常时
+ *  自定义属性会被剥离，字符串不会。这里还原成 CaptureError，页面按 code 分支即可。 */
+function normalizeNativeError(err: unknown): CaptureError {
+  if (err instanceof CaptureError) return err
+  const raw = err instanceof Error ? err.message : String(err)
+  const matched = /^\[([a-z_]+)\]\s*/.exec(raw)
+  const code = matched?.[1] as CaptureErrorCode | undefined
+  const message = matched ? raw.slice(matched[0].length) : raw
+  const hint = (err as { hint?: string } | null)?.hint ?? ''
+  return new CaptureError(code && KNOWN_CODES.includes(code) ? code : 'unknown', message, hint)
+}
 
 /** 网络摄像头（RTSP）：流由原生侧拉取并转本地流，浏览器里给明确错误而不是崩。 */
 function createRtspSource(sourceId: string): FrameSource {
@@ -25,15 +53,25 @@ function createRtspSource(sourceId: string): FrameSource {
           '浏览器无法直接播放 RTSP，请改用桌面版或本地视频文件',
         )
       }
-      return bridge.open(sourceId, { preview: true })
+      try {
+        return await bridge.open(sourceId, { preview: true })
+      } catch (err) {
+        throw normalizeNativeError(err)
+      }
     },
     async grab() {
       const bridge = nativeBridge()
       if (!bridge) throw new CaptureError('not_supported', '网络摄像头需要在桌面版中接入', '')
-      return bridge.grab(sourceId)
+      try {
+        return await bridge.grab(sourceId)
+      } catch (err) {
+        throw normalizeNativeError(err)
+      }
     },
     close() {
-      void nativeBridge()?.close(sourceId)
+      void nativeBridge()
+        ?.close(sourceId)
+        .catch(() => undefined)
     },
   }
   return source
