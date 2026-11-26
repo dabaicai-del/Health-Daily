@@ -11,17 +11,20 @@ import type {
   CareActionsData,
   AnomalyNote,
   CareAdvice,
+  ClearRecordsResult,
   CompleteResult,
   ConfirmResult,
   DecorateResult,
   DetectedEvent,
   HatchResult,
+  Hypothesis,
   ImagegenStatus,
   MediaSourcesData,
   Pet,
   PetLine,
   PlanToday,
   RecommendData,
+  RemoveSourceResult,
   ScheduleItem,
   ScheduleResult,
   SkipResult,
@@ -30,6 +33,7 @@ import type {
   Task,
   TodayData,
   TomorrowAdjustment,
+  VerdictResult,
 } from './types'
 
 /* 本地演示数据层。字段与《接口文档_宠物照护助手》一致，
@@ -136,6 +140,8 @@ const store: {
   pet: Pet
   avatar: AvatarState
   activeSource: SourceKind
+  disabledSources: SourceKind[]
+  hypothesis: TomorrowAdjustment['hypothesis']
   events: DetectedEvent[]
   tasks: Task[]
   anomalies: { behavior_code: BehaviorCode; level: number; date: string }[]
@@ -162,6 +168,8 @@ const store: {
     last_change: null, simulated: true, updated_at: new Date().toISOString(),
   },
   activeSource: 'dji',
+  disabledSources: [],
+  hypothesis: null,
   events: [],
   tasks: [],
   anomalies: [],
@@ -443,13 +451,28 @@ export const mockApi = {
   },
 
   mediaSources(): Promise<MediaSourcesData> {
-    return delay({ ...SOURCES, active_source: store.activeSource })
+    return delay({
+      items: SOURCES.items.filter((s) => !store.disabledSources.includes(s.source)),
+      active_source: store.activeSource,
+    })
   },
 
   setMediaSource(source: SourceKind): Promise<{ source: SourceKind; note: string }> {
+    if (store.disabledSources.includes(source)) throw new MockApiError(4001, '这个来源已停用')
     store.activeSource = source
     const note = SOURCES.items.find((s) => s.source === source)?.note ?? ''
     return delay({ source, note })
+  },
+
+  removeMediaSource(source: SourceKind): Promise<RemoveSourceResult> {
+    if (source === 'simulated') throw new MockApiError(4001, '模拟来源不能停用')
+    if (!store.disabledSources.includes(source)) store.disabledSources.push(source)
+    if (store.activeSource === source) store.activeSource = 'simulated'
+    return delay({
+      source,
+      items: SOURCES.items.filter((s) => !store.disabledSources.includes(s.source)),
+      active_source: store.activeSource,
+    })
   },
 
   detectEvent(hint?: BehaviorCode): Promise<DetectedEvent> {
@@ -668,16 +691,44 @@ export const mockApi = {
     return delay({ date: todayStr() })
   },
 
+  verdict(verdict: 'confirmed' | 'rejected'): Promise<VerdictResult> {
+    const current = store.hypothesis
+    if (!current) throw new MockApiError(4002, '当前没有待验证的假设')
+    if (verdict === 'rejected') {
+      const candidate = current.next_candidate || 'behavior'
+      store.hypothesis = {
+        ...current,
+        hypothesis_id: `hy_${4002 + store.eventCounter}`,
+        category: (candidate === 'action' || candidate === 'diet' || candidate === 'time' ? candidate : 'behavior') as Hypothesis['category'],
+        variable: candidate,
+        statement: `继续观察「${candidate}」这一处，暂不作结论`,
+        start_date: todayStr(),
+        day_index: 1,
+        status: 'observing',
+        next_candidate: 'action',
+      }
+      return delay({ hypothesis: store.hypothesis, verdict })
+    }
+    store.hypothesis = { ...current, status: 'confirmed' }
+    return delay({ hypothesis: store.hypothesis, verdict })
+  },
+
+  clearRecords(): Promise<ClearRecordsResult> {
+    const cleared = {
+      events: store.events.length,
+      tasks: store.tasks.length,
+      anomalies: store.anomalies.length,
+      reminders: 0,
+    }
+    store.events = []
+    store.tasks = []
+    store.anomalies = []
+    return delay({ cleared })
+  },
+
   tomorrow(): Promise<TomorrowAdjustment> {
-    return delay({
-      date: new Date(Date.now() + CN_OFFSET_MS + 86400000).toISOString().slice(0, 10),
-      changes: [
-        {
-          field: 'care_action',
-          text: '因为今天活动减少，明天只把「陪玩十分钟」提前到回家后立刻做，别的不用改。',
-        },
-      ],
-      hypothesis: {
+    if (!store.hypothesis) {
+      store.hypothesis = {
         hypothesis_id: 'hy_4001',
         category: 'action',
         variable: 'care_play',
@@ -687,7 +738,17 @@ export const mockApi = {
         days_total: 3,
         status: 'observing',
         next_candidate: 'diet',
-      },
+      }
+    }
+    return delay({
+      date: new Date(Date.now() + CN_OFFSET_MS + 86400000).toISOString().slice(0, 10),
+      changes: [
+        {
+          field: 'care_action',
+          text: '因为今天活动减少，明天只把「陪玩十分钟」提前到回家后立刻做，别的不用改。',
+        },
+      ],
+      hypothesis: { ...store.hypothesis! },
       basis: '依据今日事件分档、异常行为记录与任务完成情况；一次只保留一个待验证变量。',
       verification: '三日结果只作提示性依据，不作因果断言。',
     })

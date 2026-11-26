@@ -33,6 +33,24 @@ function paint() {
   const root = document.documentElement
   root.dataset.theme = resolved
   root.style.colorScheme = resolved
+  paintBrowserChrome(resolved)
+}
+
+/** favicon 与状态栏色不是 CSS 变量，换主题时单独同步，避免标签页与界面脱节。 */
+function paintBrowserChrome(resolved: ResolvedTheme) {
+  const palette = resolved === 'dark'
+    ? { bg: '#12201b', frame: '#e9e3d5', dot: '#ef8ba0' }
+    : { bg: '#1c332b', frame: '#f2ede2', dot: '#b32741' }
+  const svg =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>" +
+    `<rect width='32' height='32' rx='6' fill='${palette.bg}'/>` +
+    `<rect x='6' y='6' width='20' height='20' fill='none' stroke='${palette.frame}' stroke-width='2'/>` +
+    `<path d='M16 6v20M6 16h20' stroke='${palette.frame}' stroke-width='1.5'/>` +
+    `<circle cx='16' cy='16' r='3.5' fill='${palette.dot}'/></svg>`
+  const icon = document.getElementById('app-icon') as HTMLLinkElement | null
+  if (icon) icon.href = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  const meta = document.getElementById('theme-color') as HTMLMetaElement | null
+  if (meta) meta.content = palette.bg
 }
 
 export function setThemeMode(next: ThemeMode) {

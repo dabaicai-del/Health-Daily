@@ -136,6 +136,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             <button
               key={coat.id}
               className={`chip${resolveCoat(pet.species, pet.avatar_style).id === coat.id ? ' active' : ''}`}
+              aria-pressed={resolveCoat(pet.species, pet.avatar_style).id === coat.id}
               onClick={() => onSelectCoat(coat.id)}
             >
               {coat.label}
@@ -150,6 +151,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             <button
               key={p}
               className={`pose-tile${previewPose === p ? ' active' : ''}`}
+              aria-pressed={previewPose === p}
               onClick={() => setPreviewPose(p)}
             >
               <span className="pose-frame">
@@ -168,6 +170,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             <button
               key={item.item_id}
               className={`chip${item.equipped ? ' active' : ''}`}
+              aria-pressed={item.equipped}
               onClick={() => onToggleDecoration(item, !item.equipped)}
             >
               {item.label} · {item.cost === 0 ? '免费' : item.owned ? '已拥有' : `${item.cost} 积分`}

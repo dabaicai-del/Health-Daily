@@ -7,6 +7,7 @@ import '@fontsource/noto-serif-sc/400.css'
 import '@fontsource/noto-serif-sc/600.css'
 import '@fontsource/noto-serif-sc/700.css'
 import './styles/theme.css'
+import './styles/camera-fullscreen.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

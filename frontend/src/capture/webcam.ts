@@ -1,18 +1,40 @@
 import { CaptureError, type Frame, type FrameSource, type PreviewHandle } from './types'
 
 /** 本机摄像头：getUserMedia 只在这一处出现，页面不直接调用。 */
-export function createWebcamSource(deviceId?: string): FrameSource {
+export function createWebcamSource(
+  deviceId?: string,
+  options: { facingMode?: 'user' | 'environment' } = {},
+): FrameSource {
   let stream: MediaStream | null = null
   let holder: HTMLVideoElement | null = null
+
+  /** 统一释放。契约要求 close() 可重复调用，这里保证多次调用安全。 */
+  function release() {
+    stream?.getTracks().forEach((track) => track.stop())
+    stream = null
+    if (holder) {
+      holder.srcObject = null
+      holder.remove()
+      holder = null
+    }
+  }
 
   async function attach() {
     if (!stream) return
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
+    video.autoplay = true
+    // iOS Safari 不解码未插入文档的 video，grab() 会一直拿不到尺寸。
+    // 挂到文档但完全不可见，兼顾桌面与移动端。
+    video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;'
     video.srcObject = stream
-    // 离屏元素只为 grab() 提供像素源，不插入 DOM
-    await video.play().catch(() => undefined)
+    document.body.appendChild(video)
+    try {
+      await video.play()
+    } catch {
+      // 自动播放被浏览器拦下时保留元素，grab() 会抛 busy 由调用方提示
+    }
     holder = video
   }
 
@@ -29,15 +51,21 @@ export function createWebcamSource(deviceId?: string): FrameSource {
         )
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        const constraints: MediaStreamConstraints = {
           video: deviceId
             ? { deviceId: { exact: deviceId } }
-            : { width: { ideal: 1280 }, height: { ideal: 720 } },
+            : {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                // 拍宠物默认后置；ideal 而非 exact，桌面无后置时不会失败
+                ...(options.facingMode ? { facingMode: { ideal: options.facingMode } } : {}),
+              },
           audio: false,
-        })
+        }
+        stream = await navigator.mediaDevices.getUserMedia(constraints)
       } catch (error) {
         const name = (error as DOMException)?.name
-        if (name === 'NotAllowedError' || name === 'SecurityError') {
+        if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'AbortError') {
           throw new CaptureError('permission_denied', '没有拿到摄像头权限', '在地址栏或系统设置里允许本页使用摄像头')
         }
         if (name === 'NotFoundError' || name === 'OverconstrainedError') {
@@ -48,7 +76,13 @@ export function createWebcamSource(deviceId?: string): FrameSource {
         }
         throw new CaptureError('unknown', '摄像头打开失败', '可继续使用固定机位画面演示')
       }
-      await attach()
+      try {
+        await attach()
+      } catch (error) {
+        // 附着失败时流已经拿到，必须释放，否则指示灯常亮
+        release()
+        throw new CaptureError('busy', '摄像头画面未能就绪', '关闭后重试，或改用视频文件演示')
+      }
       return { type: 'stream', stream }
     },
 
@@ -74,12 +108,7 @@ export function createWebcamSource(deviceId?: string): FrameSource {
     },
 
     close() {
-      stream?.getTracks().forEach((track) => track.stop())
-      stream = null
-      if (holder) {
-        holder.srcObject = null
-        holder = null
-      }
+      release()
     },
   }
 

@@ -196,6 +196,21 @@ export interface TomorrowAdjustment {
   verification: string
 }
 
+export interface VerdictResult {
+  hypothesis: Hypothesis
+  verdict: 'confirmed' | 'rejected'
+}
+
+export interface ClearRecordsResult {
+  cleared: { events: number; tasks: number; anomalies: number; reminders: number }
+}
+
+export interface RemoveSourceResult {
+  source: SourceKind
+  items: MediaSource[]
+  active_source: SourceKind
+}
+
 export interface TodayData {
   date: string
   headline: string

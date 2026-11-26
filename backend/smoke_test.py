@@ -156,6 +156,33 @@ def main() -> int:
     check("台词非空", bool(line.get("line")))
     check("台词标注了降级状态", "degraded" in line and "notice" in line)
 
+    print("== 10. 三日假设裁定 ==")
+    before = call(base, "/adjustments/tomorrow")["data"]["hypothesis"]
+    check("当前有待验证假设", before is not None and before["status"] == "observing", str(before)[:80])
+    rejected = call(base, "/adjustments/verdict", "POST", {"verdict": "rejected"})
+    check("驳回假设成功", rejected.get("code") == 0, str(rejected)[:80])
+    after = rejected["data"]["hypothesis"]
+    check("驳回后进入下一候选且回到第 1 天",
+          after["status"] == "observing" and after["day_index"] == 1 and after["hypothesis_id"] != before["hypothesis_id"],
+          str(after)[:100])
+    bad_verdict = call(base, "/adjustments/verdict", "POST", {"verdict": "maybe"})
+    check("非法裁定返回 4001", bad_verdict.get("code") == 4001, str(bad_verdict)[:80])
+
+    print("== 11. 画面来源停用 ==")
+    rm = call(base, "/media/source", "DELETE", {"source": "video"})
+    check("停用来源成功", rm.get("code") == 0, str(rm)[:80])
+    check("停用后候选里不再出现",
+          all(s["source"] != "video" for s in rm["data"]["items"]), str(rm["data"]["items"])[:100])
+    check("模拟来源不能被停用",
+          call(base, "/media/source", "DELETE", {"source": "simulated"}).get("code") == 4001, "")
+
+    print("== 12. 删除本机记录 ==")
+    cleared = call(base, "/records", "DELETE")
+    check("删除记录返回各表条数", cleared.get("code") == 0 and "cleared" in cleared["data"], str(cleared)[:100])
+    check("删除后事件为空", call(base, "/events/today")["data"]["items"] == [], "")
+    keep = call(base, "/avatar")["data"]
+    check("删除记录不影响形象与积分", keep["points"] > 0 and keep["affection"] > 0, str(keep)[:80])
+
     print(f"\n通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         print("失败项：" + "、".join(FAIL))

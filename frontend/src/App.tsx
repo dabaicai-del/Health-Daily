@@ -1,6 +1,7 @@
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { businessToday } from './api/client'
 import { MockNotice, TabBar } from './components/TabBar'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { useTheme } from './theme'
 import Today from './pages/Today'
 import Events from './pages/Events'
@@ -9,8 +10,23 @@ import Anomaly from './pages/Anomaly'
 import Schedule from './pages/Schedule'
 import Pet from './pages/Pet'
 
+function NotFound() {
+  return (
+    <section className="section">
+      <div className="card">
+        <h2 className="section-title">没有这一页</h2>
+        <div className="hint" style={{ marginTop: 10 }}>地址不在照护手记里，回到今日继续。</div>
+        <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => window.location.assign('/')}>
+          回到今日
+        </button>
+      </div>
+    </section>
+  )
+}
+
 export default function App() {
   useTheme()
+  const location = useLocation()
 
   return (
     <div className="app">
@@ -26,15 +42,19 @@ export default function App() {
         </div>
       </header>
       <MockNotice />
-      <main className="page">
-        <Routes>
-          <Route path="/" element={<Today />} />
-          <Route path="/events" element={<Events />} />
-          <Route path="/tasks" element={<Tasks />} />
-          <Route path="/anomaly" element={<Anomaly />} />
-          <Route path="/schedule" element={<Schedule />} />
-          <Route path="/pet" element={<Pet />} />
-        </Routes>
+      {/* key 随路由变化：每次换页重新挂载，供 CSS 进入动画使用 */}
+      <main className="page" key={location.pathname}>
+        <ErrorBoundary>
+          <Routes location={location}>
+            <Route path="/" element={<Today />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/anomaly" element={<Anomaly />} />
+            <Route path="/schedule" element={<Schedule />} />
+            <Route path="/pet" element={<Pet />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
       <TabBar />
     </div>

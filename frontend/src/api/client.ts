@@ -11,6 +11,7 @@ import type {
   BehaviorCode,
   CareActionsData,
   CareAdvice,
+  ClearRecordsResult,
   PetLine,
   TaskPlan,
   CompleteResult,
@@ -23,12 +24,14 @@ import type {
   Pet,
   PlanToday,
   RecommendData,
+  RemoveSourceResult,
   ScheduleItem,
   ScheduleResult,
   SkipResult,
   SourceKind,
   TodayData,
   TomorrowAdjustment,
+  VerdictResult,
 } from './types'
 import { MockApiError, mockApi } from './mock'
 
@@ -263,6 +266,12 @@ export const api = {
     return request('/media/source', { method: 'POST', body: JSON.stringify({ source }) })
   },
 
+  /** 停用画面来源；已激活的自动切回模拟来源 */
+  removeMediaSource(source: SourceKind): Promise<RemoveSourceResult> {
+    if (USE_MOCK) return mockApi.removeMediaSource(source)
+    return request('/media/source', { method: 'DELETE', body: JSON.stringify({ source }) })
+  },
+
   /** 4100 表示证据不足、不生成任务，前端展示证据卡而不是报错。 */
   async detectEvent(hint?: BehaviorCode): Promise<DetectResponse> {
     if (USE_MOCK) {
@@ -365,6 +374,18 @@ export const api = {
 
   tomorrow(): Promise<TomorrowAdjustment> {
     return USE_MOCK ? mockApi.tomorrow() : request('/adjustments/tomorrow')
+  },
+
+  /** 主人裁定三日假设：不成立时自动切换下一候选变量 */
+  verdict(verdict: 'confirmed' | 'rejected'): Promise<VerdictResult> {
+    if (USE_MOCK) return mockApi.verdict(verdict)
+    return request('/adjustments/verdict', { method: 'POST', body: JSON.stringify({ verdict }) })
+  },
+
+  /** 删除本机记录，保留档案、形象与积分 */
+  clearRecords(): Promise<ClearRecordsResult> {
+    if (USE_MOCK) return mockApi.clearRecords()
+    return request('/records', { method: 'DELETE' })
   },
 
   /** 演示重置：恢复初始数据，便于答辩现场反复演示 */

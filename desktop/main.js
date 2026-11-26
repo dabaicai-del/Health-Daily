@@ -230,6 +230,16 @@ function registerIpc() {
         await new Promise((r) => setTimeout(r, 500))
       }
 
+      // 超时仍无帧：返回明确的网络错误，别让页面显示一个永远黑屏的地址
+      if (!rtsp || !rtsp.latest) {
+        rtsp?.stop()
+        pool.sessions.delete(id)
+        const e = new Error('网络摄像头没有返回画面')
+        e.code = 'network'
+        e.hint = '检查 RTSP 地址、账号密码与网络；新设备默认 H.265 时请改用 H.264 子码流'
+        throw e
+      }
+
       if (options && options.preview) {
         return ok({
           type: 'url',

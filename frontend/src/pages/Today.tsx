@@ -72,8 +72,19 @@ export default function Today() {
 
   return (
     <>
-      {/* 首屏第一眼：摄像头实景。先看见它，再看到它的数字分身 */}
-      <LiveCamera petName={data.pet.name} stateLabel={avatar.state_label} events={events} />
+      {/* 首屏第一眼：摄像头实景。先看见它，再看到它的数字分身。
+          全屏时把当前状态与皮肤传进去，数字分身作为小窗叠在画面角上。 */}
+      <LiveCamera
+        petName={data.pet.name}
+        stateLabel={avatar.state_label}
+        events={events}
+        avatar={{
+          state: avatar.state,
+          species: data.pet.species,
+          decorations: avatar.decorations,
+          skin: customSkin,
+        }}
+      />
 
       {/* 杂志封面：编辑编号 + 超大衬线标题 + 立绘破格主视觉 + 大数字数据 */}
       <section className="cover-hero">

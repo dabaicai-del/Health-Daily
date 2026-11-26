@@ -69,6 +69,13 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
     api.imagegenStatus().then(setImagegen).catch(() => undefined)
   }, [])
 
+  // blob URL 不再使用时必须回收，否则每次换视频都占着一份内存
+  useEffect(() => {
+    return () => {
+      if (videoUrl) URL.revokeObjectURL(videoUrl)
+    }
+  }, [videoUrl])
+
   useEffect(() => {
     if (resetToken === lastReset.current) return
     lastReset.current = resetToken
@@ -151,7 +158,12 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
   function removePhoto(id: string) {
     const next = photos.filter((p) => p.id !== id)
     setPhotos(next)
-    localStorage.setItem(PHOTO_KEY, JSON.stringify(next))
+    try {
+      localStorage.setItem(PHOTO_KEY, JSON.stringify(next))
+    } catch {
+      // 删除编辑本身已完成；持久化失败不该让界面回滚
+      onToast('本机暂存写入失败，本次修改只在当前会话有效')
+    }
   }
 
   async function hatchAvatar() {

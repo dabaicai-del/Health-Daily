@@ -264,6 +264,8 @@
 
 `POST /media/source` 请求体 `{source: SourceKind}`。返回 `data: {source, note}`。
 
+`DELETE /media/source` 请求体 `{source: SourceKind}`：主人主动停用某个来源，从候选列表移除；若该来源正处于激活态，自动切回 `simulated`。返回 `data: {source, items, active_source}`。`simulated` 是兜底来源，不允许停用（返回 `4001`）。停用的来源再次 `POST /media/source` 会被拒绝，`POST /demo/reset` 可恢复。
+
 说明：接口不接收视频流。本机负责取帧、检测与规则判断，只把结构化事件提交给 `POST /events/detect`。
 
 ### 4.5 事件与任务
@@ -337,6 +339,8 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 `GET /adjustments/tomorrow` → `data: TomorrowAdjustment`。只给一处调整，保留一个待验证假设。
 
+`POST /adjustments/verdict` 请求体 `{verdict: 'confirmed' | 'rejected'}`，主人裁定三日验证。`confirmed` 保留当前假设并置 `status: confirmed`；`rejected` 则以 `next_candidate` 作为下一候选变量新建假设，`day_index` 归 1 重新观察，记录 ID 递增。返回 `data: {hypothesis, verdict}`。没有 `observing` 状态的假设时返回 `4002`；`verdict` 非法返回 `4001`。裁定只改假设状态，不作因果断言、不改结算公式。
+
 ### 4.8 总览
 
 `GET /today` → `data: TodayData`：
@@ -360,6 +364,8 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 `GET /health` → `data: {status, build_time}`。为兼容部署探针，同时提供根路径 `/health` 与基础路径下的 `/api/v1/health`。
 
 `GET /version` → `data: {status, version, build_time}`
+
+`DELETE /records` → 删除本机产生的结构化记录（事件、任务、异常、提醒），保留宠物档案、形象、积分与假设。返回 `data: {cleared: {events, tasks, anomalies, reminders}}`，各项为删除条数。与 `/demo/reset` 的区别：本接口不重置养成进度，只清记录。
 
 `POST /demo/reset` → 把进程内的演示数据恢复到初始快照（档案、积分、装扮、事件、任务、异常、计划、假设），返回 `data: {date: string}`。用于答辩现场反复演示，无需重启服务；浏览器本地保存的参考照片与孵化形象由前端同步清除。
 

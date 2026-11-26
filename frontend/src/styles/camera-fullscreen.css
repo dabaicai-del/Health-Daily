@@ -1,0 +1,263 @@
+/* ============================================================
+   摄像头全屏监控视图（视频通话式）
+   通过 portal 挂到 body，层级高于底部导航与 toast。
+   用 dvh 适配移动端地址栏伸缩；安全区用 env() 让开刘海与手势条。
+   ============================================================ */
+.cam-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #0d1411;
+  animation: cam-fs-enter 180ms ease-out both;
+}
+
+@keyframes cam-fs-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.cam-fs-frame {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0d1411;
+  color: #f7f2e8;
+}
+
+.cam-fs-still,
+.cam-fs-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.cam-fs-still {
+  transform-origin: 66% 72%;
+  animation: cam-fs-breathe 32s ease-in-out infinite alternate;
+}
+
+@keyframes cam-fs-breathe {
+  from { transform: scale(1.02) translate(0, 0); }
+  to { transform: scale(1.08) translate(-0.6%, -0.5%); }
+}
+
+.cam-fs-video { display: none; }
+.cam-fs-frame.is-live .cam-fs-video { display: block; }
+.cam-fs-frame.is-live .cam-fs-still { display: none; }
+
+/* 取景网格与扫描线：沿用首页监控画面的质感，全屏下压低存在感 */
+.cam-fs-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.09) 33.33%, transparent calc(33.33% + 0.5px)),
+    linear-gradient(to right, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.09) 66.66%, transparent calc(66.66% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.09) 33.33%, transparent calc(33.33% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.09) 66.66%, transparent calc(66.66% + 0.5px));
+  opacity: 0.5;
+}
+
+.cam-fs-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(6, 12, 9, 0.16) 0,
+    rgba(6, 12, 9, 0.16) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.24;
+}
+
+.cam-fs-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 52% 46%, transparent 52%, rgba(8, 14, 11, 0.55) 100%);
+  box-shadow: inset 0 0 90px 8px rgba(8, 14, 11, 0.34);
+}
+
+/* 顶部信息条 */
+.cam-fs-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 12px;
+  background: linear-gradient(to bottom, rgba(8, 14, 11, 0.86), transparent);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.cam-fs-tag { font-weight: 600; letter-spacing: 0.12em; font-size: 10px; }
+.cam-fs-device { color: rgba(247, 242, 232, 0.8); }
+.cam-fs-clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: rgba(247, 242, 232, 0.72);
+  font-size: 10px;
+}
+
+.cam-fs-close {
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid rgba(247, 242, 232, 0.36);
+  border-radius: 2px;
+  background: rgba(8, 14, 11, 0.55);
+  color: #f7f2e8;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.cam-fs-close:hover { background: rgba(247, 242, 232, 0.14); }
+
+/* 数字分身小窗：视频通话里的"自己" */
+.cam-fs-pip {
+  position: absolute;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  width: 132px;
+  padding: 4px;
+  border: 0.5px solid rgba(247, 242, 232, 0.34);
+  border-radius: 4px;
+  background: rgba(12, 20, 16, 0.68);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(4px);
+  text-align: center;
+}
+
+.cam-fs-pip-art {
+  width: 100%;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+/* 小窗自己有标签，隐藏形象组件自带的徽标，避免被容器裁掉半截 */
+.cam-fs-pip-art .avatar-sprite { gap: 0; }
+.cam-fs-pip-art .rig-badge { display: none; }
+
+.cam-fs-pip-label {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(247, 242, 232, 0.88);
+}
+
+/* 判定框：全屏下按画面比例重新落位 */
+.cam-fs-detect {
+  position: absolute;
+  left: 56%;
+  top: 58%;
+  width: 20%;
+  height: 28%;
+  border: 1px dashed rgba(255, 255, 255, 0.52);
+  pointer-events: none;
+}
+.cam-fs-detect-name,
+.cam-fs-detect-meta {
+  position: absolute;
+  left: -1px;
+  display: block;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  padding: 0 6px;
+}
+.cam-fs-detect-name {
+  bottom: calc(100% + 20px);
+  background: rgba(10, 18, 14, 0.82);
+  color: #f7f2e8;
+  font-weight: 600;
+}
+.cam-fs-detect-meta {
+  bottom: calc(100% + 3px);
+  background: rgba(10, 18, 14, 0.58);
+  color: rgba(247, 242, 232, 0.88);
+  font-variant-numeric: tabular-nums;
+}
+
+.cam-fs-notice {
+  position: absolute;
+  left: 14px;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  max-width: min(60%, 360px);
+  padding: 7px 10px;
+  border-radius: 2px;
+  background: rgba(8, 14, 11, 0.72);
+  color: rgba(247, 242, 232, 0.9);
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  animation: cam-fs-enter 160ms ease-out both;
+}
+
+/* 底部控制条 */
+.cam-fs-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, rgba(8, 14, 11, 0.88), transparent);
+}
+
+.cam-fs-btn {
+  min-width: 116px;
+  height: 38px;
+  padding: 0 18px;
+  border: 0.5px solid rgba(247, 242, 232, 0.42);
+  border-radius: 999px;
+  background: rgba(8, 14, 11, 0.5);
+  color: #f7f2e8;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.cam-fs-btn:hover:not(:disabled) { background: rgba(247, 242, 232, 0.16); }
+.cam-fs-btn:disabled { opacity: 0.5; cursor: default; }
+.cam-fs-btn.primary {
+  background: #e8748a;
+  border-color: #e8748a;
+  color: #1a0f13;
+  font-weight: 600;
+}
+.cam-fs-btn.primary:hover:not(:disabled) { background: #f28da1; }
+
+/* 窄屏：小窗收窄、按钮等宽铺开，避免与判定框重叠 */
+@media (max-width: 480px) {
+  .cam-fs-top { gap: 7px; padding-left: 10px; padding-right: 10px; }
+  .cam-fs-device { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam-fs-pip { width: 104px; right: 10px; top: calc(48px + env(safe-area-inset-top, 0px)); }
+  .cam-fs-pip-art { height: 90px; }
+  .cam-fs-pip-art .avatar-sprite { transform: scale(0.8); }
+  .cam-fs-detect { left: 46%; top: 54%; width: 34%; height: 30%; }
+  .cam-fs-notice { left: 10px; top: calc(48px + env(safe-area-inset-top, 0px)); max-width: calc(100% - 130px); }
+  .cam-fs-controls { gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .cam-fs-btn { flex: 1; min-width: 0; padding: 0 8px; font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cam-fs,
+  .cam-fs-notice { animation: none !important; }
+  .cam-fs-still { animation: none !important; }
+}

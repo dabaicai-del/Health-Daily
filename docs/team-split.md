@@ -1,5 +1,7 @@
 # 分工与并行开发
 
+> **当前阶段提示**：框架已完成，分工已切换到视觉设计。请以 [`design-split.md`](design-split.md) 为准；本文保留作为搭建期的历史记录，其中目录所有权与环境约定仍然有效，「第一周排期」已失效。
+
 > 本文说明三人的目录所有权、环境约定、分支策略与第一周排期。
 > 字段以 [`api.md`](api.md) 为唯一契约，Git 操作见 [`git-workflow.md`](git-workflow.md)，验收标准见 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)。
 > 一句话原则：**契约是唯一耦合点，目录是唯一边界。**
@@ -14,17 +16,17 @@
 |---|---|---|
 | 后端全部 | 组长 | `backend/**`、`scripts/**` |
 | 共享前端层（**只读**） | 组长独占 | `src/api/types.ts`、`client.ts`、`mock.ts`、`src/styles/theme.css`、`src/components/Common.tsx`、`TabBar.tsx`、`AvatarSprite.tsx`、`AvatarRig.tsx`、`AvatarTurntable.tsx`、`coats.ts`、`src/theme.ts` |
-| 今日 / 事件（看见 → 确认） | 学妹 A | `src/pages/Today.tsx`、`src/pages/Events.tsx`、`src/components/LiveCamera.tsx` |
-| 任务 / 异常 / 计划（做 → 反馈） | 学妹 B | `src/pages/Tasks.tsx`、`src/pages/Anomaly.tsx`、`src/pages/Schedule.tsx` |
-| 宠物页 · 姿态采集 | 学妹 A | `src/pages/pet/HatchSection.tsx` |
-| 宠物页 · 档案与形象装扮 | 学妹 B | `src/pages/pet/AvatarShowcase.tsx`、`src/pages/pet/PetProfileCard.tsx` |
+| 今日 / 事件（看见 → 确认） | 前端成员 A | `src/pages/Today.tsx`、`src/pages/Events.tsx`、`src/components/LiveCamera.tsx` |
+| 任务 / 异常 / 计划（做 → 反馈） | 前端成员 B | `src/pages/Tasks.tsx`、`src/pages/Anomaly.tsx`、`src/pages/Schedule.tsx` |
+| 宠物页 · 姿态采集 | 前端成员 A | `src/pages/pet/HatchSection.tsx` |
+| 宠物页 · 档案与形象装扮 | 前端成员 B | `src/pages/pet/AvatarShowcase.tsx`、`src/pages/pet/PetProfileCard.tsx` |
 | 宠物页 · 外壳与设置 | 组长 | `src/pages/Pet.tsx`、`src/pages/pet/PetSettings.tsx` |
 
 **宠物页已拆成 5 个文件**（原 550 行单文件，现 151 行外壳 + 4 个区块组件）。拆法见第四节。
 
 ### 三条硬纪律
 
-1. **共享层只读**：学妹需要 `types.ts` / `client.ts` / `theme.css` 改动时，写一句需求给组长（"哪个文件、为什么、期望变成什么"），由组长合入。改这里等于同时改三个人的地基。
+1. **共享层只读**：前端成员需要 `types.ts` / `client.ts` / `theme.css` 改动时，写一句需求给组长（"哪个文件、为什么、期望变成什么"），由组长合入。改这里等于同时改三个人的地基。
 2. **字段只认 `api.md`**：要加字段，先改文档，再改后端，最后改前端。三处同时改的直接驳回。
 3. **一次提交只做一件事**：改功能不夹带样式，改样式不夹带文档。`feat` / `fix` / `style` / `docs` / `refactor` / `chore` 前缀见 Git 手册。
 
@@ -60,8 +62,8 @@ cd frontend && npm run dev:api
 |---|---|---|
 | `main` | 随时可演示的稳定版 | 只接受 PR 合入 |
 | `feature/backend-persist` | 后端落库与鉴权 | 组长 |
-| `feature/frontend-see-confirm` | 今日 / 事件 / 姿态采集 | 学妹 A |
-| `feature/frontend-do-feedback` | 任务 / 异常 / 计划 / 装扮 | 学妹 B |
+| `feature/frontend-see-confirm` | 今日 / 事件 / 姿态采集 | 前端成员 A |
+| `feature/frontend-do-feedback` | 任务 / 异常 / 计划 / 装扮 | 前端成员 B |
 
 每天开工先 `git checkout main && git pull origin main`，再切回自己的分支 `git merge main`。合并前跑三项自检：
 
@@ -104,7 +106,7 @@ git status                        # 确认没有多余文件
 
 ## 五、第一周排期
 
-| 天 | 组长 | 学妹 A | 学妹 B |
+| 天 | 组长 | 前端成员 A | 前端成员 B |
 |---|---|---|---|
 | D1 | 打 `v0.1.0`、建三条分支、冻结契约 | `npm install` → `npm run dev` 跑通；读 `docs/api.md` 第 4 节 | 同左 |
 | D2 | 后端建表：`pets` / `events` / `tasks` | 今日页补三态：加载中 / 空数据 / 请求失败 | 任务页、异常页补三态 |
@@ -121,7 +123,7 @@ git status                        # 确认没有多余文件
 
 ---
 
-## 六、自由发挥位（留给学妹的创意空间）
+## 六、自由发挥位（留给前端成员的创意空间）
 
 排期只占七成，**每人留一个"自由发挥位"**：自己找、自己做、自己答辩时讲。这是她们在这项目里唯一能说"这块是我想到的"的地方，比多改两个页面值钱。
 

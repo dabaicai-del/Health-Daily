@@ -229,6 +229,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .page { padding: 0; }
 
+/* 换页进入动画：App.tsx 用 pathname 作 key，每次换页重新触发 */
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page { animation: page-enter 200ms ease-out both; }
+
 .section { margin-bottom: 44px; }
 
 /* 栏目标题：编号 + 标题 + 延伸的细规则线 */
@@ -1110,6 +1117,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .page { animation: none !important; }
   .avatar-hatched-img, .avatar-pose-wrap, .avatar-blink,
   .hatched-alert-ring, .hatched-zzz,
   .rig-bone, .rig-all {

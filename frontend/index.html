@@ -3,28 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f2ede2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#12201b" media="(prefers-color-scheme: dark)" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c332b'/%3E%3Crect x='6' y='6' width='20' height='20' fill='none' stroke='%23f2ede2' stroke-width='2'/%3E%3Cpath d='M16 6v20M6 16h20' stroke='%23f2ede2' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23e8748a'/%3E%3C/svg%3E"
-    />
+    <meta id="theme-color" name="theme-color" content="#f2ede2" />
+    <link id="app-icon" rel="icon" href="data:," />
     <title>照护手记 · 宠物远程照护助手</title>
     <script>
       // 首屏上色：在样式加载前定好深浅，避免刷新时闪一下白
       ;(function () {
+        var resolved = 'light'
         try {
           var stored = localStorage.getItem('theme')
-          var dark =
+          resolved =
             stored === 'dark' ||
             ((!stored || stored === 'system') &&
               window.matchMedia('(prefers-color-scheme: dark)').matches)
-          var resolved = dark ? 'dark' : 'light'
-          document.documentElement.dataset.theme = resolved
-          document.documentElement.style.colorScheme = resolved
+              ? 'dark'
+              : 'light'
         } catch (error) {
-          document.documentElement.dataset.theme = 'light'
+          resolved = 'light'
         }
+        document.documentElement.dataset.theme = resolved
+        document.documentElement.style.colorScheme = resolved
+
+        // 图标与状态栏颜色随主题切换：换色板时只改这里，与 CSS 变量保持一致
+        var palette = resolved === 'dark'
+          ? { bg: '#12201b', frame: '#e9e3d5', dot: '#ef8ba0' }
+          : { bg: '#1c332b', frame: '#f2ede2', dot: '#b32741' }
+        var svg =
+          "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>" +
+          "<rect width='32' height='32' rx='6' fill='" + palette.bg + "'/>" +
+          "<rect x='6' y='6' width='20' height='20' fill='none' stroke='" + palette.frame + "' stroke-width='2'/>" +
+          "<path d='M16 6v20M6 16h20' stroke='" + palette.frame + "' stroke-width='1.5'/>" +
+          "<circle cx='16' cy='16' r='3.5' fill='" + palette.dot + "'/></svg>"
+        var icon = document.getElementById('app-icon')
+        if (icon) icon.href = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        var meta = document.getElementById('theme-color')
+        if (meta) meta.content = palette.bg
       })()
     </script>
   </head>

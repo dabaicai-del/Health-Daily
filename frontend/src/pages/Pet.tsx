@@ -22,8 +22,13 @@ export default function Pet() {
   const [toast, setToast] = useState('')
   const [hatched, setHatched] = useState<string | null>(() => localStorage.getItem(HATCHED_KEY))
   const [customSkin, setCustomSkin] = useState<AvatarSkin | null>(() => {
-    const raw = localStorage.getItem(SKIN_KEY)
-    return raw ? (JSON.parse(raw) as AvatarSkin) : null
+    try {
+      const raw = localStorage.getItem(SKIN_KEY)
+      return raw ? (JSON.parse(raw) as AvatarSkin) : null
+    } catch {
+      // 存档损坏就当没有专属形象，不让整页起不来
+      return null
+    }
   })
   const [resetting, setResetting] = useState(false)
   const [resetToken, setResetToken] = useState(0)
@@ -84,18 +89,28 @@ export default function Pet() {
   /** 照片建档回调：只换皮肤，骨架与状态映射不动 */
   function handleHatched(skin: AvatarSkin, notice: string) {
     setCustomSkin(skin)
-    localStorage.setItem(SKIN_KEY, JSON.stringify(skin))
     // AvatarArt 兜底图仍指向内置姿态图；专属形象由 AvatarSprite 按 skin 渲染
     setHatched('/avatars/pose-front.png')
-    localStorage.setItem(HATCHED_KEY, '/avatars/pose-front.png')
+    try {
+      localStorage.setItem(SKIN_KEY, JSON.stringify(skin))
+      localStorage.setItem(HATCHED_KEY, '/avatars/pose-front.png')
+    } catch {
+      // 存储写满不该让已经生成的形象回滚；本次会话仍可正常显示
+      setToast('形象已生成，但本机暂存空间不足，下次打开可能需要重新生成')
+      return
+    }
     setToast(notice)
   }
 
   function resetAvatar() {
     setHatched(null)
     setCustomSkin(null)
-    localStorage.removeItem(HATCHED_KEY)
-    localStorage.removeItem(SKIN_KEY)
+    try {
+      localStorage.removeItem(HATCHED_KEY)
+      localStorage.removeItem(SKIN_KEY)
+    } catch {
+      // 清理失败不影响本次会话的恢复结果
+    }
     setToast('已恢复内置形象')
   }
 
@@ -104,8 +119,12 @@ export default function Pet() {
     try {
       await api.reset()
       // 服务端已复位，本机这两项在此清；参考照片由 HatchSection 按 resetToken 清
-      localStorage.removeItem(HATCHED_KEY)
-      localStorage.removeItem(SKIN_KEY)
+      try {
+        localStorage.removeItem(HATCHED_KEY)
+        localStorage.removeItem(SKIN_KEY)
+      } catch {
+        // 浏览器禁用存储时忽略，内存状态照常复位
+      }
       setHatched(null)
       setCustomSkin(null)
       setResetToken((n) => n + 1)

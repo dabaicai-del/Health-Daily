@@ -256,6 +256,8 @@ STATE: dict[str, Any] = {
     # 累计获得积分只用于等级换算；装扮消费只扣可用 points，不降等级。
     "lifetime_points": 180,
     "active_source": "dji",
+    # 主人主动停用的画面来源；从候选列表里移除，但保留 simulated 兜底
+    "disabled_sources": [],
     "events": [],
     "tasks": [],
     "anomalies": [],
@@ -267,6 +269,7 @@ STATE: dict[str, Any] = {
     "task_counter": 6000,
     "anomaly_counter": 7000,
     "reminder_counter": 8000,
+    "hypothesis_counter": 4001,
     "hypothesis": {
         "hypothesis_id": "hy_4001",
         "category": "action",
@@ -592,9 +595,15 @@ def hatch_avatar(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- 画面来源
 
+def visible_media_sources() -> list[dict[str, Any]]:
+    """按本账号停用列表过滤；停用的来源不再出现在候选里。"""
+    disabled = set(STATE.get("disabled_sources", []))
+    return [s for s in MEDIA_SOURCES if s["source"] not in disabled]
+
+
 @app.get(API + "/media/sources")
 def media_sources() -> dict[str, Any]:
-    return ok({"items": MEDIA_SOURCES, "active_source": STATE["active_source"]})
+    return ok({"items": visible_media_sources(), "active_source": STATE["active_source"]})
 
 
 @app.post(API + "/media/source")
@@ -602,8 +611,32 @@ def set_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     source = payload.get("source")
     if source not in SOURCE_VALUES:
         return fail(4001, "source 取值不合法")
+    if source in STATE.get("disabled_sources", []):
+        return fail(4001, "这个来源已停用，请先在隐私与数据中恢复")
     STATE["active_source"] = source
     return ok({"source": source, "note": SOURCE_NOTES.get(source, SOURCE_VALUES[source])})
+
+
+@app.delete(API + "/media/source")
+def remove_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """主人主动停用某个画面来源：从候选移除，已激活的自动切回模拟来源。
+
+    simulated 是最后兜底，不允许停用，否则界面会没有可用来源。
+    """
+    source = payload.get("source")
+    if source not in SOURCE_VALUES:
+        return fail(4001, "source 取值不合法")
+    if source == "simulated":
+        return fail(4001, "模拟来源不能停用，它是无设备时的兜底")
+    disabled = set(STATE.get("disabled_sources", []))
+    disabled.add(source)
+    STATE["disabled_sources"] = sorted(disabled)
+    if STATE["active_source"] == source:
+        STATE["active_source"] = "simulated"
+    return ok(
+        {"source": source, "items": visible_media_sources(), "active_source": STATE["active_source"]},
+        "画面来源已停用",
+    )
 
 
 # ---------------------------------------------------------------- 事件与任务
@@ -1209,6 +1242,41 @@ def adjustments_tomorrow() -> dict[str, Any]:
     })
 
 
+@app.post(API + "/adjustments/verdict")
+def adjustment_verdict(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """主人裁定三日验证：confirmed 保留假设，rejected 换下一候选变量。
+
+    裁定只改假设状态，不作因果断言、不改结算公式；每账号独立。
+    """
+    hypothesis = STATE["hypothesis"]
+    verdict = payload.get("verdict")
+    if verdict not in ("confirmed", "rejected"):
+        return fail(4001, "verdict 只能是 confirmed 或 rejected")
+    if not hypothesis or hypothesis.get("status") != "observing":
+        return fail(4002, "当前没有待验证的假设")
+
+    hypothesis["status"] = verdict
+    hypothesis["verdict_at"] = now_iso()
+
+    if verdict == "rejected":
+        # 不成立则启用下一候选变量，重新进入三日观察；statement 只陈述观察对象，不作因果断言
+        candidate = hypothesis.get("next_candidate") or "behavior"
+        STATE["hypothesis_counter"] += 1
+        STATE["hypothesis"] = {
+            "hypothesis_id": f"hy_{STATE['hypothesis_counter']}",
+            "category": candidate if candidate in ("behavior", "action", "diet", "time") else "behavior",
+            "variable": candidate,
+            "statement": f"继续观察「{BEHAVIOR_LABEL.get(candidate, candidate)}」这一处，暂不作结论",
+            "start_date": today_str(),
+            "day_index": 1,
+            "days_total": 3,
+            "status": "observing",
+            "next_candidate": "action" if candidate != "action" else "time",
+        }
+
+    return ok({"hypothesis": dict(STATE["hypothesis"]), "verdict": verdict}, "裁定已记录")
+
+
 # ---------------------------------------------------------------- 总览
 
 @app.get(API + "/today")
@@ -1251,6 +1319,26 @@ def health() -> dict[str, Any]:
 @app.get(API + "/version")
 def version() -> dict[str, Any]:
     return ok({"status": "ok", "version": "0.1.0", "build_time": now_iso()})
+
+
+@app.delete(API + "/records")
+def clear_records() -> dict[str, Any]:
+    """删除本机产生的结构化记录，保留宠物档案、形象与积分。
+
+    与 demo/reset 的区别：这里不重置形象状态和积分，只清事件/任务/异常/提醒，
+    让主人可以只清记录而不丢掉养成进度。按账号隔离，由中间件保证。
+    """
+    counts = {
+        "events": len(STATE["events"]),
+        "tasks": len(STATE["tasks"]),
+        "anomalies": len(STATE["anomalies"]),
+        "reminders": len(STATE["reminders"]),
+    }
+    STATE["events"] = []
+    STATE["tasks"] = []
+    STATE["anomalies"] = []
+    STATE["reminders"] = []
+    return ok({"cleared": counts}, "本机记录已删除")
 
 
 @app.post(API + "/demo/reset")

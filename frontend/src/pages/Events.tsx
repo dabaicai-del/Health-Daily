@@ -25,6 +25,7 @@ const BUCKET_LABEL: Record<string, string> = {
 
 export default function Events() {
   const [sources, setSources] = useState<MediaSourcesData | null>(null)
+  const [sourcesError, setSourcesError] = useState(false)
   const [actions, setActions] = useState<CareAction[]>([])
   const [event, setEvent] = useState<DetectedEvent | null>(null)
   const [history, setHistory] = useState<DetectedEvent[]>([])
@@ -39,17 +40,23 @@ export default function Events() {
   const [aiBusy, setAiBusy] = useState(false)
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
 
+  const loadSources = useCallback(() => {
+    api.mediaSources()
+      .then((s) => { setSources(s); setSourcesError(false) })
+      .catch(() => setSourcesError(true))
+  }, [])
+
   const loadHistory = useCallback(() => {
     api.eventsToday().then((r) => setHistory(r.items)).catch(() => undefined)
   }, [])
 
   useEffect(() => {
-    api.mediaSources().then(setSources).catch(() => undefined)
+    loadSources()
     api.careActions().then((r) => setActions(r.items)).catch(() => undefined)
     api.aiStatus().then(setAiStatus).catch(() => undefined)
     api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
     loadHistory()
-  }, [loadHistory])
+  }, [loadSources, loadHistory])
 
   async function switchSource(source: SourceKind) {
     try {
@@ -135,6 +142,18 @@ export default function Events() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (sourcesError && !sources) {
+    return (
+      <section className="section">
+        <div className="card">
+          <div className="empty">画面来源没能读出来。</div>
+          <div className="hint" style={{ marginTop: 8 }}>确认后端已启动后重试。</div>
+          <button className="btn-secondary" style={{ marginTop: 12 }} onClick={loadSources}>重试</button>
+        </div>
+      </section>
+    )
   }
 
   if (!sources) return <div className="empty">正在读取画面来源…</div>

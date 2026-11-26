@@ -17,6 +17,7 @@ const TRIGGERS: { value: NonNullable<AnomalyContext['trigger']>; label: string }
 
 export default function Anomaly() {
   const [dict, setDict] = useState<AnomalyDictionary | null>(null)
+  const [dictError, setDictError] = useState(false)
   const [behavior, setBehavior] = useState<BehaviorCode | ''>('')
   const [level, setLevel] = useState(2)
   const [scene, setScene] = useState<NonNullable<AnomalyContext['scene']> | ''>('')
@@ -27,7 +28,9 @@ export default function Anomaly() {
   const [toast, setToast] = useState('')
 
   useEffect(() => {
-    api.anomalyDictionary().then(setDict).catch(() => setToast('字典读取失败'))
+    api.anomalyDictionary()
+      .then((d) => { setDict(d); setDictError(false) })
+      .catch(() => setDictError(true))
     api.anomalyNote().then(setNote).catch(() => undefined)
   }, [])
 
@@ -57,6 +60,29 @@ export default function Anomaly() {
     setScene('')
     setTrigger('')
     setResult(null)
+  }
+
+  if (dictError && !dict) {
+    return (
+      <section className="section">
+        <div className="card">
+          <div className="empty">异常行为字典没能读出来。</div>
+          <div className="hint" style={{ marginTop: 8 }}>稍后重试即可，已保存的记录不会受影响。</div>
+          <button
+            className="btn-secondary"
+            style={{ marginTop: 12 }}
+            onClick={() => {
+              setDictError(false)
+              api.anomalyDictionary()
+                .then((d) => { setDict(d); setDictError(false) })
+                .catch(() => setDictError(true))
+            }}
+          >
+            重试
+          </button>
+        </div>
+      </section>
+    )
   }
 
   if (!dict) return <div className="empty">正在读取…</div>

@@ -83,11 +83,11 @@ function createRtspSource(sourceId: string): FrameSource {
  */
 export function createFrameSource(
   kind: CaptureKind,
-  options: { deviceId?: string; sourceId?: string } = {},
+  options: { deviceId?: string; sourceId?: string; facingMode?: 'user' | 'environment' } = {},
 ): FrameSource {
   switch (kind) {
     case 'webcam':
-      return createWebcamSource(options.deviceId)
+      return createWebcamSource(options.deviceId, { facingMode: options.facingMode })
     case 'rtsp':
       return createRtspSource(options.sourceId ?? 'default')
     case 'file':
