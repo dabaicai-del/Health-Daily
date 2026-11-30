@@ -40,6 +40,13 @@ export default function App() {
             timeZone: 'UTC', month: 'long', day: 'numeric', weekday: 'long',
           })}
         </div>
+        <div className="masthead-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 12">
+            <path d="M0 6h20M44 6h20" />
+            <path d="M32 1.5 36.5 6 32 10.5 27.5 6Z" />
+            <circle cx="32" cy="6" r="1.1" />
+          </svg>
+        </div>
       </header>
       <MockNotice />
       {/* key 随路由变化：每次换页重新挂载，供 CSS 进入动画使用 */}

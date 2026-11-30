@@ -10,11 +10,11 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110-1c332b?style=flat-square&logo=fastapi&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-b32741?style=flat-square)
 
-![首页：监控实景在上，数字分身在下的首屏](docs/assets/screenshot-home.jpg)
+![首页：监控实景在上，数字分身在下的首屏](docs/assets/states/screens/screenshot-home.jpg)
 
 <p align="center">
-  <img src="docs/assets/screenshot-avatar.jpg" width="49%" alt="虚拟形象：骨架唯一、皮肤可换，支持 360° 转圈" />
-  <img src="docs/assets/screenshot-tasks.jpg" width="49%" alt="任务编排：模型只从固定动作库里挑选" />
+  <img src="docs/assets/states/screens/screenshot-avatar.jpg" width="49%" alt="虚拟形象：骨架唯一、皮肤可换，支持 360° 转圈" />
+  <img src="docs/assets/states/screens/screenshot-tasks.jpg" width="49%" alt="任务编排：模型只从固定动作库里挑选" />
 </p>
 
 ## 它解决什么
