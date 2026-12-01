@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { ActionCategory, CareAction, Task, TaskPlan, TaskPlanItem } from '../api/types'
 import { Toast } from '../components/Common'
@@ -28,6 +28,7 @@ export default function Tasks() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
   const [toast, setToast] = useState('')
+  const inFlight = useRef(new Set<string>())
 
   useEffect(() => {
     api.careActions().then((r) => setActions(r.items)).catch(() => setToast('动作库读取失败'))
@@ -53,6 +54,9 @@ export default function Tasks() {
   }
 
   async function adopt(item: TaskPlanItem) {
+    if (inFlight.current.has(item.action_id)) return
+    inFlight.current.add(item.action_id)
+    setBusyId(item.action_id)
     try {
       const result = await api.adoptTaskPlan(item.action_id, item.reason)
       setPlanned((prev) => (prev.includes(item.action_id) ? prev : [...prev, item.action_id]))
@@ -60,10 +64,15 @@ export default function Tasks() {
       setToast(result.reused ? '这一件已经在待办里了' : '已加入今日待办')
     } catch (error) {
       setToast(error instanceof Error ? error.message : '采纳失败')
+    } finally {
+      inFlight.current.delete(item.action_id)
+      setBusyId((current) => current === item.action_id ? null : current)
     }
   }
 
   async function handleTask(id: string, action: 'complete' | 'skip') {
+    if (inFlight.current.has(id)) return
+    inFlight.current.add(id)
     setBusyId(id)
     try {
       if (action === 'complete') {
@@ -77,6 +86,7 @@ export default function Tasks() {
     } catch (error) {
       setToast(error instanceof Error ? error.message : '操作失败')
     } finally {
+      inFlight.current.delete(id)
       setBusyId(null)
     }
   }
@@ -112,8 +122,8 @@ export default function Tasks() {
               </div>
               <div className="dish-meta">{item.reason}</div>
               <div className="task-actions">
-                <button className="btn-primary" onClick={() => adopt(item)} disabled={adopted}>
-                  {adopted ? '已在待办' : '加入今日待办'}
+                <button className="btn-primary" onClick={() => adopt(item)} disabled={adopted || busyId === item.action_id}>
+                  {adopted ? '已在待办' : busyId === item.action_id ? '加入中…' : '加入今日待办'}
                 </button>
               </div>
             </div>
@@ -128,8 +138,8 @@ export default function Tasks() {
             </div>
             <div className="dish-meta">{task.reason}</div>
             <div className="task-actions">
-              <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id}>略过</button>
-              <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id}>
+              <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id || busyId !== null}>略过</button>
+              <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id || busyId !== null}>
                 {busyId === task.task_id ? '处理中…' : '完成'}
               </button>
             </div>

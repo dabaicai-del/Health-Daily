@@ -396,7 +396,7 @@ def avatar_view() -> dict[str, Any]:
 def pending_tasks() -> list[dict[str, Any]]:
     return [
         t for t in STATE["tasks"]
-        if t["status"] == "pending" and day_of(t["due_at"]) == today_str()
+        if t["status"] == "pending" and day_of(t.get("created_at") or t["due_at"]) == today_str()
     ]
 
 
@@ -414,6 +414,7 @@ def make_task(action_id: str, reason: str, event_id: str | None, bucket: str) ->
         "points": action["points"],
         "status": "pending",
         "due_at": now_iso(5 if bucket == "alert" else 120),
+        "created_at": now_iso(),
         "simulated": True,
     }
 
@@ -977,7 +978,10 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
     day = today_str()
     for task in STATE["tasks"]:
-        if task["action_id"] == action_id and task["status"] == "pending" and day_of(task["due_at"]) == day:
+        # due_at 是执行时间，可能跨 UTC 日期；幂等应按创建业务日判断。
+        if task["action_id"] == action_id and task["status"] == "pending" and day_of(
+            task.get("created_at") or task["due_at"]
+        ) == day:
             return ok({"task": task, "reused": True}, "该任务已在待办中")
 
     reason = str(payload.get("reason") or "").strip()[:60] or "由大模型从固定动作库挑选"

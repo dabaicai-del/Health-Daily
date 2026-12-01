@@ -16,6 +16,7 @@
     python backend/smoke_test.py [--base http://127.0.0.1:8000]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sys
 import urllib.error
@@ -72,9 +73,32 @@ def main() -> int:
     check("演示登录返回 JWT（三段式）", TOKEN.count(".") == 2, f"len={len(TOKEN)}")
     check("/auth/me 能识别当前账号", call(base, "/auth/me")["data"]["user_id"] != "", "")
 
+    print("== 0. 并发状态隔离 ==")
+    # 确认并发读写不会让同一用户的积分状态发生丢失更新。
+    call(base, "/demo/reset", "POST", {})
+    avatar_before = call(base, "/avatar")["data"]
+    seeded_event = call(base, "/events/detect", "POST", {"hint": "eating"})
+    if seeded_event.get("code") == 0 and seeded_event.get("data", {}).get("event_id"):
+        event_id = seeded_event["data"]["event_id"]
+        seeded_task = call(base, f"/events/{event_id}/confirm", "POST", {"action_id": "care_feed"})
+    else:
+        seeded_task = {"code": -1}
+    if seeded_task.get("code") == 0 and seeded_task.get("data", {}).get("task", {}).get("task_id"):
+        task_id = seeded_task["data"]["task"]["task_id"]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            concurrent_results = list(pool.map(
+                lambda _: call(base, f"/tasks/{task_id}/complete", "POST", {"simulated": False}),
+                range(8),
+            ))
+        avatar_after = call(base, "/avatar")["data"]
+        check("并发重复完成只结算一次", avatar_after["points"] == avatar_before["points"] + 10,
+              f'{avatar_before["points"]} → {avatar_after["points"]}')
+        check("并发请求均返回业务响应", all("code" in result for result in concurrent_results))
+    else:
+        check("并发状态隔离测试成功创建待办", False, str(seeded_task)[:100])
+
     print("== 0. 重置演示数据 ==")
     call(base, "/demo/reset", "POST", {})
-
     print("== 1. 统一响应壳与健康检查 ==")
     health = call(base, "/health")
     check("health 返回 code=0", health.get("code") == 0, str(health)[:80])
@@ -114,10 +138,13 @@ def main() -> int:
               str(corrected_quality.get("correction_pairs")))
 
     print("== 4. 任务完成只结算一次 ==")
+    task_event = call(base, "/events/detect", "POST", {"hint": "eating"})["data"]
+    task_confirmation = call(base, f'/events/{task_event["event_id"]}/confirm', "POST", {"action_id": "care_feed"})
+    check("测试前置条件：成功创建可结算任务", task_confirmation.get("code") == 0)
     before = call(base, "/avatar")["data"]
-    pending = call(base, "/today")["data"]["pending_tasks"]
-    if pending:
-        tid = pending[0]["task_id"]
+    task_to_complete = (task_confirmation.get("data") or {}).get("task")
+    if task_to_complete:
+        tid = task_to_complete["task_id"]
         c1 = call(base, f"/tasks/{tid}/complete", "POST", {})
         check("首次完成成功", c1.get("code") == 0, str(c1)[:80])
         after1 = call(base, "/avatar")["data"]
@@ -142,10 +169,9 @@ def main() -> int:
 
     print("== 6. 采纳幂等 ==")
     if ids:
-        pending_ids = {t["action_id"] for t in call(base, "/today")["data"]["pending_tasks"]}
-        adopt_id = next((aid for aid in ids if aid not in pending_ids), None)
-        if adopt_id is None:
-            adopt_id = next(aid for aid in lib if aid not in pending_ids)
+        # 上一项已完成任务结算，但仍可能残留未完成的同动作任务；清记录后再测幂等。
+        call(base, "/records", "DELETE")
+        adopt_id = "care_water_refresh"
         a1 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": adopt_id, "reason": "冒烟测试"})
         a2 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": adopt_id, "reason": "重复采纳"})
         check("首次采纳新建", a1["data"]["reused"] is False, str(a1["data"].get("reused")))
