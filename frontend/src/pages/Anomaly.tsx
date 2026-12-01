@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { AnomalyContext, AnomalyDictionary, AnomalyNote, AnomalyResult, BehaviorCode } from '../api/types'
 import { Toast } from '../components/Common'
+import { EmptyState } from '../components/EmptyArt'
 
 const SCENES: { value: NonNullable<AnomalyContext['scene']>; label: string }[] = [
   { value: 'home', label: '在家' },
@@ -93,13 +94,23 @@ export default function Anomaly() {
         <section className="section">
           <h2 className="section-title">记录走势</h2>
           <div className="card">
-            <div className="ai-journal-kicker">
-              <span>趋势叙述</span>
-              <span className="badge">{note.degraded ? '规则汇总' : '模型生成'}</span>
-            </div>
-            <div className="ai-journal-headline">{note.trend}</div>
-            <div className="ai-journal-advice">{note.advice}</div>
-            <p className="ai-journal-note">{note.note}</p>
+            {note.trend.includes('还没有异常记录') ? (
+              <EmptyState
+                kind="anomaly"
+                title="最近还没有异常记录"
+                description={`${note.advice}${note.note}`}
+              />
+            ) : (
+              <>
+                <div className="ai-journal-kicker">
+                  <span>趋势叙述</span>
+                  <span className="badge">{note.degraded ? '规则汇总' : '模型生成'}</span>
+                </div>
+                <div className="ai-journal-headline">{note.trend}</div>
+                <div className="ai-journal-advice">{note.advice}</div>
+                <p className="ai-journal-note">{note.note}</p>
+              </>
+            )}
           </div>
         </section>
       )}

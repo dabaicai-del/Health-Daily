@@ -87,12 +87,43 @@ export function AvatarRig({ state, species = 'cat', coatId, decorations = [], si
             <stop offset="0%" stopColor={coat.earInner} />
             <stop offset="100%" stopColor={coat.mark} />
           </linearGradient>
+          {/* 柔光与底部阴影：给平涂形象加一点体积，不改变花色 */}
+          <radialGradient id={`${prefix}Light`} cx="32%" cy="20%" r="78%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0.3" />
+            <stop offset="52%" stopColor="#fff" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`${prefix}Shade`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#000" stopOpacity="0" />
+            <stop offset="100%" stopColor="#000" stopOpacity="0.13" />
+          </linearGradient>
         </defs>
 
         {isDog
-          ? <DogBody prefix={prefix} coat={coat} decorations={decorations} />
-          : <CatBody prefix={prefix} coat={coat} decorations={decorations} />}
+          ? <DogBody prefix={prefix} coat={coat} decorations={decorations} state={state} />
+          : <CatBody prefix={prefix} coat={coat} decorations={decorations} state={state} />}
+        {!isDog && state === 'playing' && <PlayTeaser />}
       </svg>
+      {state === 'sleeping' && <div className="rig-zzz" aria-hidden="true">z z z</div>}
+      {state === 'eating' && (
+        <div className="rig-bowl" aria-hidden="true">
+          <svg viewBox="0 0 40 30">
+            <path d="M4 12h32l-4 13H8Z" fill="currentColor" opacity=".16" />
+            <path d="M4 12h32l-4 13H8Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+            <path d="M11 12c0-6 18-6 18 0" fill="none" stroke="currentColor" strokeWidth="2" />
+            <circle cx="16" cy="8" r="2" fill="currentColor" />
+            <circle cx="21" cy="6" r="1.6" fill="currentColor" />
+            <circle cx="26" cy="9" r="1.8" fill="currentColor" />
+          </svg>
+        </div>
+      )}
+      {state === 'playing' && <div className="rig-spark" aria-hidden="true">✦ ✧</div>}
+      {(state === 'alert' || state === 'abnormal') && (
+        <>
+          <div className={`rig-state-ring is-${state}`} aria-hidden="true" />
+          <div className={`rig-state-mark is-${state}`} aria-hidden="true">!</div>
+        </>
+      )}
       <div className="rig-badge">{coat.label} · {STATE_LABEL[state]}</div>
     </div>
   )
@@ -207,8 +238,11 @@ function HeadMarks({ coat, isDog }: { coat: CoatPreset; isDog: boolean }) {
     case 'shiba':
       return (
         <g className="rig-mark">
-          <ellipse cx="132" cy="104" rx="9" ry="6" fill={coat.belly[0]} opacity="0.9" />
-          <ellipse cx="188" cy="104" rx="9" ry="6" fill={coat.belly[0]} opacity="0.9" />
+          {/* 柴犬豆豆眉：加大、提亮，并加一圈极淡的暖色边，避免和白额纹糊在一起 */}
+          <ellipse cx="130" cy="101" rx="12" ry="8" fill={coat.belly[0]} stroke={coat.mark} strokeOpacity="0.28" strokeWidth="1.2" />
+          <ellipse cx="190" cy="101" rx="12" ry="8" fill={coat.belly[0]} stroke={coat.mark} strokeOpacity="0.28" strokeWidth="1.2" />
+          <ellipse cx="127" cy="98" rx="5" ry="2.6" fill="#fffdf4" opacity="0.75" />
+          <ellipse cx="187" cy="98" rx="5" ry="2.6" fill="#fffdf4" opacity="0.75" />
           <path d="M114 140 q18 -12 34 -4 q-16 14 -34 4 Z M206 140 q-18 -12 -34 -4 q16 14 34 4 Z" fill={coat.belly[0]} opacity="0.85" />
         </g>
       )
@@ -320,20 +354,62 @@ function MatDecor({ decorations }: { decorations: string[] }) {
   return <ellipse cx="160" cy="292" rx="96" ry="16" fill="#c8b8a0" opacity="0.9" />
 }
 
+/** 进食张嘴：比默认嘴型大一圈，舌头常驻，避免只有动画帧才看得到。 */
+function EatingMouth({ line }: { line: string }) {
+  return (
+    <g className="rig-open-mouth">
+      <ellipse cx="160" cy="166" rx="18" ry="13" fill="#673039" stroke={line} strokeWidth="2" />
+      <ellipse cx="160" cy="171" rx="12" ry="8" fill="#f098a8" stroke="#c96f80" strokeWidth="1.2" />
+      <path d="M160 168 v6" stroke="#c96f80" strokeWidth="1" opacity="0.65" />
+      <ellipse cx="155" cy="168" rx="3" ry="2" fill="#fff" opacity="0.2" />
+    </g>
+  )
+}
+
+/** 玩耍态：一根悬在右上的逗猫棒，猫抬爪去够；只是表现层，不参与状态判定。 */
+function PlayTeaser() {
+  return (
+    <g className="rig-play-teaser" aria-hidden="true">
+      <path d="M312 18 280 84" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <path d="M280 84 C 274 94, 268 100, 258 106" stroke="currentColor" strokeWidth="1" strokeDasharray="2 3" fill="none" />
+      <path d="M258 106 C 250 100, 242 108, 248 117 C 253 123, 261 120, 262 112 Z"
+        fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M252 108 l-5 3M254 111 l-5 4M256 115 l-4 3" stroke="currentColor" strokeWidth="0.8" opacity="0.55" fill="none" />
+      <circle cx="318" cy="14" r="3" fill="currentColor" />
+    </g>
+  )
+}
+
+/* ——————————————————————— 狗：按品种给不同的耳型、体型、吻长与尾量 ——————————————————————— */
+type DogBreed = 'corgi' | 'shiba' | 'golden' | 'husky' | 'spots'
+const DOG_LOOKS: Record<DogBreed, { ears: 'prick' | 'flop'; body: string; tail: string; muzzle: [number, number] }> = {
+  corgi: { ears: 'prick', body: 'translate(0 8) scale(1.06 0.92)', tail: 'translate(220 252) scale(0.78) translate(-220 -252)', muzzle: [42, 25] },
+  shiba: { ears: 'prick', body: 'translate(0 2) scale(0.97 1.03)', tail: 'translate(220 252) scale(0.9) translate(-220 -252)', muzzle: [34, 24] },
+  golden: { ears: 'flop', body: 'scale(1.03 1.04)', tail: 'translate(220 252) scale(1.1) translate(-220 -252)', muzzle: [40, 30] },
+  husky: { ears: 'prick', body: 'scale(1 1)', tail: 'translate(220 252) scale(1.05) translate(-220 -252)', muzzle: [36, 27] },
+  spots: { ears: 'flop', body: 'translate(0 2) scale(0.95 1.04)', tail: 'translate(220 252) scale(0.92) translate(-220 -252)', muzzle: [40, 28] },
+}
+
 /* ——————————————————————— 狗：柯基式垂耳、长吻、上卷尾 ——————————————————————— */
-function DogBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPreset; decorations: string[] }) {
+function DogBody({ prefix, coat, decorations, state }: { prefix: string; coat: CoatPreset; decorations: string[]; state: AvatarStateCode }) {
   const fur = `url(#${prefix}Fur)`
   const white = `url(#${prefix}White)`
   const eye = `url(#${prefix}Eye)`
   const ear = `url(#${prefix}Ear)`
+  const light = `url(#${prefix}Light)`
+  const shade = `url(#${prefix}Shade)`
   const line = coat.line
+  const breed = (coat.id.startsWith('dog_') ? coat.id.slice(4) : 'corgi') as DogBreed
+  const look = DOG_LOOKS[breed] ?? DOG_LOOKS.corgi
   return (
     <g className="rig-all">
       <ellipse cx="160" cy="296" rx="86" ry="12" fill="#000" opacity="0.07" />
       <MatDecor decorations={decorations} />
+      <g transform={look.body}>
 
       {/* 尾巴：尾根在右下，整条绕尾根摆动 */}
       <g className="rig-bone rig-tail">
+       <g transform={look.tail}>
         <path d="M218 252 C 262 268, 286 232, 268 196 C 256 172, 232 174, 230 194"
           fill="none" stroke={line} strokeWidth="27" strokeLinecap="round" />
         <path d="M218 252 C 262 268, 286 232, 268 196 C 256 172, 232 174, 230 194"
@@ -341,12 +417,19 @@ function DogBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
         <path d="M230 194 C 232 174, 256 172, 268 196"
           fill="none" stroke={white} strokeWidth="22" strokeLinecap="round" />
         <TailMarks coat={coat} />
+       </g>
       </g>
 
       {/* 身体：呼吸起伏 */}
       <g className="rig-bone rig-body">
-        <ellipse cx="160" cy="210" rx="82" ry="92" fill={fur} stroke={line} strokeWidth="2.5" />
+        <ellipse cx="160" cy="210" rx="82" ry="92" fill={fur} stroke={line} strokeWidth="2.4" />
         <path d="M160 152 C 124 172, 116 234, 160 292 C 204 234, 196 172, 160 152 Z" fill={white} />
+        <ellipse cx="160" cy="210" rx="82" ry="92" fill={shade} />
+        <path d="M126 186 q12 12 34 12 q22 0 34 -12 M136 208 q8 9 24 9 q16 0 24 -9"
+          fill="none" stroke={line} strokeWidth="1.2" strokeLinecap="round" opacity="0.18" />
+        <g fill="none" stroke={line} strokeWidth="1" strokeLinecap="round" opacity="0.14">
+          <path d="M102 204 q-7 8 0 16 M108 228 q-6 7 0 13 M218 204 q7 8 0 16 M212 228 q6 7 0 13" />
+        </g>
         <BodyMarks coat={coat} />
         <NeckDecor decorations={decorations} />
         {/* 前爪 */}
@@ -363,25 +446,50 @@ function DogBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
 
       {/* 头：颈部为轴转动 */}
       <g className="rig-bone rig-head">
-        {/* 垂耳：根部在头顶两侧，各自独立抖动 */}
-        <g className="rig-bone rig-ear rig-ear-l rig-ear-flop">
-          <path d="M110 96 C 80 92, 66 122, 76 158 C 82 178, 104 176, 112 156 C 118 138, 120 112, 110 96 Z"
-            fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M104 106 C 86 106, 78 128, 84 150" fill="none" stroke={ear} strokeWidth="7" strokeLinecap="round" />
-        </g>
-        <g className="rig-bone rig-ear rig-ear-r rig-ear-flop">
-          <path d="M210 96 C 240 92, 254 122, 244 158 C 238 178, 216 176, 208 156 C 202 138, 200 112, 210 96 Z"
-            fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M216 106 C 234 106, 242 128, 236 150" fill="none" stroke={ear} strokeWidth="7" strokeLinecap="round" />
-        </g>
+        {/* 耳型：柯基 / 柴犬 / 哈士奇立耳，金毛 / 斑点垂耳 */}
+        {look.ears === 'prick' ? (
+          <>
+            <g className="rig-bone rig-ear rig-ear-l">
+              <path d="M110 98 L101 44 Q99 34 109 41 L150 82 Z" fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M116 86 L109 56 L138 80 Z" fill={ear} />
+            </g>
+            <g className="rig-bone rig-ear rig-ear-r">
+              <path d="M210 98 L219 44 Q221 34 211 41 L170 82 Z" fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M204 86 L211 56 L182 80 Z" fill={ear} />
+            </g>
+          </>
+        ) : (
+          <>
+            <g className="rig-bone rig-ear rig-ear-l rig-ear-flop">
+              <path d="M110 96 C 80 92, 66 122, 76 158 C 82 178, 104 176, 112 156 C 118 138, 120 112, 110 96 Z"
+                fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M104 106 C 86 106, 78 128, 84 150" fill="none" stroke={ear} strokeWidth="7" strokeLinecap="round" />
+            </g>
+            <g className="rig-bone rig-ear rig-ear-r rig-ear-flop">
+              <path d="M210 96 C 240 92, 254 122, 244 158 C 238 178, 216 176, 208 156 C 202 138, 200 112, 210 96 Z"
+                fill={fur} stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M216 106 C 234 106, 242 128, 236 150" fill="none" stroke={ear} strokeWidth="7" strokeLinecap="round" />
+            </g>
+          </>
+        )}
 
         {/* 脸与长吻 */}
-        <ellipse cx="160" cy="126" rx="66" ry="59" fill={fur} stroke={line} strokeWidth="2.5" />
+        <path d="M98 150 q-10 6 -12 15 q9 0 15 -7 Z" fill={fur} stroke={line} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M222 150 q10 6 12 15 q-9 0 -15 -7 Z" fill={fur} stroke={line} strokeWidth="1.8" strokeLinejoin="round" />
+        <ellipse cx="160" cy="126" rx="68" ry="60" fill={fur} stroke={line} strokeWidth="2.4" />
+        <ellipse cx="160" cy="126" rx="68" ry="60" fill={light} />
+        <path d="M148 70 q4 -8 8 0 M156 68 q4 -8 8 0 M164 70 q4 -8 8 0"
+          fill="none" stroke={line} strokeWidth="1.6" strokeLinecap="round" opacity="0.22" />
         <path d="M160 78 C 138 84, 128 104, 130 122 C 134 112, 146 106, 160 106 C 174 106, 186 112, 190 122 C 192 104, 182 84, 160 78 Z"
           fill={white} opacity="0.9" />
-        <ellipse cx="160" cy="150" rx="38" ry="27" fill={white} />
+        <ellipse cx="160" cy="150" rx={look.muzzle[0]} ry={look.muzzle[1]} fill={white} />
+        <ellipse cx="160" cy="144" rx={look.muzzle[0] - 8} ry={look.muzzle[1] * 0.48} fill={light} opacity="0.8" />
         <HeadMarks coat={coat} isDog />
         <Details coat={coat} isDog />
+        <g fill={line} opacity="0.18">
+          <circle cx="130" cy="152" r="1.2" /><circle cx="124" cy="158" r="1.1" /><circle cx="136" cy="160" r="1" />
+          <circle cx="190" cy="152" r="1.2" /><circle cx="196" cy="158" r="1.1" /><circle cx="184" cy="160" r="1" />
+        </g>
 
         {/* 眼睛：整组缩放实现眨眼；瞳仁单独成组做视线跟随 */}
         <g className="rig-bone rig-eyes">
@@ -402,25 +510,34 @@ function DogBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
         {/* 鼻子、嘴 */}
         <ellipse cx="160" cy="143" rx="13" ry="9" fill="#4a3428" />
         <ellipse cx="156" cy="141" rx="3.5" ry="2.5" fill="#fff" opacity="0.35" />
-        <path d="M160 152 v6 M160 158 q-8 8 -16 2 M160 158 q8 8 16 2" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
-
-        {/* 舌头：舔毛时伸出 */}
-        <g className="rig-bone rig-tongue">
-          <ellipse cx="160" cy="170" rx="11" ry="9" fill="#f098a8" stroke="#c96f80" strokeWidth="1.2" />
-          <path d="M160 166 v8" stroke="#c96f80" strokeWidth="1" opacity="0.7" />
-        </g>
+        {state === 'eating' ? (
+          <EatingMouth line={line} />
+        ) : state === 'abnormal' ? (
+          <path d="M151 164 Q160 155 169 164" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
+        ) : (
+          <>
+            <path d="M160 152 v6 M160 158 q-8 8 -16 2 M160 158 q8 8 16 2" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
+            <g className="rig-bone rig-tongue">
+              <ellipse cx="160" cy="170" rx="11" ry="9" fill="#f098a8" stroke="#c96f80" strokeWidth="1.2" />
+              <path d="M160 166 v8" stroke="#c96f80" strokeWidth="1" opacity="0.7" />
+            </g>
+          </>
+        )}
         <HatDecor decorations={decorations} />
+      </g>
       </g>
     </g>
   )
 }
 
 /* ——————————————————————— 猫：尖耳、圆脸、卷曲尾尖 ——————————————————————— */
-function CatBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPreset; decorations: string[] }) {
+function CatBody({ prefix, coat, decorations, state }: { prefix: string; coat: CoatPreset; decorations: string[]; state: AvatarStateCode }) {
   const fur = `url(#${prefix}Fur)`
   const white = `url(#${prefix}White)`
   const eye = `url(#${prefix}Eye)`
   const ear = `url(#${prefix}Ear)`
+  const light = `url(#${prefix}Light)`
+  const shade = `url(#${prefix}Shade)`
   const line = coat.line
   return (
     <g className="rig-all">
@@ -438,8 +555,14 @@ function CatBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
       </g>
 
       <g className="rig-bone rig-body">
-        <ellipse cx="160" cy="208" rx="80" ry="94" fill={fur} stroke={line} strokeWidth="2.5" />
+        <ellipse cx="160" cy="208" rx="80" ry="94" fill={fur} stroke={line} strokeWidth="2.4" />
         <path d="M160 150 C 128 168, 120 232, 160 292 C 200 232, 192 168, 160 150 Z" fill={white} />
+        <ellipse cx="160" cy="208" rx="80" ry="94" fill={shade} />
+        <path d="M128 182 q10 12 32 12 q22 0 32 -12 M136 202 q8 9 24 9 q16 0 24 -9"
+          fill="none" stroke={line} strokeWidth="1.2" strokeLinecap="round" opacity="0.18" />
+        <g fill="none" stroke={line} strokeWidth="1" strokeLinecap="round" opacity="0.14">
+          <path d="M104 200 q-7 8 0 16 M110 224 q-6 7 0 13 M216 200 q7 8 0 16 M210 224 q6 7 0 13" />
+        </g>
         <BodyMarks coat={coat} />
         <NeckDecor decorations={decorations} />
         <g className="rig-bone rig-paw">
@@ -462,10 +585,19 @@ function CatBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
           <path d="M207 84 L210 53 L183 78 Z" fill={ear} />
         </g>
 
-        <ellipse cx="160" cy="124" rx="67" ry="61" fill={fur} stroke={line} strokeWidth="2.5" />
+        <path d="M97 142 q-10 5 -11 14 q9 -1 14 -7 Z" fill={fur} stroke={line} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M223 142 q10 5 11 14 q-9 -1 -14 -7 Z" fill={fur} stroke={line} strokeWidth="1.8" strokeLinejoin="round" />
+        <ellipse cx="160" cy="124" rx="69" ry="62" fill={fur} stroke={line} strokeWidth="2.4" />
+        <ellipse cx="160" cy="124" rx="69" ry="62" fill={light} />
+        <path d="M148 66 q4 -9 8 0 M156 64 q4 -9 8 0 M164 66 q4 -9 8 0"
+          fill="none" stroke={line} strokeWidth="1.6" strokeLinecap="round" opacity="0.25" />
         <ellipse cx="160" cy="147" rx="45" ry="33" fill={white} />
         <HeadMarks coat={coat} isDog={false} />
         <Details coat={coat} isDog={false} />
+        <g fill={line} opacity="0.2">
+          <circle cx="124" cy="150" r="1.2" /><circle cx="118" cy="156" r="1.1" /><circle cx="130" cy="159" r="1" />
+          <circle cx="196" cy="150" r="1.2" /><circle cx="202" cy="156" r="1.1" /><circle cx="190" cy="159" r="1" />
+        </g>
 
         <g className="rig-bone rig-eyes">
           <ellipse cx="136" cy="124" rx="16" ry="20" fill="#3b2a18" stroke={line} strokeWidth="1.6" />
@@ -484,12 +616,19 @@ function CatBody({ prefix, coat, decorations }: { prefix: string; coat: CoatPres
 
         <path d="M152 148 Q160 144 168 148 Q168 154 160 158 Q152 154 152 148 Z" fill="#e88596" stroke={line} strokeWidth="1.5" />
         <ellipse cx="157" cy="149" rx="2.5" ry="1.5" fill="#fff" opacity="0.4" />
-        <path d="M160 158 Q160 166 152 166 M160 158 Q160 166 168 166" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
-
-        <g className="rig-bone rig-tongue">
-          <ellipse cx="160" cy="174" rx="10" ry="8" fill="#f098a8" stroke="#c96f80" strokeWidth="1.2" />
-          <path d="M160 170 v8" stroke="#c96f80" strokeWidth="1" opacity="0.7" />
-        </g>
+        {state === 'eating' ? (
+          <EatingMouth line={line} />
+        ) : state === 'abnormal' ? (
+          <path d="M151 164 Q160 155 169 164" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
+        ) : (
+          <>
+            <path d="M160 158 Q160 166 152 166 M160 158 Q160 166 168 166" fill="none" stroke={line} strokeWidth="2" strokeLinecap="round" />
+            <g className="rig-bone rig-tongue">
+              <ellipse cx="160" cy="174" rx="10" ry="8" fill="#f098a8" stroke="#c96f80" strokeWidth="1.2" />
+              <path d="M160 170 v8" stroke="#c96f80" strokeWidth="1" opacity="0.7" />
+            </g>
+          </>
+        )}
         <HatDecor decorations={decorations} />
       </g>
     </g>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AvatarState, AvatarStateCode, Pet as PetData } from '../../api/types'
+import type { AvatarState, AvatarStateCode, Pet as PetData, Species } from '../../api/types'
 import { AvatarArt, POSE_LABELS, type Pose } from '../../components/Common'
 import { AvatarRig } from '../../components/AvatarRig'
 import { AvatarSprite, type AvatarSkin } from '../../components/AvatarSprite'
@@ -15,6 +15,12 @@ const MOTIONS: { value: AvatarStateCode; label: string }[] = [
   { value: 'alert', label: '警觉' },
   { value: 'abnormal', label: '异常' },
 ]
+
+/** 卡通立绘内置皮肤覆盖的花色；其余花色自动切到矢量骨骼查看完整外观。 */
+const SPRITE_COAT_IDS: Record<Species, string[]> = {
+  cat: ['cat_orange', 'cat_calico'],
+  dog: ['dog_corgi'],
+}
 
 type Decoration = AvatarState['available_decorations'][number]
 
@@ -32,6 +38,14 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
   const [previewPose, setPreviewPose] = useState<Pose | undefined>(undefined)
   const [previewMotion, setPreviewMotion] = useState<AvatarStateCode | undefined>(undefined)
   const [renderMode, setRenderMode] = useState<'sprite' | 'turntable' | 'rig' | 'art'>('sprite')
+
+  /** 花色选中后立刻可见：内置贴图没有的花色切到矢量骨骼，避免“点了没反应”。 */
+  function chooseCoat(styleId: string) {
+    onSelectCoat(styleId)
+    if (renderMode !== 'rig' && !SPRITE_COAT_IDS[pet.species].includes(styleId)) {
+      setRenderMode('rig')
+    }
+  }
 
   return (
     <section className="section">
@@ -137,13 +151,13 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
               key={coat.id}
               className={`chip${resolveCoat(pet.species, pet.avatar_style).id === coat.id ? ' active' : ''}`}
               aria-pressed={resolveCoat(pet.species, pet.avatar_style).id === coat.id}
-              onClick={() => onSelectCoat(coat.id)}
+              onClick={() => chooseCoat(coat.id)}
             >
               {coat.label}
             </button>
           ))}
         </div>
-        <div className="hint">共 {COATS[pet.species].length} 种花色。切换花色只改变外观贴图，骨骼动作、状态判定与「变化可回溯」机制完全不变。</div>
+        <div className="hint">共 {COATS[pet.species].length} 种花色。切换花色只改变外观，骨骼动作、状态判定与「变化可回溯」机制完全不变；卡通立绘未内置的花色会自动切到矢量骨骼查看。</div>
       </div>
       <div className="card">
         <div className="pose-gallery">

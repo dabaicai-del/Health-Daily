@@ -98,6 +98,51 @@ function SpriteDecor({ decorations }: { decorations: string[] }) {
   )
 }
 
+/** 异常态：柔和眼窝阴影 + 接近毛色的上眼睑，压住上半只眼，保留一点睁眼感。 */
+function SpriteTiredFace({ tone }: { tone: string }) {
+  return (
+    <svg className="sprite-tired-face" viewBox="0 0 1024 1024" aria-hidden="true">
+      <defs>
+        <filter id="sprite-tired-blur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="20" />
+        </filter>
+        <filter id="sprite-lid-soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3" />
+        </filter>
+      </defs>
+      <g filter="url(#sprite-tired-blur)" fill="#4a2f1e" opacity="0.22">
+        <ellipse cx="350" cy="348" rx="108" ry="58" />
+        <ellipse cx="674" cy="348" rx="108" ry="58" />
+      </g>
+      <g filter="url(#sprite-lid-soft)" fill={tone} opacity="0.86">
+        <path d="M290 382 A75 82 0 0 1 440 382 L440 404 L290 404 Z" />
+        <path d="M599 382 A75 82 0 0 1 749 382 L749 404 L599 404 Z" />
+      </g>
+      <g fill="none" stroke="#4a2f1e" strokeLinecap="round">
+        <path d="M290 404 Q365 420 440 404" strokeWidth="4" opacity="0.34" />
+        <path d="M599 404 Q674 420 749 404" strokeWidth="4" opacity="0.34" />
+        <path d="M298 478 Q350 494 402 478" strokeWidth="3.5" opacity="0.2" />
+        <path d="M622 478 Q674 494 726 478" strokeWidth="3.5" opacity="0.2" />
+      </g>
+    </svg>
+  )
+}
+
+/** 玩耍态的逗猫棒：悬在画面上方，不随猫的跳跃一起动，读起来像有人在外面逗。 */
+function SpritePlayTeaser() {
+  return (
+    <svg className="sprite-teaser" viewBox="0 0 120 120" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M106 8 84 54" strokeWidth="2" />
+        <path d="M84 54c-5 8-10 13-18 18" strokeWidth="1" strokeDasharray="2 3" />
+        <path d="M66 72c-7-5-14 1-11 9 3 7 12 6 15-1Z" strokeWidth="1.2" fill="currentColor" fillOpacity="0.18" />
+        <path d="M61 73l-5 3M63 77l-5 3M65 81l-4 2" strokeWidth="0.8" opacity="0.55" />
+        <circle cx="110" cy="5" r="3" fill="currentColor" stroke="none" />
+      </g>
+    </svg>
+  )
+}
+
 export function AvatarSprite({ state, species = 'cat', decorations = [], size = 240, skin }: AvatarSpriteProps) {
   // 皮肤只决定"长什么样"，骨架与状态由 props 决定，两者互不影响。
   const activeSkin = skin ?? BUILTIN_SKINS[species]
@@ -124,11 +169,32 @@ export function AvatarSprite({ state, species = 'cat', decorations = [], size = 
           />
           <img className="sprite-layer sp-body" src={`/avatars/rig/${prefix}-body.png`} alt="" draggable={false} />
           <img className="sprite-layer sp-head" src={`/avatars/rig/${prefix}-head.png`} alt="" draggable={false} />
+          {state === 'abnormal' && species === 'cat' && prefix.startsWith('pokemon-') && (
+            <SpriteTiredFace tone={prefix === 'pokemon-calico' ? '#ded0b8' : '#c99a6c'} />
+          )}
           <SpriteDecor decorations={decorations} />
           {state === 'sleeping' && <div className="sprite-zzz">z z z</div>}
-          {(state === 'alert' || state === 'abnormal') && <div className="sprite-ring" />}
+          {state === 'eating' && (
+            <div className="sprite-bowl" aria-hidden="true">
+              <svg viewBox="0 0 40 30">
+                <path d="M4 12h32l-4 13H8Z" fill="currentColor" opacity=".16" />
+                <path d="M4 12h32l-4 13H8Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                <path d="M11 12c0-6 18-6 18 0" fill="none" stroke="currentColor" strokeWidth="2" />
+                <circle cx="16" cy="8" r="2" fill="currentColor" />
+                <circle cx="21" cy="6" r="1.6" fill="currentColor" />
+                <circle cx="26" cy="9" r="1.8" fill="currentColor" />
+              </svg>
+            </div>
+          )}
+          {(state === 'alert' || state === 'abnormal') && (
+            <>
+              <div className={`sprite-ring is-${state}`} />
+              <div className={`sprite-state-mark is-${state}`} aria-hidden="true">!</div>
+            </>
+          )}
           {state === 'playing' && <div className="sprite-spark" aria-hidden="true">✦ ✧</div>}
         </div>
+        {state === 'playing' && species === 'cat' && <SpritePlayTeaser />}
       </div>
       <div className="rig-badge">{label} · {STATE_LABEL[state]}</div>
     </div>

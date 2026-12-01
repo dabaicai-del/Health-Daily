@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, QualityInsights, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
+import { EmptyState } from '../components/EmptyArt'
 
 const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
   { value: 'drinking', label: '饮水' },
@@ -320,7 +321,13 @@ export default function Events() {
         <h2 className="section-title">今日事件</h2>
         <div className="card" style={{ padding: 0 }}>
           {historyError && <div className="empty">事件记录读取失败。<button className="text-action" onClick={loadHistory}>重新读取</button></div>}
-          {!historyError && history.length === 0 && <div className="empty">还没有事件。触发一次识别即可看到。</div>}
+          {!historyError && history.length === 0 && (
+            <EmptyState
+              kind="events"
+              title="还没有事件"
+              description="触发一次行为识别，今天看到的动作会按时间收进这里。"
+            />
+          )}
           {history.map((item) => (
             <div className="reminder" key={item.event_id}>
               <div className="reminder-main">

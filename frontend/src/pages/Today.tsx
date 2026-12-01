@@ -4,6 +4,7 @@ import type { CareAdvice, DetectedEvent, PetLine, TodayData, TomorrowAdjustment 
 import { AvatarSprite, type AvatarSkin } from '../components/AvatarSprite'
 import { LiveCamera } from '../components/LiveCamera'
 import { Privacy, Toast } from '../components/Common'
+import { EmptyState } from '../components/EmptyArt'
 
 const SOURCE_LABEL: Record<string, string> = { dji: '大疆摄像头', video: '本地视频', simulated: '模拟事件' }
 const SKIN_KEY = 'pet_care_custom_skin'
@@ -143,7 +144,7 @@ export default function Today() {
             skin={customSkin}
             size={260}
           />
-          <figcaption>FIG. 01 — 实时状态驱动的虚拟形象</figcaption>
+          <figcaption className="fig-caption">FIG. 01 — 实时状态驱动的虚拟形象</figcaption>
         </figure>
       </section>
 
@@ -167,7 +168,13 @@ export default function Today() {
         </div>
 
         {data.pending_tasks.length === 0 && (
-          <div className="card empty">今天没有待办。可以到「事件」页触发一次识别，或在「任务」页挑一项。</div>
+          <div className="card empty-state-card">
+            <EmptyState
+              kind="tasks"
+              title="今天没有待办"
+              description="可以到「事件」页触发一次识别，或在「任务」页挑一项。"
+            />
+          </div>
         )}
 
         {data.pending_tasks.map((task, index) => {
