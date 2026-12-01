@@ -97,13 +97,27 @@ async function requestRaw<T>(path: string, init: RequestInit = {}): Promise<ApiE
     return fetch(`${BASE}${path}`, { ...init, headers })
   }
 
-  let res = await send(await ensureToken())
+  // 网络断开、开发服务未启动或代理拒绝连接时，fetch 会直接抛 TypeError。
+  // 统一转换为 ApiError，让页面沿用既有 toast/重试逻辑，而不是显示浏览器原生英文异常。
+  const fetchWithMessage = async (accessToken: string): Promise<Response> => {
+    try {
+      return await send(accessToken)
+    } catch (error) {
+      if (error instanceof ApiError) throw error
+      const message = error instanceof TypeError
+        ? '暂时无法连接服务，请检查后端是否启动后重试'
+        : '网络请求失败，请稍后重试'
+      throw new ApiError(503, message, { path })
+    }
+  }
+
+  let res = await fetchWithMessage(await ensureToken())
   /* 本地可能还留着旧版写死的 token（demo-jwt-token-string），而后端已经改成真 JWT。
      遇到 401 就清掉缓存重新登录一次，用户不需要手动清 localStorage。 */
   if (res.status === 401) {
     token = null
     localStorage.removeItem('demo_token')
-    res = await send(await ensureToken())
+    res = await fetchWithMessage(await ensureToken())
   }
   if (!res.ok) {
     /* 后端对 401 / 429 是「HTTP 状态码 + 统一信封」双写：状态码给机器看，
