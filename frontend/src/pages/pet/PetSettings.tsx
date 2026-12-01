@@ -15,6 +15,11 @@ type Props = {
 export function PetSettings({ resetting, onReset }: Props) {
   const theme = useTheme()
 
+  function confirmReset() {
+    if (resetting) return
+    if (window.confirm('将恢复初始档案、积分、任务和演示形象，确定继续吗？')) onReset()
+  }
+
   return (
     <>
       <section className="section">
@@ -25,7 +30,7 @@ export function PetSettings({ resetting, onReset }: Props) {
             宠物档案与虚拟形象可查看、可修改；摄像头画面与视频文件只在本机处理，服务端只保存结构化事件与照护记录。
           </div>
           <div className="reset-demo">
-            <button className="btn-secondary" onClick={onReset} disabled={resetting}>
+            <button className="btn-secondary" onClick={confirmReset} disabled={resetting}>
               {resetting ? '重置中…' : '重置演示数据'}
             </button>
             <span className="hint">恢复初始档案、积分与任务，便于反复演示，无需重启服务。</span>

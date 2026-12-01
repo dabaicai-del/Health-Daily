@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
+import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, QualityInsights, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 
 const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
@@ -22,6 +23,11 @@ const SOURCE_LABEL: Record<SourceKind, string> = {
 const BUCKET_LABEL: Record<string, string> = {
   normal: '常规', watch: '需关注', alert: '需立即处理',
 }
+const CORRECTED_ACTIONS: Partial<Record<BehaviorCode, string[]>> = {
+  drinking: ['care_water_refresh'], eating: ['care_feed'], active: ['care_play'],
+  low_activity: ['care_play', 'care_observe'], scratching: ['care_groom', 'care_observe'],
+  near_hazard: ['care_window_check'], vomiting: ['care_observe'],
+}
 
 export default function Events() {
   const [sources, setSources] = useState<MediaSourcesData | null>(null)
@@ -29,6 +35,7 @@ export default function Events() {
   const [actions, setActions] = useState<CareAction[]>([])
   const [event, setEvent] = useState<DetectedEvent | null>(null)
   const [history, setHistory] = useState<DetectedEvent[]>([])
+  const [quality, setQuality] = useState<QualityInsights | null>(null)
   const [selectedAction, setSelectedAction] = useState<string>('')
   const [corrected, setCorrected] = useState<BehaviorCode | ''>('')
   const [unreliable, setUnreliable] = useState<string | null>(null)
@@ -39,6 +46,8 @@ export default function Events() {
   const [aiNotice, setAiNotice] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
+  const [confirmedTask, setConfirmedTask] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState(false)
 
   const loadSources = useCallback(() => {
     api.mediaSources()
@@ -47,7 +56,11 @@ export default function Events() {
   }, [])
 
   const loadHistory = useCallback(() => {
-    api.eventsToday().then((r) => setHistory(r.items)).catch(() => undefined)
+    setHistoryError(false)
+    api.eventsToday()
+      .then((r) => setHistory(r.items))
+      .catch(() => setHistoryError(true))
+    api.qualityInsights().then(setQuality).catch(() => setQuality(null))
   }, [])
 
   useEffect(() => {
@@ -133,10 +146,12 @@ export default function Events() {
     }
     setBusy(true)
     try {
-      await api.confirmEvent(event.event_id, selectedAction, corrected || undefined)
+      const result = await api.confirmEvent(event.event_id, selectedAction, corrected || undefined)
       setToast(`已生成任务并挂到「${dataLabel(selectedAction)}」，到今日页完成`)
+      setConfirmedTask(result.task.label)
       setEvent(null)
       setCorrected('')
+      await loadHistory()
     } catch (error) {
       setToast(error instanceof Error ? error.message : '确认失败')
     } finally {
@@ -248,7 +263,16 @@ export default function Events() {
 
             <div className="field" style={{ marginTop: 14 }}>
               <label className="dish-meta">如果判定不对，可以纠正</label>
-              <select className="select" value={corrected} onChange={(e) => setCorrected(e.target.value as BehaviorCode | '')}>
+              <select
+                className="select"
+                value={corrected}
+                onChange={(e) => {
+                  const next = e.target.value as BehaviorCode | ''
+                  setCorrected(next)
+                  const recommended = next ? (CORRECTED_ACTIONS[next] ?? []) : event.suggested_action_ids
+                  setSelectedAction(actions.find((a) => recommended.includes(a.action_id))?.action_id ?? '')
+                }}
+              >
                 <option value="">维持原判定</option>
                 {BEHAVIOR_OPTIONS.map((b) => (
                   <option key={b.value} value={b.value}>{b.label}</option>
@@ -260,8 +284,8 @@ export default function Events() {
               <label className="dish-meta">挑一个照护动作</label>
               <div className="chips">
                 {event.suggested_action_ids.length === 0 && <span className="hint">当前行为没有固定映射，请从下方选。</span>}
-                {(event.suggested_action_ids.length > 0
-                  ? actions.filter((a) => event.suggested_action_ids.includes(a.action_id))
+                {((corrected ? (CORRECTED_ACTIONS[corrected] ?? []) : event.suggested_action_ids).length > 0
+                  ? actions.filter((a) => (corrected ? (CORRECTED_ACTIONS[corrected] ?? []) : event.suggested_action_ids).includes(a.action_id))
                   : actions
                 ).map((a) => (
                   <button
@@ -282,10 +306,21 @@ export default function Events() {
         </section>
       )}
 
+      {confirmedTask && !event && (
+        <section className="section" aria-live="polite">
+          <div className="card">
+            <div className="evidence-trace-title">任务已经准备好</div>
+            <div>{confirmedTask}已加入今天的待办，识别结果和复核记录也已保存。</div>
+            <Link className="btn-primary inline-action" to="/" onClick={() => setConfirmedTask(null)}>去完成照护</Link>
+          </div>
+        </section>
+      )}
+
       <section className="section">
         <h2 className="section-title">今日事件</h2>
         <div className="card" style={{ padding: 0 }}>
-          {history.length === 0 && <div className="empty">还没有事件。触发一次识别即可看到。</div>}
+          {historyError && <div className="empty">事件记录读取失败。<button className="text-action" onClick={loadHistory}>重新读取</button></div>}
+          {!historyError && history.length === 0 && <div className="empty">还没有事件。触发一次识别即可看到。</div>}
           {history.map((item) => (
             <div className="reminder" key={item.event_id}>
               <div className="reminder-main">
@@ -293,13 +328,50 @@ export default function Events() {
                   {BEHAVIOR_LABEL[item.behavior_code] ?? item.behavior_code}
                   <span className={`badge${item.bucket === 'alert' ? ' warn' : ''}`}>{BUCKET_LABEL[item.bucket]}</span>
                 </div>
-                <div className="dish-meta">{item.reason}{item.ai_generated && ' · AI 判定'}</div>
+                <div className="dish-meta">
+                  {item.reason}{item.ai_generated && ' · AI 判定'}
+                  {item.corrected_behavior && ` · 主人纠正：${BEHAVIOR_LABEL[item.original_behavior_code ?? 'unknown'] ?? item.original_behavior_code} → ${BEHAVIOR_LABEL[item.corrected_behavior] ?? item.corrected_behavior}`}
+                </div>
               </div>
               <div className="dish-meta">{Math.round(item.confidence * 100)}%</div>
             </div>
           ))}
         </div>
       </section>
+
+      {quality && (
+        <section className="section">
+          <h2 className="section-title">识别质量与产品价值</h2>
+          <div className="card">
+            <div className="chips">
+              <span className="badge">样本 {quality.sample_size}</span>
+              <span className="badge">真实 AI {quality.ai_sample_size}</span>
+              <span className="badge">规则/演示 {quality.simulated_sample_size}</span>
+              <span className="badge">已复核 {quality.reviewed_count}</span>
+              <span className="badge">纠正 {quality.corrected_count}</span>
+            </div>
+            <div className="cover-meta" style={{ marginTop: 14 }}>
+              <div className="cover-stat"><b>{quality.calibrated_accuracy == null ? '—' : `${Math.round(quality.calibrated_accuracy * 100)}%`}</b><span>复核代理准确率</span></div>
+              <div className="cover-stat"><b>{quality.correction_rate == null ? '—' : `${Math.round(quality.correction_rate * 100)}%`}</b><span>主人纠正率</span></div>
+              <div className="cover-stat"><b>{quality.average_confidence == null ? '—' : `${Math.round(quality.average_confidence * 100)}%`}</b><span>AI 平均置信度</span></div>
+            </div>
+            <div className="hint" style={{ marginTop: 10 }}>{quality.notice}</div>
+            {Object.keys(quality.correction_pairs).length > 0 && (
+              <div className="hint" style={{ marginTop: 8 }}>
+                纠正方向：{Object.entries(quality.correction_pairs).map(([pair, count]) => {
+                  const [from, to] = pair.split('->')
+                  return `${BEHAVIOR_LABEL[from] ?? from} → ${BEHAVIOR_LABEL[to] ?? to} ${count} 次`
+                }).join('；')}
+              </div>
+            )}
+            <div className="evidence-trace" style={{ marginTop: 14 }}>
+              <div className="evidence-trace-title">和普通摄像头的区别</div>
+              <div>普通摄像头提供画面与回放；爪讯把画面整理成带依据的事件，允许主人纠正，并把确认结果连到照护任务。</div>
+              <div className="dish-meta" style={{ marginTop: 6 }}>当前可行动事件 {quality.comparison.pawnews.actionable_events} 条 · 已具备回溯链路 {quality.comparison.pawnews.traceability ? '是' : '待产生事件'}</div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
     </>

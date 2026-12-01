@@ -665,6 +665,7 @@ def build_event(
     event = {
         "event_id": f"ev_{STATE['event_counter']}",
         "behavior_code": behavior,
+        "original_behavior_code": behavior,
         "confidence": confidence if confidence is not None else (0.78 if bucket == "alert" else 0.86),
         "bucket": bucket,
         "reason": reason or f"{BEHAVIOR_LABEL[behavior]}：{BEHAVIOR_REASON[behavior]}",
@@ -674,6 +675,9 @@ def build_event(
         "ai_generated": ai_generated,
         "detected_at": now_iso(),
         "suggested_action_ids": BEHAVIOR_TO_ACTIONS[behavior],
+        "reviewed": False,
+        "corrected_behavior": None,
+        "reviewed_at": None,
     }
     STATE["events"].insert(0, event)
     return event
@@ -995,6 +999,11 @@ def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[st
         if corrected not in BEHAVIOR_LABEL:
             return fail(4001, "corrected_behavior 取值不合法")
         event["behavior_code"] = corrected
+        event["corrected_behavior"] = corrected
+        event["suggested_action_ids"] = BEHAVIOR_TO_ACTIONS[corrected]
+
+    event["reviewed"] = True
+    event["reviewed_at"] = now_iso()
 
     # 幂等：同一个事件重复确认（双击、网络重试、前端重放）只应产生一条任务。
     # 否则同一行为会重复入队，完成后还会重复加分，三日验证的计数也会失真。
@@ -1014,6 +1023,62 @@ def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[st
     task = make_task(action_id, reason, event_id, event["bucket"])
     STATE["tasks"].insert(0, task)
     return ok({"task": task, "avatar": avatar_view()})
+
+
+@app.get(API + "/insights/quality")
+def quality_insights() -> dict[str, Any]:
+    """返回可解释的识别质量指标。
+
+    这里不冒充实验室准确率：只有主人复核过的事件才进入分母，
+    「校准准确率」是以主人复核为代理的线上指标；没有复核样本时明确返回 null。
+    """
+    events = list(STATE["events"])
+    reviewed = [e for e in events if e.get("reviewed")]
+    corrected = [e for e in reviewed if e.get("corrected_behavior")]
+    correction_pairs: dict[str, int] = {}
+    for event in corrected:
+        pair = f"{event.get('original_behavior_code', event['behavior_code'])}->{event['corrected_behavior']}"
+        correction_pairs[pair] = correction_pairs.get(pair, 0) + 1
+    total = len(events)
+    reliable = [e for e in events if float(e.get("confidence", 0)) >= 0.5]
+    accuracy = (len(reviewed) - len(corrected)) / len(reviewed) if reviewed else None
+    correction_rate = len(corrected) / len(reviewed) if reviewed else None
+    ai_events = [e for e in events if e.get("ai_generated")]
+    avg_confidence = (
+        sum(float(e.get("confidence", 0)) for e in ai_events) / len(ai_events)
+        if ai_events else None
+    )
+    linked_event_ids = {
+        task.get("source_event_id") for task in STATE["tasks"] if task.get("source_event_id")
+    }
+    return ok({
+        "sample_size": total,
+        "reviewed_count": len(reviewed),
+        "corrected_count": len(corrected),
+        "correction_pairs": correction_pairs,
+        "reliable_count": len(reliable),
+        "ai_sample_size": len(ai_events),
+        "simulated_sample_size": total - len(ai_events),
+        "calibrated_accuracy": round(accuracy, 3) if accuracy is not None else None,
+        "correction_rate": round(correction_rate, 3) if correction_rate is not None else None,
+        "average_confidence": round(avg_confidence, 3) if avg_confidence is not None else None,
+        "accuracy_label": "主人复核代理准确率",
+        "notice": "准确率以主人复核结果为代理，不等同于医学或实验室准确率；样本越多越有参考价值。",
+        "comparison": {
+            "camera_only": {
+                "label": "普通摄像头",
+                "actionable_events": 0,
+                "traceability": 0,
+                "description": "提供画面与回放，不把行为整理成可执行任务。",
+            },
+            "pawnews": {
+                "label": "爪讯",
+                "actionable_events": len([e for e in events if e["event_id"] in linked_event_ids]),
+                "traceability": 1 if linked_event_ids else 0,
+                "description": "事件带依据、可被主人纠正，并能回溯到照护任务。",
+            },
+        },
+    })
 
 
 @app.get(API + "/tasks/recommend")

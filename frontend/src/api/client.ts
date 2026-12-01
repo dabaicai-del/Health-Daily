@@ -32,6 +32,7 @@ import type {
   TodayData,
   TomorrowAdjustment,
   VerdictResult,
+  QualityInsights,
 } from './types'
 import { MockApiError, mockApi } from './mock'
 
@@ -306,6 +307,10 @@ export const api = {
 
   eventsToday(): Promise<{ date: string; items: DetectedEvent[] }> {
     return USE_MOCK ? mockApi.eventsToday() : request(`/events/today?date=${businessToday()}`)
+  },
+
+  qualityInsights(): Promise<QualityInsights> {
+    return USE_MOCK ? mockApi.qualityInsights() : request<QualityInsights>('/insights/quality')
   },
 
   confirmEvent(

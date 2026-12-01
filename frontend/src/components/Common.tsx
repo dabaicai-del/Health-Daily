@@ -24,12 +24,13 @@ interface ToastProps {
 }
 
 export function Toast({ message, onDone }: ToastProps) {
+  const duration = Math.max(2600, Math.min(7000, 1200 + message.length * 55))
   useEffect(() => {
-    const timer = setTimeout(onDone, 1800)
+    const timer = setTimeout(onDone, duration)
     return () => clearTimeout(timer)
-  }, [message, onDone])
+  }, [duration, onDone])
 
-  return <div className="toast">{message}</div>
+  return <div className="toast" role="status" aria-live="polite"><span>{message}</span><button type="button" className="toast-close" onClick={onDone} aria-label="关闭提示">×</button></div>
 }
 
 /** 姿态图集：正面/侧面/背面/舔毛/转圈/睡眠。

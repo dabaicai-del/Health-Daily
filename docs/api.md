@@ -309,6 +309,8 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 `GET /events/today` → `data: {date: string, items: DetectedEvent[]}`
 
+`GET /insights/quality` → `data: {sample_size, ai_sample_size, simulated_sample_size, reviewed_count, corrected_count, correction_pairs, reliable_count, calibrated_accuracy, correction_rate, average_confidence, accuracy_label, notice, comparison}`。其中 `correction_pairs` 记录如 `drinking->eating` 的纠正方向；`average_confidence` 只统计真实 AI 事件，不混入规则/演示事件；`calibrated_accuracy` 是以主人复核为代理的线上指标，不等同于实验室准确率；没有对应样本时返回 `null`。
+
 `GET /tasks/recommend` → `data: {date, basis, options: Task[]}`。`options` 长度为 2–3，先过滤再排序；本接口绝不打开摄像头。
 
 `POST /tasks/{task_id}/complete` 请求体 `{duration_sec?: number, simulated?: boolean}`。

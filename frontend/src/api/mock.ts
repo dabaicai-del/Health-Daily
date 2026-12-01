@@ -330,6 +330,7 @@ export const mockApi = {
     const event: DetectedEvent = {
       event_id: `ev_${store.eventCounter}`,
       behavior_code: behavior,
+      original_behavior_code: behavior,
       confidence: bucket === 'alert' ? 0.78 : 0.86,
       bucket,
       reason: `${BEHAVIOR_LABEL[behavior]}：${BEHAVIOR_REASON[behavior]}`,
@@ -339,6 +340,9 @@ export const mockApi = {
       ai_generated: false,
       detected_at: new Date().toISOString(),
       suggested_action_ids: BEHAVIOR_TO_ACTIONS[behavior],
+      reviewed: false,
+      corrected_behavior: null,
+      reviewed_at: null,
     }
     store.events.unshift(event)
     return delay({
@@ -504,6 +508,39 @@ export const mockApi = {
     return delay({ date: todayStr(), items: store.events.filter((e) => dayOf(e.detected_at) === todayStr()) })
   },
 
+  qualityInsights(): Promise<import('./types').QualityInsights> {
+    const reviewed = store.events.filter((e) => e.reviewed)
+    const corrected = reviewed.filter((e) => e.corrected_behavior)
+    const accuracy = reviewed.length ? (reviewed.length - corrected.length) / reviewed.length : null
+    const correctionPairs = corrected.reduce<Record<string, number>>((pairs, event) => {
+      const key = `${event.original_behavior_code ?? event.behavior_code}->${event.corrected_behavior}`
+      pairs[key] = (pairs[key] ?? 0) + 1
+      return pairs
+    }, {})
+    const linkedEventIds = new Set(store.tasks.map((task) => task.source_event_id).filter(Boolean))
+    return delay({
+      sample_size: store.events.length,
+      reviewed_count: reviewed.length,
+      corrected_count: corrected.length,
+      correction_pairs: correctionPairs,
+      reliable_count: store.events.filter((e) => e.confidence >= 0.5).length,
+      ai_sample_size: store.events.filter((e) => e.ai_generated).length,
+      simulated_sample_size: store.events.filter((e) => !e.ai_generated).length,
+      calibrated_accuracy: accuracy,
+      correction_rate: reviewed.length ? corrected.length / reviewed.length : null,
+      average_confidence: (() => {
+        const aiEvents = store.events.filter((e) => e.ai_generated)
+        return aiEvents.length ? aiEvents.reduce((s, e) => s + e.confidence, 0) / aiEvents.length : null
+      })(),
+      accuracy_label: '主人复核代理准确率',
+      notice: '准确率以主人复核结果为代理，不等同于医学或实验室准确率；样本越多越有参考价值。',
+      comparison: {
+        camera_only: { label: '普通摄像头', actionable_events: 0, traceability: 0, description: '提供画面与回放，不把行为整理成可执行任务。' },
+        pawnews: { label: '爪讯', actionable_events: store.events.filter((e) => linkedEventIds.has(e.event_id)).length, traceability: linkedEventIds.size ? 1 : 0, description: '事件带依据、可被主人纠正，并能回溯到照护任务。' },
+      },
+    })
+  },
+
   confirmEvent(
     eventId: string,
     actionId: string,
@@ -511,7 +548,15 @@ export const mockApi = {
   ): Promise<ConfirmResult> {
     const event = store.events.find((e) => e.event_id === eventId)
     if (!event) throw new Error('找不到该事件')
-    if (correctedBehavior) event.behavior_code = correctedBehavior
+    if (correctedBehavior) {
+      event.behavior_code = correctedBehavior
+      event.corrected_behavior = correctedBehavior
+      event.suggested_action_ids = BEHAVIOR_TO_ACTIONS[correctedBehavior]
+    }
+    event.reviewed = true
+    event.reviewed_at = new Date().toISOString()
+    const existing = store.tasks.find((t) => t.source_event_id === eventId)
+    if (existing) return delay({ task: existing, avatar: { ...store.avatar }, reused: true })
     const action = actionById(actionId)
     const task = makeTask(
       action.action_id,

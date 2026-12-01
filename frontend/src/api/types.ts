@@ -79,6 +79,7 @@ export interface MediaSourcesData {
 export interface DetectedEvent {
   event_id: string
   behavior_code: BehaviorCode
+  original_behavior_code?: BehaviorCode
   confidence: number
   bucket: Bucket
   reason: string
@@ -89,6 +90,28 @@ export interface DetectedEvent {
   ai_generated?: boolean
   detected_at: string
   suggested_action_ids: string[]
+  reviewed?: boolean
+  corrected_behavior?: BehaviorCode | null
+  reviewed_at?: string | null
+}
+
+export interface QualityInsights {
+  sample_size: number
+  reviewed_count: number
+  corrected_count: number
+  correction_pairs: Record<string, number>
+  reliable_count: number
+  ai_sample_size: number
+  simulated_sample_size: number
+  calibrated_accuracy: number | null
+  correction_rate: number | null
+  average_confidence: number | null
+  accuracy_label: string
+  notice: string
+  comparison: {
+    camera_only: { label: string; actionable_events: number; traceability: number; description: string }
+    pawnews: { label: string; actionable_events: number; traceability: number; description: string }
+  }
 }
 
 export interface Task {

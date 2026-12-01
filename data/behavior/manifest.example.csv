@@ -1,0 +1,2 @@
+sample_id,path,label,group_id,species,source_url,license,reviewed
+example_001,raw/example/drinking/001.mp4,drinking,pet_example,cat,https://example.invalid/video,CC-BY-4.0,true

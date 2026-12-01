@@ -27,20 +27,24 @@ export default function Today() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [customSkin] = useState<AvatarSkin | null>(loadCustomSkin)
+  const [loadError, setLoadError] = useState(false)
 
   const load = useCallback(async () => {
-    const today = await api.today()
-    setData(today)
-    const [list, adjustment, careAdvice, petLine] = await Promise.all([
-      api.eventsToday(),
-      api.tomorrow(),
-      api.careAdvice(),
-      api.petLine(),
-    ])
-    setEvents(list.items)
-    setTomorrow(adjustment)
-    setAdvice(careAdvice)
-    setLine(petLine)
+    setLoadError(false)
+    try {
+      const today = await api.today()
+      setData(today)
+      const [list, adjustment, careAdvice, petLine] = await Promise.allSettled([
+        api.eventsToday(), api.tomorrow(), api.careAdvice(), api.petLine(),
+      ])
+      setEvents(list.status === 'fulfilled' ? list.value.items : [])
+      setTomorrow(adjustment.status === 'fulfilled' ? adjustment.value : null)
+      setAdvice(careAdvice.status === 'fulfilled' ? careAdvice.value : null)
+      setLine(petLine.status === 'fulfilled' ? petLine.value : null)
+    } catch (error) {
+      setLoadError(true)
+      throw error
+    }
   }, [])
 
   useEffect(() => {
@@ -65,7 +69,16 @@ export default function Today() {
     }
   }
 
-  if (!data) return <div className="empty">正在读取今天的数据…</div>
+  if (!data && loadError) return (
+    <section className="section">
+      <div className="card">
+        <div className="empty">今天的数据暂时没能读出来。</div>
+        <div className="hint" style={{ marginTop: 8 }}>可能是后端还在启动，也可能是网络短暂中断。</div>
+        <button className="btn-secondary" style={{ marginTop: 12 }} onClick={() => load().catch(() => setToast('重试失败，请检查后端'))}>重新读取</button>
+      </div>
+    </section>
+  )
+  if (!data) return <div className="empty" aria-live="polite">正在读取今天的数据…</div>
 
   const avatar = data.avatar
   const affectionPercent = Math.max(0, Math.min(100, avatar.affection))

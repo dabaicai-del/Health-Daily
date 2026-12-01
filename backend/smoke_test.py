@@ -98,6 +98,20 @@ def main() -> int:
         t1 = r1["data"]["task"]["task_id"]
         t2 = r2["data"]["task"]["task_id"]
         check("同一事件重复确认复用同一任务", t1 == t2, f"{t1} vs {t2}")
+        quality = call(base, "/insights/quality")["data"]
+        check("复核后质量指标计入样本", quality["reviewed_count"] == 1, str(quality)[:100])
+        check("未纠正事件的代理准确率为 100%", quality["calibrated_accuracy"] == 1.0, str(quality)[:100])
+        check("已确认事件进入可行动统计",
+              quality["comparison"]["pawnews"]["actionable_events"] == 1,
+              str(quality["comparison"]["pawnews"]))
+        corrected_event = call(base, "/events/detect", "POST", {"hint": "drinking"})["data"]
+        call(base, f'/events/{corrected_event["event_id"]}/confirm', "POST", {
+            "action_id": "care_litter", "corrected_behavior": "eating",
+        })
+        corrected_quality = call(base, "/insights/quality")["data"]
+        check("纠正保留原判定并统计方向",
+              corrected_quality["correction_pairs"].get("drinking->eating") == 1,
+              str(corrected_quality.get("correction_pairs")))
 
     print("== 4. 任务完成只结算一次 ==")
     before = call(base, "/avatar")["data"]
@@ -128,8 +142,12 @@ def main() -> int:
 
     print("== 6. 采纳幂等 ==")
     if ids:
-        a1 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": ids[0], "reason": "冒烟测试"})
-        a2 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": ids[0], "reason": "重复采纳"})
+        pending_ids = {t["action_id"] for t in call(base, "/today")["data"]["pending_tasks"]}
+        adopt_id = next((aid for aid in ids if aid not in pending_ids), None)
+        if adopt_id is None:
+            adopt_id = next(aid for aid in lib if aid not in pending_ids)
+        a1 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": adopt_id, "reason": "冒烟测试"})
+        a2 = call(base, "/ai/task-plan/adopt", "POST", {"action_id": adopt_id, "reason": "重复采纳"})
         check("首次采纳新建", a1["data"]["reused"] is False, str(a1["data"].get("reused")))
         check("重复采纳复用", a2["data"]["reused"] is True, str(a2["data"].get("reused")))
 

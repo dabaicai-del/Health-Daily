@@ -40,9 +40,13 @@ export default function Tasks() {
   async function loadPlan() {
     setPlanBusy(true)
     try {
-      setPlan(await api.taskPlan())
+      const [next, today] = await Promise.all([api.taskPlan(), api.today()])
+      setPlan(next)
+      setPlanned(today.pending_tasks.map((task) => task.action_id))
+      setOptions(today.pending_tasks)
+      setExpanded(null)
     } catch (error) {
-      setToast(error instanceof Error ? error.message : '生成建议失败')
+      setToast(error instanceof Error ? error.message : '生成建议失败，请稍后重试')
     } finally {
       setPlanBusy(false)
     }

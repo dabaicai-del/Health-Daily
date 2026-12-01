@@ -22,10 +22,14 @@ export default function Schedule() {
   const [plan, setPlan] = useState<PlanToday | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
+  const [loadError, setLoadError] = useState(false)
 
-  useEffect(() => {
-    api.plansToday().then(setPlan).catch(() => undefined)
-  }, [])
+  const loadPlan = () => {
+    setLoadError(false)
+    api.plansToday().then(setPlan).catch(() => setLoadError(true))
+  }
+
+  useEffect(() => { loadPlan() }, [])
 
   function toggle(preset: ScheduleItem) {
     setItems((prev) =>
@@ -76,6 +80,14 @@ export default function Schedule() {
           </button>
         </div>
       </section>
+
+      {loadError && !plan && (
+        <section className="section"><div className="card">
+          <div className="empty">今天的计划暂时没能读出来。</div>
+          <div className="hint" style={{ marginTop: 8 }}>已有安排不会丢失，可以重新读取。</div>
+          <button className="btn-secondary" style={{ marginTop: 12 }} onClick={loadPlan}>重新读取</button>
+        </div></section>
+      )}
 
       {plan && (
         <section className="section">

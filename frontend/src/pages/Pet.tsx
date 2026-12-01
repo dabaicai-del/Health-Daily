@@ -32,11 +32,15 @@ export default function Pet() {
   })
   const [resetting, setResetting] = useState(false)
   const [resetToken, setResetToken] = useState(0)
+  const [loadError, setLoadError] = useState(false)
 
   const load = () => {
-    api.pet().then(setPet).catch(() => undefined)
-    api.avatar().then(setAvatar).catch(() => undefined)
-    api.today().then((t) => setPrivacy(t.privacy)).catch(() => undefined)
+    setLoadError(false)
+    Promise.all([api.pet(), api.avatar()]).then(([nextPet, nextAvatar]) => {
+      setPet(nextPet)
+      setAvatar(nextAvatar)
+      api.today().then((today) => setPrivacy(today.privacy)).catch(() => setPrivacy(null))
+    }).catch(() => setLoadError(true))
   }
 
   useEffect(() => { load() }, [])
@@ -137,7 +141,12 @@ export default function Pet() {
     }
   }
 
-  if (!pet || !avatar) return <div className="empty">正在读取…</div>
+  if ((!pet || !avatar) && loadError) return <section className="section"><div className="card">
+    <div className="empty">宠物档案暂时没能读出来。</div>
+    <div className="hint" style={{ marginTop: 8 }}>请确认后端已启动，再重试一次。</div>
+    <button className="btn-secondary" style={{ marginTop: 12 }} onClick={load}>重新读取</button>
+  </div></section>
+  if (!pet || !avatar) return <div className="empty" aria-live="polite">正在读取…</div>
 
   return (
     <>

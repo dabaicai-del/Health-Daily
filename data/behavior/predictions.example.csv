@@ -1,0 +1,6 @@
+sample_id,true_label,predicted_label,confidence
+1,drinking,drinking,0.92
+2,eating,eating,0.88
+3,active,active,0.80
+4,low_activity,active,0.55
+5,scratching,scratching,0.76
