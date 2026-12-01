@@ -22,15 +22,18 @@
   --accent-ink: #8c1c32;
   --accent-soft: rgba(179, 39, 65, 0.08);
   --accent-line: rgba(179, 39, 65, 0.4);
+  --accent-on-ink: #e8748a; /* 深墨绿头条上的强调编号 */
+  --ambient-ink: rgba(28, 51, 43, 0.09);
+  --ambient-accent: rgba(179, 39, 65, 0.055);
   --warn: #a4542f;
-  --warn-soft: rgba(164, 84, 47, 0.1);
+  --warn-soft: rgba(164, 84, 47, 0.08); /* 徽章小字在 soft 底上仍 ≥ 4.5:1 */
   --info: #4d6a68;
   --info-soft: rgba(77, 106, 104, 0.1);
   --info-ink: #3f5b59;
   --on-accent: #fff8f2;
   --on-ink: #f3ede1;
 
-  --text-faint: #6d7a72;
+  --text-faint: #626e65;    /* 4.57:1；原 #6d7a72 为 3.85:1 */
   --track: #e5dfd1;
   --media-bg: #ebe5d8;
   --input-bg: #fffdf8;
@@ -84,6 +87,9 @@
   --accent-ink: #f7aebd;
   --accent-soft: rgba(239, 139, 160, 0.14);
   --accent-line: rgba(239, 139, 160, 0.5);
+  --accent-on-ink: #8c1c32; /* 深色主题头条翻为浅纸底，编号改用深绛绯 */
+  --ambient-ink: rgba(120, 170, 145, 0.08);
+  --ambient-accent: rgba(239, 139, 160, 0.06);
   --warn: #e79a70;
   --warn-soft: rgba(231, 154, 112, 0.14);
   --info: #9dbcb5;
@@ -115,6 +121,7 @@
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
 }
+/* B 熔岩 / 深灰绿：暖白纸底 + 深灰绿主色 + 熔岩红提醒；深色为低光映射。 */
 :root[data-palette='b'] {
   color-scheme: light;
 
@@ -131,11 +138,14 @@
   --accent-ink: #00544b;
   --accent-soft: rgba(0, 61, 55, 0.08);
   --accent-line: rgba(0, 61, 55, 0.4);
-  --warn: #c43b38;          /* 4.57:1（原 #EB4743 为 3.34:1） */
-  --warn-soft: rgba(196, 59, 56, 0.1);
-  --warn-ink: #8f2b28;
+  --accent-on-ink: #9be3d3; /* 深灰绿头条上的薄荷编号，8.31:1 */
+  --ambient-ink: rgba(0, 61, 55, 0.08);
+  --ambient-accent: rgba(235, 71, 67, 0.05);
+  --warn: #b33532;          /* 5.31:1；压深后 11px 徽章在 soft 底上也过 4.5:1 */
+  --warn-soft: rgba(179, 53, 50, 0.1);
+  --warn-ink: #7f2421;
   --info: #7a938c;          /* 只作 2px 左边线，不承载文字 */
-  --info-soft: rgba(122, 147, 140, 0.12);
+  --info-soft: rgba(122, 147, 140, 0.08);
   --info-ink: #586a65;      /* 5.03:1 */
   --on-accent: #fbf7f0;
   --on-ink: #f3ede1;
@@ -179,6 +189,9 @@
   --accent-ink: #9be3d3;
   --accent-soft: rgba(111, 211, 192, 0.14);
   --accent-line: rgba(111, 211, 192, 0.5);
+  --accent-on-ink: #00544b; /* 浅纸头条上的深绿编号，7.33:1 */
+  --ambient-ink: rgba(111, 211, 192, 0.08);
+  --ambient-accent: rgba(232, 139, 110, 0.05);
   --warn: #e88b6e;
   --warn-soft: rgba(232, 139, 110, 0.14);
   --warn-ink: #e88b6e;
@@ -210,6 +223,7 @@
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
 }
+/* C 雾霭蓝 / 柔柠黄：冷调纸白 + 雾霭蓝主色 + 柔柠黄作微量点缀；深色为低光映射。 */
 :root[data-palette='c'] {
   color-scheme: light;
 
@@ -226,11 +240,14 @@
   --accent-ink: #3d5573;
   --accent-soft: rgba(79, 107, 149, 0.1);
   --accent-line: rgba(79, 107, 149, 0.42);
-  --warn: #8f692b;          /* 4.60:1（原 #C9943C 为 2.49:1） */
-  --warn-soft: rgba(143, 105, 43, 0.12);
-  --warn-ink: #79551a;
+  --accent-on-ink: #a9c4e6; /* 深蓝墨头条上的雾霭蓝编号，6.27:1 */
+  --ambient-ink: rgba(79, 107, 149, 0.08);
+  --ambient-accent: rgba(249, 215, 124, 0.1);
+  --warn: #7e5a20;          /* 5.76:1；压深后 11px 徽章在 soft 底上也过 4.5:1 */
+  --warn-soft: rgba(126, 90, 32, 0.12);
+  --warn-ink: #684812;
   --info: #9cb4cc;          /* 浅雾霭蓝：色块 / 左边线 */
-  --info-soft: rgba(156, 180, 204, 0.16);
+  --info-soft: rgba(156, 180, 204, 0.08);
   --info-ink: #4c6b87;      /* 5.16:1 */
   --on-accent: #fbfaf5;
   --on-ink: #f5f3ea;
@@ -274,6 +291,9 @@
   --accent-ink: #a9c4e6;
   --accent-soft: rgba(143, 176, 220, 0.14);
   --accent-line: rgba(143, 176, 220, 0.5);
+  --accent-on-ink: #3d5573; /* 浅纸头条上的深蓝编号，6.58:1 */
+  --ambient-ink: rgba(143, 176, 220, 0.08);
+  --ambient-accent: rgba(217, 164, 92, 0.06);
   --warn: #d9a45c;          /* 柔柠黄转向低光的琥珀 */
   --warn-soft: rgba(217, 164, 92, 0.14);
   --warn-ink: #d9a45c;
@@ -331,8 +351,8 @@ body::before {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(48rem 32rem at -8% -6%, rgba(28, 51, 43, 0.09), transparent 62%),
-    radial-gradient(40rem 30rem at 108% 4%, rgba(179, 39, 65, 0.055), transparent 58%);
+    radial-gradient(48rem 32rem at -8% -6%, var(--ambient-ink), transparent 62%),
+    radial-gradient(40rem 30rem at 108% 4%, var(--ambient-accent), transparent 58%);
 }
 body::after {
   content: '';
@@ -343,12 +363,6 @@ body::after {
   opacity: 0.055;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-:root[data-theme='dark'] body::before {
-  background:
-    radial-gradient(48rem 32rem at -8% -6%, rgba(120, 170, 145, 0.08), transparent 62%),
-    radial-gradient(40rem 30rem at 108% 4%, rgba(239, 139, 160, 0.06), transparent 58%);
-}
-
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
@@ -415,8 +429,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   content: 'Vol. 01 / ';
   color: var(--accent);
 }
+.masthead-mark {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  padding: 0 12px;
+  color: var(--accent);
+  background: var(--bg);
+  line-height: 0;
+  z-index: 1;
+}
+.masthead-mark svg {
+  display: block;
+  width: 64px;
+  height: 12px;
+}
+.masthead-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+.masthead-mark circle {
+  fill: currentColor;
+  stroke: none;
+}
 
-.page { padding: 0; }
+.page { padding: 0; counter-reset: section; }
 
 /* 换页进入动画：App.tsx 用 pathname 作 key，每次换页重新触发 */
 @keyframes page-enter {
@@ -438,6 +477,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   letter-spacing: 0.18em;
   color: var(--ink);
   margin: 0 0 16px;
+  counter-increment: section;
+}
+.section-title::before {
+  content: counter(section, decimal-leading-zero);
+  flex: 0 0 auto;
+  padding-right: 10px;
+  border-right: 0.5px solid var(--accent-line);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent);
 }
 .section-title::after {
   content: '';
@@ -835,6 +886,50 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   text-align: center;
   color: var(--text-sub);
   font-size: 13px;
+}
+
+/* 空态：纸面线稿 + 短说明，不做卡通贴纸 */
+.empty-state-card { padding: 0; }
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 18px;
+  text-align: left;
+}
+.empty-state-art {
+  flex: 0 0 150px;
+  color: var(--text-sub);
+}
+.empty-art-svg {
+  display: block;
+  width: 150px;
+  height: 100px;
+  overflow: visible;
+}
+.empty-art-dot {
+  fill: var(--accent);
+  stroke: none;
+}
+.empty-state-art .fig-caption {
+  justify-content: flex-start;
+  margin-top: 6px;
+}
+.empty-state-copy { min-width: 0; }
+.empty-state-title {
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.empty-state-desc {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-sub);
 }
 
 /* ---------- 时间轴 ---------- */
@@ -1362,7 +1457,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .coat-heading {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-soft);
+  color: var(--text-sub);
   margin-bottom: 10px;
 }
 
@@ -1397,9 +1492,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   50% { transform: rotate(2deg) translateY(1px); }
 }
 /* 状态动作 */
+.rig-open-mouth { transform-box: fill-box; transform-origin: 50% 18%; }
+.rig-eating .rig-open-mouth { animation: rig-mouth-chew 1.1s ease-in-out infinite; }
+@keyframes rig-mouth-chew {
+  0%, 100% { transform: scaleY(1); }
+  50%      { transform: scaleY(0.82); }
+}
 @keyframes rig-head-nod {
-  0%, 100% { transform: rotate(0) translateY(0); }
-  50% { transform: rotate(7deg) translateY(9px); }
+  0%, 100% { transform: rotate(4deg) translateY(6px); }
+  50% { transform: rotate(10deg) translateY(13px); }
 }
 @keyframes rig-tongue-lick {
   0%, 40%, 100% { transform: scaleY(0); }
@@ -1407,18 +1508,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 @keyframes rig-hop {
   0%, 100% { transform: translateY(0) scale(1); }
-  30% { transform: translateY(-18px) scale(0.97, 1.04); }
+  30% { transform: translateY(-24px) scale(0.97, 1.04); }
   55% { transform: translateY(0) scale(1.05, 0.95); }
-  72% { transform: translateY(-7px) scale(0.99, 1.01); }
+  72% { transform: translateY(-10px) scale(0.99, 1.01); }
 }
 @keyframes rig-shiver {
   0%, 100% { transform: translateX(0) rotate(0); }
-  25% { transform: translateX(-2.5px) rotate(-0.6deg); }
-  75% { transform: translateX(2.5px) rotate(0.6deg); }
+  25% { transform: translateX(-4px) rotate(-1deg); }
+  75% { transform: translateX(4px) rotate(1deg); }
 }
 @keyframes rig-alert-up {
   0%, 100% { transform: translateY(0) rotate(0); }
-  50% { transform: translateY(-4px) rotate(-1deg); }
+  50% { transform: translateY(-7px) rotate(-1.8deg); }
 }
 
 /* idle：呼吸 + 摇尾 + 眨眼 + 抖耳 + 头部微倾 */
@@ -1450,8 +1551,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .rig-alert .rig-eyes { animation: rig-blink 8s ease-in-out infinite; }
 /* abnormal：发抖 + 尾低垂 + 闭半眼 */
 .rig-abnormal .rig-all { animation: rig-shiver 0.55s ease-in-out infinite; }
+.rig-abnormal svg { filter: saturate(0.55) brightness(0.96); }
 .rig-abnormal .rig-tail { transform: rotate(-14deg); }
-.rig-abnormal .rig-eyes { transform: scaleY(0.5); }
+.rig-abnormal .rig-eyes { transform: scaleY(0.38); opacity: 0.88; filter: saturate(0.35); }
+
+/* 静态姿态：动画之外再给一个能停住读懂的体态，截图与 reduced-motion 下也成立 */
+.rig-playing .rig-paw { transform: translateY(-12px) rotate(-4deg); }
+.rig-alert .rig-ear-l { transform: rotate(-12deg) translateY(-2px); }
+.rig-alert .rig-ear-r { transform: rotate(12deg) translateY(-2px); }
+.rig-alert .rig-paw { transform: translateY(-2px); }
+.rig-abnormal .rig-ear-l { transform: rotate(42deg) translateY(13px); }
+.rig-abnormal .rig-ear-r { transform: rotate(-42deg) translateY(13px); }
+.rig-abnormal .rig-head { transform: rotate(8deg) translateY(11px); }
+.rig-abnormal .rig-body { transform: translateY(8px) scaleY(0.93); }
+.rig-abnormal .rig-paw { transform: translateY(3px); }
+.rig-sleeping .rig-all { transform: rotate(1.5deg) translateX(2px); }
+.rig-sleeping .rig-paw { transform: translateY(4px) scaleY(0.95); }
 
 .avatar-state {
   font-size: 17px;
@@ -1667,12 +1782,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   pointer-events: none;
   z-index: 4;
 }
+.sprite-tired-face {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  pointer-events: none;
+  z-index: 5;
+  transform-origin: 50% 64%;
+}
+.sp-abnormal .sprite-tired-face { transform: rotate(11deg) translateY(5.5%) scaleY(0.96); }
 /* 关节轴心（相对 1024 画布）：尾根、身体底、颈部；
    三层周期互质，避免所有部位像"整块"一样同步摆动。 */
 .sp-tail { transform-origin: 50% 62%; z-index: 1; }
 .sp-body { transform-origin: 50% 96%; z-index: 2; }
 .sp-head { transform-origin: 50% 64%; z-index: 3; }
-.sprite-spark {
+.sprite-spark,
+.rig-spark {
   position: absolute;
   top: 12%;
   right: 6%;
@@ -1682,10 +1808,39 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--accent);
   opacity: 0.8;
   animation: sp-spark 1.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 5;
+}
+.rig-spark { top: 10%; right: 7%; }
+
+/* 玩耍态逗猫棒：悬在右上，轻微摆动；颜色只走 accent */
+.rig-play-teaser {
+  color: var(--accent);
+  transform-box: fill-box;
+  transform-origin: 92% 4%;
+  animation: teaser-sway 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.sprite-teaser {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40%;
+  height: 40%;
+  color: var(--accent);
+  transform-origin: 92% 4%;
+  animation: teaser-sway 1.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 6;
+}
+@keyframes teaser-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50%      { transform: rotate(3deg); }
 }
 
-/* 睡眠 zzz 与警示圈 */
-.sprite-zzz {
+/* 睡眠 zzz 与警示圈：sprite / rig 共用一套静态特征 */
+.sprite-zzz,
+.rig-zzz {
   position: absolute;
   top: 8%;
   right: 6%;
@@ -1695,19 +1850,62 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--info-ink);
   opacity: 0.75;
   animation: sp-zzz 2.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 5;
 }
-.sprite-ring {
+.rig-zzz { top: 6%; right: 7%; }
+.sprite-ring,
+.rig-state-ring {
   position: absolute;
   left: 50%;
   top: 50%;
   width: 74%;
   height: 74%;
   transform: translate(-50%, -50%);
-  border: 2px dashed var(--warn-ink, var(--accent));
+  border: 2px solid var(--accent);
   border-radius: 50%;
   opacity: 0.5;
   animation: sp-ring 2s ease-out infinite;
+  pointer-events: none;
+  z-index: 4;
 }
+.rig-state-ring { width: 82%; height: 82%; }
+.sprite-ring.is-abnormal,
+.rig-state-ring.is-abnormal {
+  border-style: dashed;
+  border-color: var(--warn);
+}
+.sprite-state-mark,
+.rig-state-mark {
+  position: absolute;
+  top: 5%;
+  right: 2%;
+  font-family: var(--font-display);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 0.85;
+  color: var(--accent);
+  opacity: 0.96;
+  pointer-events: none;
+  z-index: 5;
+}
+.sprite-state-mark.is-abnormal,
+.rig-state-mark.is-abnormal { color: var(--warn); }
+.sprite-bowl,
+.rig-bowl {
+  position: absolute;
+  right: 4%;
+  bottom: 5%;
+  width: 34px;
+  height: 26px;
+  color: var(--accent);
+  opacity: 0.85;
+  animation: cue-bob 2.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 4;
+}
+.sprite-bowl svg,
+.rig-bowl svg { display: block; width: 100%; height: 100%; }
 
 /* ===== 位图骨骼关键帧：关节各自独立，幅度明确可见 ===== */
 @keyframes sp-enter {
@@ -1744,24 +1942,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   50%      { transform: rotate(3.5deg) translateY(1.4%); }
 }
 @keyframes sp-head-nod {
-  0%, 100% { transform: rotate(0) translateY(0); }
-  50%      { transform: rotate(7deg) translateY(3.5%); }
+  0%, 100% { transform: rotate(4deg) translateY(2%); }
+  50%      { transform: rotate(9deg) translateY(5.5%); }
 }
 @keyframes sp-hop {
   0%, 100% { transform: translateY(0) scale(1); }
-  28%      { transform: translateY(-8%) scale(0.98, 1.03); }
+  28%      { transform: translateY(-12%) scale(0.98, 1.03); }
   52%      { transform: translateY(0) scale(1.05, 0.95); }
-  72%      { transform: translateY(-3%) scale(0.99, 1.01); }
+  72%      { transform: translateY(-5%) scale(0.99, 1.01); }
 }
 @keyframes sp-shiver {
-  0%, 100% { transform: translateX(0) rotate(0); }
-  22%      { transform: translateX(-1.4%) rotate(-0.8deg); }
-  50%      { transform: translateX(1.4%) rotate(0.8deg); }
-  78%      { transform: translateX(-0.8%) rotate(-0.4deg); }
+  0%, 100% { transform: translateY(4%) translateX(0) rotate(1.2deg) scaleY(0.97); }
+  22%      { transform: translateY(4%) translateX(-2.2%) rotate(0.2deg) scaleY(0.97); }
+  50%      { transform: translateY(4%) translateX(2.2%) rotate(2.2deg) scaleY(0.97); }
+  78%      { transform: translateY(4%) translateX(-1.2%) rotate(0.7deg) scaleY(0.97); }
 }
 @keyframes sp-alert-up {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50%      { transform: translateY(-2.5%) scale(1, 1.02); }
+  0%, 100% { transform: translateY(-3%) scale(1); }
+  50%      { transform: translateY(-6%) scale(1, 1.02); }
 }
 @keyframes sp-spark {
   0%, 100% { opacity: 0.25; transform: translateY(4px) rotate(-6deg); }
@@ -1775,6 +1973,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   0%   { transform: translate(-50%, -50%) scale(0.94); opacity: 0.6; }
   100% { transform: translate(-50%, -50%) scale(1.06); opacity: 0; }
 }
+@keyframes cue-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2px); }
+}
 
 /* ===== 状态 → 动作编排 =====
    周期刻意取互质数（3.6 / 2.4 / 5.8 秒），让头、身、尾不会"齐步走"。 */
@@ -1786,12 +1988,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .sp-eating .sp-body      { animation: sp-breathe 3.2s ease-in-out infinite; }
 .sp-eating .sp-head      { animation: sp-head-nod 1.15s ease-in-out infinite; }
 .sp-eating .sp-tail      { animation: sp-tail-slow 3.1s ease-in-out infinite; }
+.sp-eating .sprite-stage { transform: translateY(2%); }
 .sp-eating .sprite-shadow { animation: sp-shadow-breathe 3.2s ease-in-out infinite; }
 
 .sp-sleeping .sp-body    { animation: sp-breathe 5.6s ease-in-out infinite; }
 .sp-sleeping .sp-tail    { animation: sp-tail-slow 7.3s ease-in-out infinite; }
 .sp-sleeping .sp-head    { transform: rotate(5deg) translateY(2.5%); }
+.sp-sleeping .sprite-stage { transform: translateY(2.5%) rotate(1.5deg); }
 .sp-sleeping .sprite-shadow { animation: sp-shadow-breathe 5.6s ease-in-out infinite; }
+.sp-sleeping .sprite-layer { filter: saturate(0.68) brightness(0.94); }
 
 .sp-playing .sprite-stage { animation: sp-hop 1.25s cubic-bezier(0.3, 0.7, 0.4, 1) infinite; }
 .sp-playing .sp-tail     { animation: sp-tail-wag 0.85s ease-in-out infinite; }
@@ -1803,8 +2008,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .sp-alert .sp-tail       { animation: sp-tail-slow 2.6s ease-in-out infinite; }
 
 .sp-abnormal .sprite-stage { animation: sp-shiver 0.5s ease-in-out infinite; }
+.sp-abnormal .sprite-layer { filter: saturate(0.38) brightness(0.9) contrast(0.96); }
 .sp-abnormal .sp-tail    { transform: rotate(-16deg); }
-.sp-abnormal .sp-head    { transform: rotate(4deg) translateY(2%); }
+.sp-abnormal .sp-head    { transform: rotate(11deg) translateY(5.5%) scaleY(0.96); }
 
 /* 系统关闭动效时直接到位 */
 @media (prefers-reduced-motion: reduce) {
@@ -1815,11 +2021,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     animation-duration: 0.01ms !important;
   }
   .avatar-sprite, .sprite-layer, .sprite-stage, .sprite-shadow,
-  .sprite-scene::before, .sprite-zzz, .sprite-ring, .sprite-spark {
+  .sprite-scene::before, .sprite-zzz, .sprite-ring, .sprite-spark,
+  .sprite-bowl, .sprite-state-mark,
+  .rig-zzz, .rig-state-ring, .rig-spark, .rig-bowl, .rig-state-mark,
+  .rig-open-mouth, .rig-play-teaser, .sprite-teaser {
     animation: none !important;
   }
   .avatar-sprite { opacity: 1 !important; transform: none !important; }
-  .sprite-zzz { display: none; }
+  .sprite-zzz, .rig-zzz { display: none; }
 }
 
 /* ============================================================
@@ -1981,20 +2190,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     radial-gradient(circle at 50% 42%, rgba(255,255,255,0.05), transparent 62%),
     var(--media-bg);
 }
+.fig-caption,
 .cover-stage figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   margin-top: 10px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  text-align: right;
   color: var(--text-sub);
 }
+.fig-caption::before,
 .cover-stage figcaption::before {
   content: '';
-  display: inline-block;
+  flex: 0 0 auto;
   width: 20px;
   border-top: 0.5px solid var(--line-strong);
-  vertical-align: middle;
-  margin-right: 8px;
 }
 
 /* 变化有据：一条编辑式注记 */
@@ -2039,7 +2251,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 40px;
   font-weight: 600;
   line-height: 0.9;
-  color: var(--accent);
+  color: var(--accent-on-ink);
   letter-spacing: -0.04em;
 }
 .lead-card .lead-title {
@@ -2051,7 +2263,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .lead-card .dish-meta,
 .lead-card .hint { color: var(--on-ink); opacity: 0.76; }
-:root[data-theme='dark'] .lead-card .lead-no { color: var(--accent-ink); }
 
 /* 任务卡：左侧编号 + 标题，右侧大数字积分 */
 .task-head { display: flex; align-items: flex-start; gap: 14px; }
@@ -2226,7 +2437,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* 窄屏刊头：期号单行显示，避免挤压刊名 */
 @media (max-width: 480px) {
+  .empty-state { align-items: flex-start; gap: 14px; padding: 16px 12px; }
+  .empty-state-art { flex-basis: 112px; }
+  .empty-art-svg { width: 112px; height: auto; }
+}
+
+@media (max-width: 420px) {
+  .empty-state { flex-direction: column; }
+  .empty-state-art { flex: 0 0 auto; }
+}
+
+@media (max-width: 480px) {
   .app-header { grid-template-columns: 1fr; align-items: start; }
+  .masthead-mark { display: none; }
   .app-title { font-size: 26px; }
   .app-title .issue-mark {
     font-size: 9px;
@@ -2235,9 +2458,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
   .app-date { text-align: left; padding-bottom: 0; }
 }
-
-/* 头条绛绯编号：浅色主题的深墨绿底上需要提亮档保证可读 */
-:root[data-theme='light'] .lead-no { color: #e8748a; }
 
 /* 演示重置入口：与卡片内容拉开一点距离 */
 .reset-demo {

@@ -236,12 +236,16 @@
 .cam-fs-btn:hover:not(:disabled) { background: rgba(247, 242, 232, 0.16); }
 .cam-fs-btn:disabled { opacity: 0.5; cursor: default; }
 .cam-fs-btn.primary {
-  background: #e8748a;
-  border-color: #e8748a;
-  color: #1a0f13;
+  background: var(--accent);
+  border-color: var(--on-accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
-.cam-fs-btn.primary:hover:not(:disabled) { background: #f28da1; }
+.cam-fs-btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--on-accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 
 /* 窄屏：小窗收窄、按钮等宽铺开，避免与判定框重叠 */
 @media (max-width: 480px) {
