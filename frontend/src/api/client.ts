@@ -68,7 +68,12 @@ async function ensureToken(): Promise<string> {
   if (!tokenPromise) {
     tokenPromise = fetch(`${BASE}/auth/demo-login`, { method: 'POST' })
       .then(async (res) => {
-        const body = (await res.json()) as ApiEnvelope<{ access_token: string }>
+        let body: ApiEnvelope<{ access_token: string }>
+        try {
+          body = (await res.json()) as ApiEnvelope<{ access_token: string }>
+        } catch {
+          throw new ApiError(res.status || 502, '登录服务返回了无法识别的数据，请稍后重试')
+        }
         /* 登录口被限流（429）或演示登录被关掉（4011）时，body.data 是空的。
            这里必须显式抛出，否则会以「Cannot read properties of undefined」的形式
            炸在页面里，看不出真实原因。 */
@@ -78,6 +83,10 @@ async function ensureToken(): Promise<string> {
         token = body.data.access_token
         localStorage.setItem('demo_token', token)
         return token
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) throw error
+        throw new ApiError(503, '暂时无法连接服务，请检查后端是否启动后重试')
       })
       .finally(() => {
         tokenPromise = null
@@ -136,7 +145,11 @@ async function requestRaw<T>(path: string, init: RequestInit = {}): Promise<ApiE
     }
     throw new ApiError(code, message, data)
   }
-  return (await res.json()) as ApiEnvelope<T>
+  try {
+    return (await res.json()) as ApiEnvelope<T>
+  } catch {
+    throw new ApiError(502, '服务返回了无法识别的数据，请稍后重试', { path })
+  }
 }
 
 /** 非 0 业务码统一抛错。 */

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import asyncio
 from datetime import date as date_cls, datetime, timedelta, timezone
 from pathlib import Path
 import os
@@ -295,6 +296,9 @@ INITIAL_STATE = deepcopy(STATE)
 # 而 41 个路由的写法、返回字段、业务规则全部保持原样。
 store.init_db()
 BINDER = store.StateBinder(STATE, lambda: deepcopy(INITIAL_STATE))
+# STATE 是单份内存字典，一次只允许一个已登录请求完成“装载→修改→写回”。
+# threading.RLock 只能保护同步片段，无法跨越 await call_next；异步锁才覆盖完整请求。
+STATE_REQUEST_LOCK = asyncio.Lock()
 
 # 不需要登录就能访问的路径：只有健康检查和登录/注册本身。
 PUBLIC_PATHS = {
@@ -335,9 +339,7 @@ async def bind_user_state(request: Request, call_next):
             resp.headers[k] = v
         return resp
 
-    if user:
-        BINDER.activate(user["user_id"])
-    elif path.startswith("/api/") and path.rstrip("/") not in PUBLIC_PATHS:
+    if not user and path.startswith("/api/") and path.rstrip("/") not in PUBLIC_PATHS:
         return reject(401, {"code": 4010, "message": "未登录或登录已过期", "data": None})
 
     if path.startswith("/api/"):
@@ -358,10 +360,17 @@ async def bind_user_state(request: Request, call_next):
                 {"Retry-After": str(retry_after)},
             )
 
-    response = await call_next(request)
-    if user:
-        BINDER.persist()
-    return response
+    if not user:
+        return await call_next(request)
+
+    # STATE 的整个请求生命周期必须保持原子性。finally 确保路由即使抛错，
+    # 已经完成的状态变更也与内存保持一致地写回，不留下“内存新、磁盘旧”。
+    async with STATE_REQUEST_LOCK:
+        BINDER.activate(user["user_id"])
+        try:
+            return await call_next(request)
+        finally:
+            BINDER.persist()
 
 
 def decoration_view() -> list[dict[str, Any]]:
