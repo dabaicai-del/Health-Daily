@@ -115,7 +115,196 @@
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
 }
+:root[data-palette='b'] {
+  color-scheme: light;
 
+  --bg: #f6efe8;            /* 暖白纸底 */
+  --card: #fcf8f4;
+  --surface: #fcf8f4;
+  --ink: #003d37;           /* 深灰绿：深色顶部区 + 标题 */
+  --ink-soft: #1f5a52;
+  --text: #1e2b27;
+  --text-sub: #626864;      /* 5.00:1（原 #6B726D 为 4.33:1） */
+  --line: #dfe3de;
+  --line-strong: #b9c2bc;
+  --accent: #003d37;        /* 10.70:1 */
+  --accent-ink: #00544b;
+  --accent-soft: rgba(0, 61, 55, 0.08);
+  --accent-line: rgba(0, 61, 55, 0.4);
+  --warn: #c43b38;          /* 4.57:1（原 #EB4743 为 3.34:1） */
+  --warn-soft: rgba(196, 59, 56, 0.1);
+  --warn-ink: #8f2b28;
+  --info: #7a938c;          /* 只作 2px 左边线，不承载文字 */
+  --info-soft: rgba(122, 147, 140, 0.12);
+  --info-ink: #586a65;      /* 5.03:1 */
+  --on-accent: #fbf7f0;
+  --on-ink: #f3ede1;
+
+  --text-faint: #686e6a;    /* 4.58:1 */
+  --track: #e7e1da;
+  --media-bg: #ebe5de;
+  --input-bg: #fffdfa;
+  --input-focus: #ffffff;
+  --tabbar-bg: rgba(246, 239, 232, 0.94);
+  --toast-bg: rgba(30, 43, 39, 0.95);
+  --toast-text: #f7f2ea;
+
+  --coat-main: #e8cfa4;     /* 花色不随主题变，与 coats.ts 一致 */
+  --coat-shade: #c8a878;
+  --coat-inner: #e0a2a0;
+  --art-halo: rgba(0, 61, 55, 0.07);
+  --paper: #fffdfa;
+  --blush: #003d37;
+  --muted-ink: #626864;
+
+  --shadow: 0 1px 2px rgba(0, 61, 55, 0.05);
+  --shadow-1: 0 2px 8px rgba(0, 61, 55, 0.08);
+  --shadow-2: 0 8px 28px rgba(0, 61, 55, 0.12);
+  --shadow-lift: 0 2px 6px rgba(0, 61, 55, 0.06), 0 16px 32px -24px rgba(0, 61, 55, 0.4);
+}
+
+:root[data-palette='b'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #16201c;            /* 暖黑偏绿，不套纯黑 */
+  --card: #1f2b26;
+  --surface: #1f2b26;
+  --ink: #efe9dc;
+  --ink-soft: #c3d0c6;
+  --text: #ede8dc;
+  --text-sub: #a7b2ab;
+  --line: #2e3a34;
+  --line-strong: #46544c;
+  --accent: #6fd3c0;        /* 深灰绿提亮成薄荷，9.35:1 */
+  --accent-ink: #9be3d3;
+  --accent-soft: rgba(111, 211, 192, 0.14);
+  --accent-line: rgba(111, 211, 192, 0.5);
+  --warn: #e88b6e;
+  --warn-soft: rgba(232, 139, 110, 0.14);
+  --warn-ink: #e88b6e;
+  --info: #7fa79c;
+  --info-soft: rgba(127, 167, 156, 0.14);
+  --info-ink: #93bdb1;
+  --on-accent: #08211c;
+  --on-ink: #16201c;
+
+  --text-faint: #98a49d;
+  --track: #24322c;
+  --media-bg: #223028;
+  --input-bg: #1a2620;
+  --input-focus: #213029;
+  --tabbar-bg: rgba(22, 32, 28, 0.95);
+  --toast-bg: #ede8dc;
+  --toast-text: #16201c;
+
+  --coat-main: #8c7355;
+  --coat-shade: #6f5a41;
+  --coat-inner: #b47d76;
+  --art-halo: rgba(111, 211, 192, 0.08);
+  --paper: #1f2b26;
+  --blush: #6fd3c0;
+  --muted-ink: #a7b2ab;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
+}
+:root[data-palette='c'] {
+  color-scheme: light;
+
+  --bg: #f7f6f1;            /* 冷调纸白 */
+  --card: #fcfbf7;
+  --surface: #fcfbf7;
+  --ink: #2c3b57;           /* 深蓝墨：深色顶部区 + 标题 */
+  --ink-soft: #475a7d;
+  --text: #2b3340;
+  --text-sub: #656a76;      /* 5.01:1（原 #6E7480 为 4.34:1） */
+  --line: #e2e6ec;
+  --line-strong: #bfc8d4;
+  --accent: #4f6b95;        /* 压深后的雾霭蓝，5.02:1 */
+  --accent-ink: #3d5573;
+  --accent-soft: rgba(79, 107, 149, 0.1);
+  --accent-line: rgba(79, 107, 149, 0.42);
+  --warn: #8f692b;          /* 4.60:1（原 #C9943C 为 2.49:1） */
+  --warn-soft: rgba(143, 105, 43, 0.12);
+  --warn-ink: #79551a;
+  --info: #9cb4cc;          /* 浅雾霭蓝：色块 / 左边线 */
+  --info-soft: rgba(156, 180, 204, 0.16);
+  --info-ink: #4c6b87;      /* 5.16:1 */
+  --on-accent: #fbfaf5;
+  --on-ink: #f5f3ea;
+
+  --text-faint: #6a707c;    /* 4.60:1 */
+  --track: #efe7cd;         /* 柔柠黄的极淡化，作进度槽 */
+  --media-bg: #e9edf2;
+  --input-bg: #fffefb;
+  --input-focus: #ffffff;
+  --tabbar-bg: rgba(247, 246, 241, 0.94);
+  --toast-bg: rgba(43, 51, 64, 0.95);
+  --toast-text: #f7f6f1;
+
+  --coat-main: #e8cfa4;
+  --coat-shade: #c8a878;
+  --coat-inner: #e0a2a0;
+  --art-halo: rgba(79, 107, 149, 0.07);
+  --paper: #fffefb;
+  --blush: #4f6b95;
+  --muted-ink: #656a76;
+
+  --shadow: 0 1px 2px rgba(44, 59, 87, 0.05);
+  --shadow-1: 0 2px 8px rgba(44, 59, 87, 0.08);
+  --shadow-2: 0 8px 28px rgba(44, 59, 87, 0.12);
+  --shadow-lift: 0 2px 6px rgba(44, 59, 87, 0.06), 0 16px 32px -24px rgba(44, 59, 87, 0.4);
+}
+
+:root[data-palette='c'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #171c26;            /* 冷黑偏蓝 */
+  --card: #202734;
+  --surface: #202734;
+  --ink: #f0eee6;
+  --ink-soft: #c6cad6;
+  --text: #eceaf2;
+  --text-sub: #a8aebb;
+  --line: #2e3646;
+  --line-strong: #48505f;
+  --accent: #8fb0dc;        /* 雾霭蓝提亮，7.65:1 */
+  --accent-ink: #a9c4e6;
+  --accent-soft: rgba(143, 176, 220, 0.14);
+  --accent-line: rgba(143, 176, 220, 0.5);
+  --warn: #d9a45c;          /* 柔柠黄转向低光的琥珀 */
+  --warn-soft: rgba(217, 164, 92, 0.14);
+  --warn-ink: #d9a45c;
+  --info: #9cb4cc;
+  --info-soft: rgba(156, 180, 204, 0.14);
+  --info-ink: #a9c2da;
+  --on-accent: #14202f;
+  --on-ink: #171c26;
+
+  --text-faint: #969caa;
+  --track: #35322a;
+  --media-bg: #232a36;
+  --input-bg: #1b222d;
+  --input-focus: #212a36;
+  --tabbar-bg: rgba(23, 28, 38, 0.95);
+  --toast-bg: #eceaf2;
+  --toast-text: #171c26;
+
+  --coat-main: #8c7355;
+  --coat-shade: #6f5a41;
+  --coat-inner: #b47d76;
+  --art-halo: rgba(143, 176, 220, 0.08);
+  --paper: #202734;
+  --blush: #8fb0dc;
+  --muted-ink: #a8aebb;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
+}
 * {
   box-sizing: border-box;
 }
