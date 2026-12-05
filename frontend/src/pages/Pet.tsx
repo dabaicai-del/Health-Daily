@@ -39,6 +39,29 @@ export default function Pet() {
     Promise.all([api.pet(), api.avatar()]).then(([nextPet, nextAvatar]) => {
       setPet(nextPet)
       setAvatar(nextAvatar)
+      // 服务端是专属形象的事实来源；localStorage 只负责离线/旧版本兼容。
+      // 刷新页面、清理浏览器缓存或换到桌面壳后，都不应无故变回默认皮肤。
+      if (nextPet.avatar_skin_prefix) {
+        const restored = { prefix: nextPet.avatar_skin_prefix, label: `${nextPet.name}的专属形象` }
+        setCustomSkin(restored)
+        setHatched('/avatars/pose-front.png')
+        try {
+          localStorage.setItem(SKIN_KEY, JSON.stringify(restored))
+          localStorage.setItem(HATCHED_KEY, '/avatars/pose-front.png')
+        } catch {
+          // 服务端已有记录，写本机缓存失败不影响当前会话恢复。
+        }
+      } else {
+        // 服务端明确没有专属形象时同步清掉旧缓存，避免“已恢复内置形象”后刷新又复活。
+        setCustomSkin(null)
+        setHatched(null)
+        try {
+          localStorage.removeItem(SKIN_KEY)
+          localStorage.removeItem(HATCHED_KEY)
+        } catch {
+          // 浏览器禁用存储不影响当前会话使用服务端状态。
+        }
+      }
       api.today().then((today) => setPrivacy(today.privacy)).catch(() => setPrivacy(null))
     }).catch(() => setLoadError(true))
   }
@@ -106,16 +129,22 @@ export default function Pet() {
     setToast(notice)
   }
 
-  function resetAvatar() {
-    setHatched(null)
-    setCustomSkin(null)
+  async function resetAvatar() {
     try {
-      localStorage.removeItem(HATCHED_KEY)
-      localStorage.removeItem(SKIN_KEY)
-    } catch {
-      // 清理失败不影响本次会话的恢复结果
+      const next = await api.updatePet({ avatar_skin_prefix: '' })
+      setPet(next)
+      setHatched(null)
+      setCustomSkin(null)
+      try {
+        localStorage.removeItem(HATCHED_KEY)
+        localStorage.removeItem(SKIN_KEY)
+      } catch {
+        // 服务端已恢复成功，本机缓存清理失败不影响当前会话。
+      }
+      setToast('已恢复内置形象')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '恢复失败，请稍后重试')
     }
-    setToast('已恢复内置形象')
   }
 
   async function resetDemo() {

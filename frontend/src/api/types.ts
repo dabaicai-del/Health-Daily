@@ -33,6 +33,8 @@ export interface Pet {
   weight_kg: number
   neutered: boolean
   avatar_style: string
+  /** 照片建档生成的三层贴图前缀；服务端持久化，换会话后可恢复专属形象。 */
+  avatar_skin_prefix?: string
   created_at: string
   updated_at: string
 }
@@ -276,7 +278,7 @@ export interface SkipResult {
 /** 形象建档结果：skin 直接喂给 AvatarSprite 换皮，骨架不变 */
 export interface HatchResult {
   skin: { prefix: string; label: string }
-  provider: 'jimeng' | 'wanxiang' | 'demo'
+  provider: 'zhipu' | 'ark' | 'jimeng' | 'wanxiang' | 'demo'
   degraded: boolean
   notice: string
 }
@@ -284,8 +286,13 @@ export interface HatchResult {
 /** 图生图服务状态 */
 export interface ImagegenStatus {
   active: string
+  zhipu: boolean
+  zhipu_model: string
+  ark: boolean
+  ark_model: string
   jimeng: boolean
   wanxiang: boolean
+  free: boolean
   degraded: boolean
   notice: string
 }

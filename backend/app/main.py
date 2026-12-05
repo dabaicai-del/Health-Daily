@@ -508,7 +508,10 @@ def get_pet() -> dict[str, Any]:
 
 @app.put(API + "/pets/current")
 def update_pet(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    for key in ("name", "species", "breed", "age_years", "weight_kg", "neutered", "avatar_style"):
+    for key in (
+        "name", "species", "breed", "age_years", "weight_kg", "neutered", "avatar_style",
+        "avatar_skin_prefix",
+    ):
         if key in payload and payload[key] is not None:
             STATE["pet"][key] = payload[key]
     # 当前版本仅支持猫与狗，其他物种不予写入

@@ -53,6 +53,7 @@
 | `weight_kg` | number | 体重（千克） |
 | `neutered` | boolean | 是否绝育 |
 | `avatar_style` | string | 虚拟形象花色标识，见下方花色枚举；不可识别时按物种回退到默认花色 |
+| `avatar_skin_prefix` | string? | 照片建档生成的三层贴图前缀，用于跨会话恢复专属形象 |
 | `created_at` / `updated_at` | string | 时间 |
 
 **花色枚举（`avatar_style`）**：仅改变外观贴图，不影响骨架动作、状态判定与可回溯机制。
@@ -191,7 +192,7 @@
 
 `GET /pets/current` → `data: Pet`
 
-`PUT /pets/current` 请求体为 `Partial<Pet>`；忽略 `pet_id` 与 `created_at`，返回 `data: Pet`。
+`PUT /pets/current` 请求体为 `Partial<Pet>`；忽略 `pet_id` 与 `created_at`，返回 `data: Pet`。将 `avatar_skin_prefix` 设为空字符串可恢复内置形象。
 
 ### 4.3 虚拟形象
 

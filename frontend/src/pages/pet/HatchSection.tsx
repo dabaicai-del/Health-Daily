@@ -259,7 +259,7 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
           <span>{imagegen?.notice ?? '正在检测图生图服务…'}</span>
         </div>
         <div className="hint" style={{ marginTop: 10 }}>
-          服务端用参考照片调用图生图服务生成宝可梦风卡通立绘，自动切成头/身/尾三层并套入通用骨架；原始照片用完即删，不入库。只需在后端配置 VOLC_AK / VOLC_SK（即梦）或 DASHSCOPE_API_KEY（通义万相）即可切换到真实生成，未配置时自动降级为内置示例，演示不中断。
+          服务端用参考照片生成统一风格卡通立绘，自动切成头/身/尾三层并套入通用骨架；原始照片用完即删，不入库。当前支持智谱 CogView、火山方舟 Seedream、即梦和通义万相；未配置时自动降级为内置示例，演示不中断。
         </div>
       </div>
     </section>

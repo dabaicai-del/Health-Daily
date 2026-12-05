@@ -290,15 +290,22 @@ export const mockApi = {
   imagegenStatus(): Promise<ImagegenStatus> {
     return delay({
       active: 'demo',
+      zhipu: false,
+      zhipu_model: '',
+      ark: false,
+      ark_model: '',
       jimeng: false,
       wanxiang: false,
       degraded: true,
+      free: false,
       notice: '本地演示模式，使用内置示例形象展示换皮流程；接入后端并配置 Key 后按真实照片生成。',
     })
   },
 
   hatchAvatar(_photos: string[], _species: 'cat' | 'dog', label = '照片专属形象'): Promise<HatchResult> {
     // 本地演示没有图生图服务，返回内置切片前缀，完整走通换皮链路
+    store.pet.avatar_skin_prefix = 'pokemon-calico'
+    store.pet.updated_at = new Date().toISOString()
     return delay({
       skin: { prefix: 'pokemon-calico', label },
       provider: 'demo',

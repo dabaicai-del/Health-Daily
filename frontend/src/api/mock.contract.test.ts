@@ -31,4 +31,12 @@ describe('mock API task contract', () => {
     expect(second.reused).toBe(true)
     expect(second.task.task_id).toBe(first.task.task_id)
   })
+
+  it('persists and clears the generated avatar skin prefix', async () => {
+    const hatched = await mockApi.hatchAvatar(['data:image/png;base64,demo'], 'cat')
+    expect((await mockApi.pet()).avatar_skin_prefix).toBe(hatched.skin.prefix)
+
+    await mockApi.updatePet({ avatar_skin_prefix: '' })
+    expect((await mockApi.pet()).avatar_skin_prefix).toBe('')
+  })
 })
