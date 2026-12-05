@@ -125,6 +125,8 @@ export interface Task {
   points: number
   status: TaskStatus
   due_at: string
+  /** 任务创建时间；归属业务日和同日去重以此为准，不能用可能跨日的 due_at。 */
+  created_at: string
   simulated: boolean
 }
 

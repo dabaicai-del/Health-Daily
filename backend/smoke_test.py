@@ -166,6 +166,9 @@ def main() -> int:
     check("全部 action_id 都在动作库内", set(ids) <= lib, f"越界 {set(ids) - lib}")
     check("标题/时长来自库而非模型",
           all(it["title"] and it["duration_min"] > 0 for it in plan["items"]))
+    preview = call(base, "/tasks/recommend")["data"]["options"]
+    check("推荐预览符合 Task 时间契约",
+          all(it.get("created_at") and it.get("due_at") for it in preview), str(preview)[:100])
 
     print("== 6. 采纳幂等 ==")
     if ids:

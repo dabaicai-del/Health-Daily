@@ -133,6 +133,7 @@
 | `points` | number | 完成可得积分 |
 | `status` | `'pending' \| 'done' \| 'skipped'` | 状态 |
 | `due_at` | string | 期望完成时间 |
+| `created_at` | string | 任务创建时间；业务日归属和同日去重以此字段为准 |
 | `simulated` | boolean | 是否演示数据 |
 
 ### 3.7 CareAction 固定照护动作库

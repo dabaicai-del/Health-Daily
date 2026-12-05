@@ -1114,6 +1114,7 @@ def recommend(date: str | None = None) -> dict[str, Any]:
             "points": action["points"],
             "status": "pending",
             "due_at": now_iso(120),
+            "created_at": now_iso(),
             "simulated": True,
         })
     return ok({

@@ -200,12 +200,13 @@ function makeTask(actionId: string, reason: string, eventId: string | null, buck
     points: action.points,
     status: 'pending',
     due_at: isoAfter(bucket === 'alert' ? 5 : 120),
+    created_at: isoAfter(0),
     simulated: true,
   }
 }
 
 function todayTasks() {
-  return store.tasks.filter((t) => t.status === 'pending' && dayOf(t.due_at) === todayStr())
+  return store.tasks.filter((t) => t.status === 'pending' && dayOf(t.created_at) === todayStr())
 }
 
 function syncAvatar(task: Task, affectionDelta: number, pointsDelta: number) {
@@ -582,6 +583,7 @@ export const mockApi = {
       points: a.points,
       status: 'pending' as const,
       due_at: isoAfter(120),
+      created_at: isoAfter(0),
       simulated: true,
     }))
     return delay({
