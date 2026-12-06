@@ -128,9 +128,11 @@ const BEHAVIOR_LABEL: Record<BehaviorCode, string> = {
 }
 
 const SOURCES: MediaSourcesData = {
-  active_source: 'dji',
+  active_source: 'camera',
   items: [
-    { source: 'dji', label: '大疆摄像头', availability: 'available', note: '画面留在手机本机，仅上传结构化事件' },
+    { source: 'camera', label: '本机 / 手机摄像头', availability: 'available', note: '浏览器授权后按需抓取单帧' },
+    { source: 'dji', label: '大疆 UVC 摄像头', availability: 'available', note: '支持 Webcam 模式的设备按普通摄像头接入' },
+    { source: 'rtsp', label: '网络监控摄像头', availability: 'available', note: '需桌面版与本机 ffmpeg，浏览器版会给出降级提示' },
     { source: 'video', label: '本地视频文件', availability: 'available', note: '用于开发与回放，不接入实时画面' },
     { source: 'simulated', label: '模拟事件', availability: 'available', note: '脚本生成事件，界面标注「演示数据」' },
   ],

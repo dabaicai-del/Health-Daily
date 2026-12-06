@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, QualityInsights, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
+import { CaptureError, createFrameSource, nativeBridge, type FrameSource } from '../capture'
 
 const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
   { value: 'drinking', label: '饮水' },
@@ -49,6 +50,9 @@ export default function Events() {
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
   const [confirmedTask, setConfirmedTask] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState(false)
+  const [captureBusy, setCaptureBusy] = useState(false)
+  const [captureNotice, setCaptureNotice] = useState('')
+  const captureRef = useRef<FrameSource | null>(null)
 
   const loadSources = useCallback(() => {
     api.mediaSources()
@@ -71,6 +75,11 @@ export default function Events() {
     api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
     loadHistory()
   }, [loadSources, loadHistory])
+
+  useEffect(() => () => {
+    captureRef.current?.close()
+    captureRef.current = null
+  }, [])
 
   async function switchSource(source: SourceKind) {
     try {
@@ -111,6 +120,57 @@ export default function Events() {
     const reader = new FileReader()
     reader.onload = () => setAiFrame(typeof reader.result === 'string' ? reader.result : null)
     reader.readAsDataURL(file)
+  }
+
+  async function captureFrame() {
+    if (!sources) return
+    const active = sources.active_source
+    if (active === 'video') {
+      document.getElementById('event-frame-file')?.click()
+      return
+    }
+    if (active === 'simulated') {
+      setCaptureNotice('模拟来源不需要画面，可直接使用上方演示行为。')
+      return
+    }
+    setCaptureBusy(true)
+    setCaptureNotice('正在连接并等待画面…')
+    captureRef.current?.close()
+    captureRef.current = null
+    try {
+      let source: FrameSource
+      if (active === 'rtsp') {
+        const bridge = nativeBridge()
+        if (!bridge) throw new CaptureError('not_supported', '浏览器不能直接读取 RTSP', '请使用桌面版并配置网络摄像头')
+        const candidates = await bridge.listSources()
+        const selected = candidates.find((item) => item.kind === 'rtsp' && item.available)
+        if (!selected) throw new CaptureError('no_device', '没有可用的 RTSP 来源', '请在 desktop/sources.json 中配置并启用摄像头')
+        source = createFrameSource('rtsp', { sourceId: selected.id })
+      } else {
+        source = createFrameSource('webcam', { facingMode: 'environment' })
+      }
+      captureRef.current = source
+      await source.open()
+      let frame = null
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          frame = await source.grab()
+          break
+        } catch (error) {
+          if (!(error instanceof CaptureError) || error.code !== 'busy' || attempt === 4) throw error
+          await new Promise((resolve) => window.setTimeout(resolve, 250))
+        }
+      }
+      if (!frame) throw new CaptureError('busy', '画面尚未就绪', '稍后再试一次')
+      setAiFrame(frame.dataUrl)
+      setCaptureNotice(`已从${SOURCE_LABEL[active]}抓取 ${frame.width}×${frame.height} 单帧，可开始识别。`)
+    } catch (error) {
+      setCaptureNotice(error instanceof CaptureError ? (error.hint || error.message) : '取帧失败，请检查设备后重试。')
+    } finally {
+      captureRef.current?.close()
+      captureRef.current = null
+      setCaptureBusy(false)
+    }
   }
 
   async function aiDetect() {
@@ -191,8 +251,8 @@ export default function Events() {
             ))}
           </div>
           <div className="hint">
-            当前来源：{SOURCE_LABEL[sources.active_source]}。画面与视频文件留在本机，接口只接收行为码、分档与依据文本。
-            大疆设备当前用于取帧，后续替换为监控摄像头时接口不变。
+            当前来源：{SOURCE_LABEL[sources.active_source]}。普通规则识别只处理结构化事件；使用视觉模型时只发送当前单帧，不上传整段视频，也不落库。
+            支持 UVC 的大疆设备按普通摄像头接入，网络摄像头需桌面版读取 RTSP。
           </div>
           <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => detect()} disabled={busy}>
             {busy ? '识别中…' : '触发一次行为识别'}
@@ -216,18 +276,22 @@ export default function Events() {
             {aiStatus?.notice ?? '正在读取 AI 服务状态…'}
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            选一帧本机画面（照片或监控截帧），由视觉语言模型判定行为码、置信度与可见依据；输出落进原有证据链，画面用完即弃、不留存。没配密钥时自动退回固定规则，演示不中断。
+            从当前来源抓取一帧，或选择本机照片，由视觉语言模型判定行为码、置信度与可见依据；单帧仅用于本次模型请求，不落库。没配视觉模型时自动退回固定规则，演示不中断。
           </div>
           <div className="ai-frame-row">
+            <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy}>
+              {captureBusy ? '正在取帧…' : `从${SOURCE_LABEL[sources.active_source]}抓取`}
+            </button>
             <label className="ai-frame-pick">
               {aiFrame ? '已选一帧 · 点击更换' : '选择一帧画面'}
-              <input type="file" accept="image/*" onChange={handleFrame} hidden />
+              <input id="event-frame-file" type="file" accept="image/*" onChange={handleFrame} hidden />
             </label>
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
             <button className="btn-primary" onClick={aiDetect} disabled={aiBusy}>
               {aiBusy ? '模型判定中…' : '用 AI 识别这一帧'}
             </button>
           </div>
+          {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}
           {aiNotice && <div className="ai-note">{aiNotice}</div>}
           <div className="hint" style={{ marginTop: 8 }}>
             模型只描述可见动作，不推断病因、不下诊断；判定为「看不清」或置信度过低时按证据不足处理，不生成任务。
