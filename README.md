@@ -89,8 +89,8 @@ npm run dist     # 打成单文件 exe（后端一并打包，目标机器不用
 ```bash
 AI_PROVIDER=auto          # auto 按 方舟 > 百炼 > DeepSeek 顺序探测
 ARK_API_KEY=              # 火山方舟 / 豆包：视觉 + 文本
-ARK_VLM_MODEL=doubao-seed-2-1-lite-260915  # 当前账号需可见且已开通
-ARK_LLM_MODEL=doubao-seed-2-1-lite-260915
+ARK_VLM_MODEL=            # 视觉模型名，复制 backend/.env.example 的当前推荐值
+ARK_LLM_MODEL=            # 文本模型名，复制 backend/.env.example 的当前推荐值
 DASHSCOPE_API_KEY=        # 阿里百炼：视觉 + 文本，与图生图万相共用
 DEEPSEEK_API_KEY=         # 任意 OpenAI 兼容端点；文本与视觉可各指一个模型
 DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支持图片的模型名才启用
