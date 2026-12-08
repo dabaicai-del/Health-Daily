@@ -81,6 +81,14 @@ def main() -> int:
         "status", "message", "human_reviewed", "human_label", "correction_needed",
     ]
     append_to_existing = args.append and output.exists() and output.stat().st_size > 0
+    existing_ids: set[str] = set()
+    if append_to_existing:
+        with output.open("r", encoding="utf-8-sig", newline="") as existing:
+            existing_ids = {row["sample_id"] for row in csv.DictReader(existing) if row.get("sample_id")}
+        rows = [row for row in rows if row["sample_id"] not in existing_ids]
+        if not rows:
+            print("No new samples to evaluate; existing output already contains this range.")
+            return 0
     mode = "a" if append_to_existing else "w"
     with output.open(mode, encoding="utf-8-sig", newline="") as target:
         writer = csv.DictWriter(target, fieldnames=fields)
