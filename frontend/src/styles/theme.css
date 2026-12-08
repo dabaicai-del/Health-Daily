@@ -1074,6 +1074,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--accent);
 }
 
+.source-summary {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--ink);
+  background: var(--media-bg);
+}
+.source-summary > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+  font-size: var(--fs-sm);
+}
+.source-summary span { color: var(--text-sub); }
+.source-summary strong { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.source-summary p {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--line);
+  color: var(--text-sub);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+
 /* ---------- 大模型能力层：视觉行为识别 / 每日照护手记 ----------
    只用主题变量，深浅两套主题共用同一段样式。 */
 .ai-frame-row {
@@ -2484,6 +2508,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (max-width: 480px) {
+  .app { padding-bottom: calc(124px + env(safe-area-inset-bottom)); }
   .app-header { grid-template-columns: 1fr; align-items: start; }
   .masthead-mark { display: none; }
   .app-title { font-size: 26px; }
@@ -2493,6 +2518,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     white-space: nowrap;
   }
   .app-date { text-align: left; padding-bottom: 0; }
+  .source-summary > div { grid-template-columns: 64px minmax(0, 1fr); }
+  .ai-frame-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .ai-frame-row .btn-secondary,
+  .ai-frame-row .btn-primary,
+  .ai-frame-pick { width: 100%; justify-content: center; }
+  .ai-frame-row .btn-primary { min-height: 44px; }
+  .ai-frame-thumb { width: 100%; height: min(48vw, 180px); }
 }
 
 /* 演示重置入口：与卡片内容拉开一点距离 */

@@ -104,6 +104,17 @@ def main() -> int:
     check("health 返回 code=0", health.get("code") == 0, str(health)[:80])
     check("health 含 data/message", "data" in health and "message" in health)
 
+    print("== 1.1 视觉评测预览不污染事件链 ==")
+    preview_before = len(call(base, "/events/today")["data"]["items"])
+    preview = call(base, "/ai/recognize", "POST", {
+        "species": "dog", "hint": "eating", "persist": False,
+    })
+    preview_after = len(call(base, "/events/today")["data"]["items"])
+    check("persist=false 返回可检查的预览事件", preview.get("code") == 0 and
+          str(preview.get("data", {}).get("event", {}).get("event_id", "")).startswith("preview_"))
+    check("persist=false 不写入今日事件", preview_after == preview_before,
+          f"{preview_before} → {preview_after}")
+
     print("== 2. 业务日期按 UTC+8 归日 ==")
     today = call(base, "/events/today")
     utc8 = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d")

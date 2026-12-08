@@ -50,3 +50,11 @@ python scripts/fetch_prs_regression_set.py
 ```
 
 下载后仍需人工确认每段画面中真正可见的动作。PRS 的 `eating_drinking` 不能直接区分进食与饮水，`lying_sleeping` 也不能直接等价于项目按时间窗定义的 `low_activity`。
+
+抽出代表帧并启动真实后端后，可运行：
+
+```powershell
+python scripts/evaluate_prs_vlm.py
+```
+
+脚本默认在接口返回 `degraded=true` 时立即停止，避免把固定规则演示结果误写成视觉模型准确率。只有调试脚本流程时才可传 `--allow-degraded`。

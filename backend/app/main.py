@@ -668,6 +668,7 @@ def build_event(
     reason: str | None = None,
     confidence: float | None = None,
     ai_generated: bool = False,
+    persist: bool = True,
 ) -> dict[str, Any]:
     """构造并入库一条事件。
 
@@ -675,16 +676,18 @@ def build_event(
     reason / confidence / ai_generated 的来源不同。下游 confirm_event、
     证据链、三日验证都不需要区分事件是规则来的还是模型来的。
     """
-    STATE["event_counter"] += 1
+    event_number = STATE["event_counter"] + 1
+    if persist:
+        STATE["event_counter"] = event_number
     bucket = "alert" if behavior in ALERT_BEHAVIORS else "watch"
     event = {
-        "event_id": f"ev_{STATE['event_counter']}",
+        "event_id": f"{'ev' if persist else 'preview'}_{event_number}",
         "behavior_code": behavior,
         "original_behavior_code": behavior,
         "confidence": confidence if confidence is not None else (0.78 if bucket == "alert" else 0.86),
         "bucket": bucket,
         "reason": reason or f"{BEHAVIOR_LABEL[behavior]}：{BEHAVIOR_REASON[behavior]}",
-        "evidence_ref": f"frame_{STATE['event_counter']}",
+        "evidence_ref": f"{'frame' if persist else 'preview'}_{event_number}",
         "source": STATE["active_source"],
         "simulated": not ai_generated,
         "ai_generated": ai_generated,
@@ -694,7 +697,8 @@ def build_event(
         "corrected_behavior": None,
         "reviewed_at": None,
     }
-    STATE["events"].insert(0, event)
+    if persist:
+        STATE["events"].insert(0, event)
     return event
 
 
@@ -735,6 +739,9 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if species not in ("cat", "dog"):
         return fail(4001, "species 只能是 cat 或 dog")
     frame = payload.get("frame")
+    persist = payload.get("persist", True)
+    if not isinstance(persist, bool):
+        return fail(4001, "persist 只能是布尔值")
     if frame is not None and (not isinstance(frame, str) or len(frame) > 8_000_000):
         return fail(4001, "frame 需为合法 dataURL 且不超过 8MB")
 
@@ -745,10 +752,11 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         if behavior not in BEHAVIOR_LABEL:
             return fail(4001, "hint 取值不合法")
         if behavior == "unknown":
-            STATE["event_counter"] += 1
+            if persist:
+                STATE["event_counter"] += 1
             return fail(4100, "证据不足，不生成任务", {"reason": "low_confidence", "candidates": []})
         return ok({
-            "event": build_event(behavior),
+            "event": build_event(behavior, persist=persist),
             "degraded": True,
             "provider": "demo",
             "notice": "未配置视觉模型，已按固定规则给出演示判定；配置 Key 后由 VLM 读画面判定。",
@@ -757,7 +765,8 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     behavior = result["behavior_code"]
     confidence = result["confidence"]
     if behavior == "unknown" or confidence < 0.5:
-        STATE["event_counter"] += 1
+        if persist:
+            STATE["event_counter"] += 1
         return fail(
             4100, "证据不足，不生成任务",
             {"reason": "low_confidence", "candidates": [], "model_reason": result["reason"]},
@@ -767,6 +776,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         reason=f"{BEHAVIOR_LABEL[behavior]}：{result['reason']}",
         confidence=confidence,
         ai_generated=True,
+        persist=persist,
     )
     return ok({
         "event": event,

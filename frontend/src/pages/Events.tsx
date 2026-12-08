@@ -234,6 +234,13 @@ export default function Events() {
 
   if (!sources) return <div className="empty">正在读取画面来源…</div>
 
+  const activeSource = sources.items.find((item) => item.source === sources.active_source)
+  const sourceStatus = sources.active_source === 'rtsp'
+    ? '桌面版可用，浏览器版需改用图片或其他摄像头'
+    : sources.active_source === 'simulated'
+      ? '演示模式，不读取真实画面'
+      : '可从当前设备抓取画面'
+
   return (
     <>
       <section className="section">
@@ -250,14 +257,16 @@ export default function Events() {
               </button>
             ))}
           </div>
-          <div className="hint">
-            当前来源：{SOURCE_LABEL[sources.active_source]}。普通规则识别只处理结构化事件；使用视觉模型时只发送当前单帧，不上传整段视频，也不落库。
-            支持 UVC 的大疆设备按普通摄像头接入，网络摄像头需桌面版读取 RTSP。
+          <div className="source-summary" aria-live="polite">
+            <div><span>当前来源</span><strong>{SOURCE_LABEL[sources.active_source]}</strong></div>
+            <div><span>当前状态</span><strong>{sourceStatus}</strong></div>
+            <div><span>下一步</span><strong>{sources.active_source === 'simulated' ? '选择一个演示行为' : '抓取一帧，或选择本机图片'}</strong></div>
+            {activeSource?.note && <p>{activeSource.note}</p>}
           </div>
           <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => detect()} disabled={busy}>
-            {busy ? '识别中…' : '触发一次行为识别'}
+            {busy ? '生成演示事件中…' : '生成一次演示事件'}
           </button>
-          <div className="hint">无设备时可指定一个演示行为：</div>
+          <div className="hint">这一组只用于无设备演示，不读取摄像头画面：</div>
           <div className="chips" style={{ marginTop: 8 }}>
             {BEHAVIOR_OPTIONS.map((b) => (
               <button key={b.value} className="chip" onClick={() => detect(b.value)} disabled={busy}>
@@ -276,19 +285,19 @@ export default function Events() {
             {aiStatus?.notice ?? '正在读取 AI 服务状态…'}
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            从当前来源抓取一帧，或选择本机照片，由视觉语言模型判定行为码、置信度与可见依据；单帧仅用于本次模型请求，不落库。没配视觉模型时自动退回固定规则，演示不中断。
+            从当前来源抓取一帧，或选择本机照片，再由视觉模型判定行为码、置信度与可见依据。单帧仅用于本次请求，不落库。
           </div>
-          <div className="ai-frame-row">
+          <div className="ai-frame-row" aria-label="AI 单帧识别步骤">
             <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy}>
-              {captureBusy ? '正在取帧…' : `从${SOURCE_LABEL[sources.active_source]}抓取`}
+              {captureBusy ? '正在取帧…' : `1. 从${SOURCE_LABEL[sources.active_source]}抓取`}
             </button>
             <label className="ai-frame-pick">
-              {aiFrame ? '已选一帧 · 点击更换' : '选择一帧画面'}
+              {aiFrame ? '2. 已选一帧 · 点击更换' : '2. 选择本机图片'}
               <input id="event-frame-file" type="file" accept="image/*" onChange={handleFrame} hidden />
             </label>
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
             <button className="btn-primary" onClick={aiDetect} disabled={aiBusy}>
-              {aiBusy ? '模型判定中…' : '用 AI 识别这一帧'}
+              {aiBusy ? '模型判定中…' : '3. 用 AI 识别这一帧'}
             </button>
           </div>
           {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}

@@ -395,7 +395,7 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 | `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
 | `notice` | string | 给前端展示的服务状态说明，不含 Key |
 
-`POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），可省略；省略或没配 Key 时按规则降级。返回 `data: AiRecognizeResult`：
+`POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode, persist?: boolean}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），可省略；省略或没配 Key 时按规则降级。`persist` 默认 `true`，产品调用会写入事件链；离线评测传 `false` 时只返回预览事件，不写入今日事件、不推进事件编号。返回 `data: AiRecognizeResult`：
 
 ```json
 {
