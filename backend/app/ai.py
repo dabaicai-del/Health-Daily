@@ -207,8 +207,8 @@ def _endpoint() -> tuple[str, str, str, str]:
         return (
             os.getenv("ARK_BASE_URL", ARK_BASE_URL),
             os.getenv("ARK_API_KEY", ""),
-            os.getenv("ARK_VLM_MODEL", "doubao-seed-1-6-vision-250815"),
-            os.getenv("ARK_LLM_MODEL", "doubao-seed-1-6-250615"),
+            os.getenv("ARK_VLM_MODEL", "doubao-seed-2-1-lite-260915"),
+            os.getenv("ARK_LLM_MODEL", "doubao-seed-2-1-lite-260915"),
         )
     if provider == "deepseek":
         return (

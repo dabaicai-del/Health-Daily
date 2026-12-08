@@ -89,6 +89,8 @@ npm run dist     # 打成单文件 exe（后端一并打包，目标机器不用
 ```bash
 AI_PROVIDER=auto          # auto 按 方舟 > 百炼 > DeepSeek 顺序探测
 ARK_API_KEY=              # 火山方舟 / 豆包：视觉 + 文本
+ARK_VLM_MODEL=doubao-seed-2-1-lite-260915  # 当前账号需可见且已开通
+ARK_LLM_MODEL=doubao-seed-2-1-lite-260915
 DASHSCOPE_API_KEY=        # 阿里百炼：视觉 + 文本，与图生图万相共用
 DEEPSEEK_API_KEY=         # 任意 OpenAI 兼容端点；文本与视觉可各指一个模型
 DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支持图片的模型名才启用
@@ -248,7 +250,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 
 ## 已知限制
 
-- 后端数据存在进程内存，重启即恢复初始示例，没有数据库与多用户。
+- 后端使用本机 SQLite 持久化并按账号隔离；当前仍是单机原型，不提供云端多设备同步。
 - 行为识别依赖外部 VLM；未配置 Key 时是规则序列 + 手动 hint，不是真实检测。
 - 摄像头实景的默认机位是一张静态底图加动效，**只有点「接入本机摄像头」才是真实画面**。
 - 转圈是 4 帧序列帧插值，不是自由视角 3D，快速拖动时能看出帧间过渡。
