@@ -38,3 +38,15 @@ python scripts/evaluate_behavior_predictions.py runs/behavior/predictions.csv 0.
 ```
 
 训练脚本默认使用 ImageNet 预训练的 MobileNetV3-Small；首次运行需要下载公开预训练权重。若只检查程序能否启动，可加 `--no-pretrained`，但该结果没有产品意义。
+
+## PRS 小型回归集
+
+仓库中的 `prs-regression-24.csv` 是从 PRS Group 28 官方清单按源视频分散抽取的 24 段候选。它用于检查现有视觉接口容易在哪些场景出错，不作为五分类训练集，也不代表通用准确率。
+
+本地下载（视频保存到被 Git 忽略的 `raw/`）：
+
+```powershell
+python scripts/fetch_prs_regression_set.py
+```
+
+下载后仍需人工确认每段画面中真正可见的动作。PRS 的 `eating_drinking` 不能直接区分进食与饮水，`lying_sleeping` 也不能直接等价于项目按时间窗定义的 `low_activity`。

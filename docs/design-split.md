@@ -1,6 +1,7 @@
 # 前端设计阶段分工（正式版）
 
 > **文档状态**：现行分工。取代 [`team-split.md`](team-split.md) 的「第一周排期」部分；那份文档保留作为框架搭建期的历史记录，其中的环境约定与 Git 流程仍然有效。
+> **2026-12-08 收口说明**：A 主配色已经正式确定，B/C 色板不再作为本周交付任务。当前可执行的小任务与文件边界以 [`week-plan-detailed-2026-12-08.md`](week-plan-detailed-2026-12-08.md) 为准；本文后续色板章节仅保留为历史设计过程。
 > **前提**：框架已经搭建完成。本阶段不新增业务功能，工作重心是配图、美术、配色、布局、交互风格与页面转场。
 > **依据**：字段契约见 [`api.md`](api.md)，产品边界见 [`product.md`](product.md)，现有设计规范见 [`design-system.md`](design-system.md)，Git 流程见 [`git-workflow.md`](git-workflow.md)。
 
