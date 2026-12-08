@@ -41,6 +41,10 @@
   --tabbar-bg: rgba(242, 237, 226, 0.94);
   --toast-bg: rgba(28, 51, 43, 0.95);
   --toast-text: #f7f2e8;
+  --device-bg: #16211d;
+  --device-text: #f3ede1;
+  --device-live: #5b9874;
+  --device-live-soft: rgba(91, 152, 116, 0.22);
 
   --coat-main: #e8cfa4;
   --coat-shade: #c8a878;
@@ -106,6 +110,10 @@
   --tabbar-bg: rgba(18, 32, 27, 0.95);
   --toast-bg: #e9e3d5;
   --toast-text: #12201b;
+  --device-bg: #0d1713;
+  --device-text: #f3ede1;
+  --device-live: #74b48f;
+  --device-live-soft: rgba(116, 180, 143, 0.22);
 
   --coat-main: #8c7355;
   --coat-shade: #6f5a41;
@@ -2519,8 +2527,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: 10px;
   height: 40px;
   padding: 0 12px;
-  background: #16211d;
-  color: #f3ede1;
+  background: var(--device-bg);
+  color: var(--device-text);
   font-size: 11px;
   letter-spacing: 0.04em;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
@@ -2530,11 +2538,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d8425c;
-  box-shadow: 0 0 0 3px rgba(216, 66, 92, 0.16);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
   animation: live-pulse 2.6s ease-in-out infinite;
 }
-.live-cam-dot.is-live { background: #6fbf8f; box-shadow: 0 0 0 3px rgba(111, 191, 143, 0.18); }
+.live-cam-dot.is-live { background: var(--device-live); box-shadow: 0 0 0 3px var(--device-live-soft); }
 
 @keyframes live-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }

@@ -27,7 +27,7 @@ export function PetSettings({ resetting, onReset }: Props) {
         <div className="card">
           <div style={{ fontSize: 14 }}>本机与服务端</div>
           <div className="hint">
-            宠物档案与虚拟形象可查看、可修改；摄像头画面与视频文件只在本机处理，服务端只保存结构化事件与照护记录。
+            宠物档案与虚拟形象可查看、可修改；不会上传整段视频。启用云端视觉识别或形象生成时，只提交你主动选择的单帧或参考图，用完即弃、不写入照护记录。
           </div>
           <div className="reset-demo">
             <button className="btn-secondary" onClick={confirmReset} disabled={resetting}>

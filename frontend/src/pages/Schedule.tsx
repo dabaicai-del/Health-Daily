@@ -111,7 +111,7 @@ export default function Schedule() {
               </div>
             )}
             <div className="hint" style={{ marginTop: 10 }}>
-              后端只下发每段的默认模式，是否开启由本机按段记住。原始画面不上传，只有结构化事件进入接口。
+              后端只下发每段的默认模式，是否开启由本机按段记住。视频流不上传；仅在你主动使用 AI 识别时提交当前单帧。
             </div>
           </div>
         </section>

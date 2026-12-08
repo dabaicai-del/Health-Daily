@@ -155,7 +155,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
       setFacing(targetFacing)
       setLive(true)
       setNotice(
-        `${targetFacing === 'user' ? '前置' : '后置'}镜头已接入，画面只在本机解码，不上传`,
+        `${targetFacing === 'user' ? '前置' : '后置'}镜头已接入，实时视频只在本机解码`,
       )
     } catch (error) {
       // open() 中途失败也要释放，避免流泄漏导致摄像头指示灯常亮
@@ -303,7 +303,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
             className="live-cam-action"
             onClick={toggleCamera}
             disabled={pending}
-            title="用本机摄像头替换固定机位画面，画面不出本机"
+            title="用本机摄像头替换固定机位画面，实时视频不上传"
             aria-label={live ? '断开本机摄像头' : '接入本机摄像头'}
           >
             {pending ? '连接中…' : live ? '断开本机摄像头' : '接入本机摄像头'}
@@ -350,7 +350,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
 
         <figcaption className="live-cam-caption">
           <span className="live-cam-caption-no">FIG. 00</span>
-          摄像头实时画面 · 每 3 秒抽一帧做行为判定，画面只在本机解码，只上传结构与依据
+          摄像头实时画面 · 视频流只在本机解码；视觉模型仅处理主人主动提交的当前单帧
           {notice && <em className="live-cam-notice">{notice}</em>}
         </figcaption>
       </figure>

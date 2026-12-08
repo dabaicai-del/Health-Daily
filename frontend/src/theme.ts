@@ -31,6 +31,9 @@ export function resolveTheme(next: ThemeMode = mode): ResolvedTheme {
 function paint() {
   const resolved = resolveTheme()
   const root = document.documentElement
+  // 产品正式版只使用 A 主色板（象牙纸 / 深墨绿 / 绛绯）。
+  // 清掉早期试色可能留下的 data-palette，避免不同电脑显示成 B/C 方案。
+  root.removeAttribute('data-palette')
   root.dataset.theme = resolved
   root.style.colorScheme = resolved
   paintBrowserChrome(resolved)

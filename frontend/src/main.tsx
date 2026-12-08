@@ -9,6 +9,9 @@ import '@fontsource/noto-serif-sc/700.css'
 import './styles/theme.css'
 import './styles/camera-fullscreen.css'
 
+// 在 React 首次绘制前锁定正式主色板，避免旧缓存属性造成首屏闪成试验配色。
+document.documentElement.removeAttribute('data-palette')
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
