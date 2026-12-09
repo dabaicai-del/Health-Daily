@@ -669,6 +669,7 @@ def build_event(
     confidence: float | None = None,
     ai_generated: bool = False,
     persist: bool = True,
+    source: str | None = None,
 ) -> dict[str, Any]:
     """构造并入库一条事件。
 
@@ -688,7 +689,7 @@ def build_event(
         "bucket": bucket,
         "reason": reason or f"{BEHAVIOR_LABEL[behavior]}：{BEHAVIOR_REASON[behavior]}",
         "evidence_ref": f"{'frame' if persist else 'preview'}_{event_number}",
-        "source": STATE["active_source"],
+        "source": source or STATE["active_source"],
         "simulated": not ai_generated,
         "ai_generated": ai_generated,
         "detected_at": now_iso(),
@@ -739,14 +740,29 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if species not in ("cat", "dog"):
         return fail(4001, "species 只能是 cat 或 dog")
     frame = payload.get("frame")
+    frames = payload.get("frames")
+    source = payload.get("source", STATE["active_source"])
+    if source not in ("camera", "dji", "rtsp", "video", "simulated"):
+        return fail(4001, "source 取值不合法")
     persist = payload.get("persist", True)
+    observe = payload.get("observe", False)
+    if not isinstance(observe, bool) or (observe and persist):
+        return fail(4001, "observe 需为布尔值，连续观察须设置 persist=false")
     if not isinstance(persist, bool):
         return fail(4001, "persist 只能是布尔值")
     if frame is not None and (not isinstance(frame, str) or len(frame) > 8_000_000):
         return fail(4001, "frame 需为合法 dataURL 且不超过 8MB")
+    if frames is not None:
+        if not isinstance(frames, list) or not 1 <= len(frames) <= 3:
+            return fail(4001, "frames 需为 1～3 张连续帧")
+        if any(not isinstance(item, str) or len(item) > 8_000_000 for item in frames):
+            return fail(4001, "frames 中每张图需为合法 dataURL 且不超过 8MB")
+    input_frames = frames if isinstance(frames, list) else ([frame] if frame else [])
 
-    result = ai.recognize(frame, species, hint)
+    result = ai.recognize_frames(input_frames, species, hint)
     if result is None:
+        if input_frames:
+            return fail(4101, "视觉模型暂不可用，本次未生成识别事件，请稍后重试", {"reason": "vision_unavailable"})
         # 降级：沿用规则识别，行为与未接入大模型时完全一致，演示不翻车
         behavior = _rule_behavior(hint)
         if behavior not in BEHAVIOR_LABEL:
@@ -764,6 +780,10 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
 
     behavior = result["behavior_code"]
     confidence = result["confidence"]
+    if observe:
+        observations = STATE.setdefault("observations", [])
+        observations.append({"at": now_iso(), "behavior": behavior, "confidence": confidence, "source": source})
+        STATE["observations"] = observations[-10000:]
     if behavior == "unknown" or confidence < 0.5:
         if persist:
             STATE["event_counter"] += 1
@@ -777,13 +797,31 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         confidence=confidence,
         ai_generated=True,
         persist=persist,
+        source=source,
     )
     return ok({
         "event": event,
         "degraded": False,
         "provider": ai.provider_status()["active"],
-        "notice": "行为码、置信度与依据文本由视觉语言模型生成，已落入证据链。",
+        "notice": f"视觉模型已依据 {len(input_frames)} 帧画面给出行为、置信度与依据。" + ("事件已保存。" if persist else "本次为观察预览。"),
     })
+
+
+@app.get(API + "/insights/activity")
+def activity_insights() -> dict[str, Any]:
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    hours: dict[str, dict[str, Any]] = {}
+    for row in STATE.get("observations", []):
+        at = datetime.fromisoformat(row["at"].replace("Z", "+00:00"))
+        if at < cutoff:
+            continue
+        key = at.astimezone(CN_TZ).strftime("%Y-%m-%d %H:00")
+        hour = hours.setdefault(key, {"hour": key, "samples": 0, "active": 0, "uncertain": 0})
+        hour["samples"] += 1
+        hour["active"] += int(row["behavior"] == "active" and row["confidence"] >= 0.5)
+        hour["uncertain"] += int(row["behavior"] == "unknown" or row["confidence"] < 0.5)
+    return ok({"hours": sorted(hours.values(), key=lambda item: item["hour"]),
+               "notice": "最近7天按小时统计有效模型采样；未知及低置信度单列，采样间隔不推算活动时长。"})
 
 
 def _ai_context() -> dict[str, Any]:
@@ -1432,6 +1470,7 @@ def clear_records() -> dict[str, Any]:
     STATE["tasks"] = []
     STATE["anomalies"] = []
     STATE["reminders"] = []
+    STATE["observations"] = []
     return ok({"cleared": counts}, "本机记录已删除")
 
 

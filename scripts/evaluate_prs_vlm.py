@@ -8,6 +8,7 @@ import base64
 import csv
 import json
 import mimetypes
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -53,6 +54,8 @@ def main() -> int:
     parser.add_argument("--start", type=int, default=1, help="从清单第几条开始（从 1 计数）")
     parser.add_argument("--manifest", default="data/behavior/prs-regression-24.csv")
     parser.add_argument("--frames", default="data/behavior/processed/prs-regression-24")
+    parser.add_argument("--videos", help="视频目录；启用后按视频时长的 15%%、50%%、85%% 取三帧")
+    parser.add_argument("--ffmpeg", default="ffmpeg", help="ffmpeg 可执行文件路径")
     parser.add_argument("--output", default="runs/behavior/prs-vlm-predictions.csv")
     parser.add_argument("--delay", type=float, default=1.0, help="每次视觉请求后的等待秒数")
     parser.add_argument("--append", action="store_true", help="追加到已有 CSV，配合 --start 断点续跑")
@@ -95,9 +98,24 @@ def main() -> int:
         if not append_to_existing:
             writer.writeheader()
         for index, row in enumerate(rows, 1):
-            image = Path(args.frames) / f"{row['sample_id']}.jpg"
-            mime = mimetypes.guess_type(image.name)[0] or "image/jpeg"
-            frame = f"data:{mime};base64,{base64.b64encode(image.read_bytes()).decode()}"
+            if args.videos:
+                video = Path(args.videos) / f"{row['sample_id']}.mp4"
+                frames = []
+                for fraction in (0.15, 0.5, 0.85):
+                    decoded = subprocess.run([
+                        args.ffmpeg, "-v", "error", "-ss", str(float(row['duration_sec']) * fraction),
+                        "-i", str(video), "-frames:v", "1", "-vf", "scale=960:-2",
+                        "-f", "image2pipe", "-vcodec", "mjpeg", "-",
+                    ], capture_output=True, check=True, timeout=30)
+                    if not decoded.stdout:
+                        raise SystemExit(f"No frame decoded: {row['sample_id']}")
+                    frames.append("data:image/jpeg;base64," + base64.b64encode(decoded.stdout).decode())
+                visual_input = {"frames": frames}
+            else:
+                image = Path(args.frames) / f"{row['sample_id']}.jpg"
+                mime = mimetypes.guess_type(image.name)[0] or "image/jpeg"
+                frame = f"data:{mime};base64,{base64.b64encode(image.read_bytes()).decode()}"
+                visual_input = {"frame": frame}
             print(f"[{index:02d}/{len(rows)}] {row['sample_id']}", flush=True)
             result = {}
             data = {}
@@ -105,11 +123,11 @@ def main() -> int:
                 result = post(
                     args.base,
                     "/ai/recognize",
-                    {"frame": frame, "species": args.species, "persist": False},
+                    {**visual_input, "species": args.species, "persist": False},
                     token,
                 )
                 data = result.get("data") or {}
-                if not data.get("degraded"):
+                if not data.get("degraded") and result.get("code") != 4101:
                     break
                 if recognition_attempt < 2:
                     time.sleep(2 ** recognition_attempt)

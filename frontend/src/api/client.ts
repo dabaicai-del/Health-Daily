@@ -223,13 +223,17 @@ export const api = {
 
   /** VLM 视觉行为识别：frame 为本机抓帧 dataURL，用完即弃不落库 */
   async aiRecognize(
-    frame: string | null,
+    frame: string | string[] | null,
     species: 'cat' | 'dog',
     hint?: BehaviorCode,
+    options: { persist?: boolean; observe?: boolean; source?: SourceKind } = {},
   ): Promise<AiRecognizeResponse> {
     if (USE_MOCK) {
+      if (options.persist === false) {
+        return { reliable: false, message: '连续观察需要连接真实后端，请切换到真实接口模式。', reason: 'mock_mode' }
+      }
       try {
-        return { reliable: true, result: await mockApi.aiRecognize(frame, species, hint) }
+        return { reliable: true, result: await mockApi.aiRecognize(Array.isArray(frame) ? (frame[0] ?? null) : frame, species, hint) }
       } catch (error) {
         if (error instanceof MockApiError && error.code === 4100) {
           return {
@@ -243,7 +247,14 @@ export const api = {
     }
     const body = await requestRaw<AiRecognizeResult>('/ai/recognize', {
       method: 'POST',
-      body: JSON.stringify({ frame, species, ...(hint ? { hint } : {}) }),
+      body: JSON.stringify({
+        ...(Array.isArray(frame) ? { frames: frame } : { frame }),
+        species,
+        persist: options.persist ?? true,
+        observe: options.observe ?? false,
+        ...(options.source ? { source: options.source } : {}),
+        ...(hint ? { hint } : {}),
+      }),
     })
     if (body.code === 4100) {
       return {
@@ -254,6 +265,12 @@ export const api = {
     }
     if (body.code !== 0) throw new ApiError(body.code, body.message, body.data)
     return { reliable: true, result: body.data }
+  },
+
+  activityTrend(): Promise<{ hours: { hour: string; samples: number; active: number; uncertain: number }[]; notice: string }> {
+    return USE_MOCK
+      ? Promise.resolve({ hours: [], notice: '演示模式，连续观察记录请在真实接口模式查看。' })
+      : request('/insights/activity')
   },
 
   /** LLM 生成的今日概括 / 照护建议 / 每日手记 */

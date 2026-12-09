@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, QualityInsights, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
+import { ContinuousObservation } from '../components/ContinuousObservation'
 import { CaptureError, createFrameSource, nativeBridge, type FrameSource } from '../capture'
 
 const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
@@ -45,12 +46,15 @@ export default function Events() {
   const [toast, setToast] = useState('')
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [aiFrame, setAiFrame] = useState<string | null>(null)
+  const [aiFrames, setAiFrames] = useState<string[]>([])
+  const [aiSource, setAiSource] = useState<SourceKind>('video')
   const [aiNotice, setAiNotice] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
   const [confirmedTask, setConfirmedTask] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
+  const [observing, setObserving] = useState(false)
   const [captureNotice, setCaptureNotice] = useState('')
   const captureRef = useRef<FrameSource | null>(null)
 
@@ -114,11 +118,91 @@ export default function Events() {
     }
   }
 
-  function handleFrame(e: ChangeEvent<HTMLInputElement>) {
+  async function sampleVideo(file: File): Promise<string[]> {
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'metadata'
+    video.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;'
+    document.body.appendChild(video)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error('视频读取超时，请换一个文件')), 15000)
+        video.onloadedmetadata = () => { window.clearTimeout(timeout); resolve() }
+        video.onerror = () => { window.clearTimeout(timeout); reject(new Error('视频读取失败')) }
+        video.src = url
+      })
+      const duration = Number.isFinite(video.duration) ? video.duration : 0
+      if (!duration) throw new Error('视频时长无效')
+      const times = [duration * 0.15, duration * 0.5, duration * 0.85]
+      const frames: string[] = []
+      for (const time of times) {
+        await new Promise<void>((resolve, reject) => {
+          const timeout = window.setTimeout(() => reject(new Error('视频解码超时，请换一个文件')), 15000)
+          video.onseeked = () => { window.clearTimeout(timeout); resolve() }
+          video.onerror = () => { window.clearTimeout(timeout); reject(new Error('视频定位失败')) }
+          video.currentTime = Math.min(time, Math.max(0, duration - 0.05))
+        })
+        if (!video.videoWidth || !video.videoHeight) throw new Error('视频没有可用画面')
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('当前环境无法抽取视频画面')
+        context.drawImage(video, 0, 0, canvas.width, canvas.height)
+        frames.push(canvas.toDataURL('image/jpeg', 0.82))
+      }
+      return frames
+    } finally {
+      URL.revokeObjectURL(url)
+      video.removeAttribute('src')
+      video.load()
+      video.remove()
+    }
+  }
+
+  async function handleFrame(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    setAiSource('video')
+    setAiFrame(null)
+    setAiFrames([])
+    if (file.type.startsWith('video/')) {
+      setCaptureBusy(true)
+      setCaptureNotice('正在从视频抽取三张连续帧…')
+      try {
+        const frames = await sampleVideo(file)
+        setAiFrames(frames)
+        setAiFrame(frames[1] ?? frames[0] ?? null)
+        setCaptureNotice('已从视频开头、中间、结尾抽取 3 帧，将结合前后变化识别。')
+      } catch (error) {
+        setCaptureNotice(error instanceof Error ? error.message : '视频抽帧失败')
+      } finally {
+        setCaptureBusy(false)
+      }
+      return
+    }
     const reader = new FileReader()
-    reader.onload = () => setAiFrame(typeof reader.result === 'string' ? reader.result : null)
+    reader.onload = () => {
+      const image = new Image()
+      image.onload = () => {
+        const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+        const context = canvas.getContext('2d')
+        if (!context) { setCaptureNotice('当前环境无法读取图片'); return }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        const next = canvas.toDataURL('image/jpeg', 0.82)
+        setAiFrame(next)
+        setAiFrames([next])
+      }
+      image.onerror = () => setCaptureNotice('图片解码失败，请改用 JPG 或 PNG')
+      image.src = typeof reader.result === 'string' ? reader.result : ''
+    }
+    reader.onerror = () => setCaptureNotice('文件读取失败，请重新选择')
     reader.readAsDataURL(file)
   }
 
@@ -163,6 +247,8 @@ export default function Events() {
       }
       if (!frame) throw new CaptureError('busy', '画面尚未就绪', '稍后再试一次')
       setAiFrame(frame.dataUrl)
+      setAiSource(active)
+      setAiFrames([frame.dataUrl])
       setCaptureNotice(`已从${SOURCE_LABEL[active]}抓取 ${frame.width}×${frame.height} 单帧，可开始识别。`)
     } catch (error) {
       setCaptureNotice(error instanceof CaptureError ? (error.hint || error.message) : '取帧失败，请检查设备后重试。')
@@ -174,13 +260,17 @@ export default function Events() {
   }
 
   async function aiDetect() {
+    if (!aiFrame) {
+      setCaptureNotice('请先抓取画面，或选择本机图片／视频。')
+      return
+    }
     setAiBusy(true)
     setUnreliable(null)
     setEvent(null)
     setAiNotice('')
     setCorrected('')
     try {
-      const response = await api.aiRecognize(aiFrame, species)
+      const response = await api.aiRecognize(aiFrames.length ? aiFrames : aiFrame, species, undefined, { source: aiSource })
       if (!response.reliable) {
         setUnreliable(response.message)
         return
@@ -243,6 +333,7 @@ export default function Events() {
 
   return (
     <>
+      <ContinuousObservation species={species} onRunningChange={setObserving} />
       <section className="section">
         <h2 className="section-title">画面来源</h2>
         <div className="card">
@@ -285,19 +376,24 @@ export default function Events() {
             {aiStatus?.notice ?? '正在读取 AI 服务状态…'}
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            从当前来源抓取一帧，或选择本机照片，再由视觉模型判定行为码、置信度与可见依据。单帧仅用于本次请求，不落库。
+            抓取一帧，或选择本机图片／视频；视频抽取 3 帧。识别时图片会发送至所配置的云模型服务，本项目不保存原图。
           </div>
           <div className="ai-frame-row" aria-label="AI 单帧识别步骤">
-            <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy}>
+            <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || observing}>
               {captureBusy ? '正在取帧…' : `1. 从${SOURCE_LABEL[sources.active_source]}抓取`}
             </button>
             <label className="ai-frame-pick">
-              {aiFrame ? '2. 已选一帧 · 点击更换' : '2. 选择本机图片'}
-              <input id="event-frame-file" type="file" accept="image/*" onChange={handleFrame} hidden />
+              {aiFrame ? '2. 已选画面 · 点击更换' : '2. 选择图片或视频'}
+              <input id="event-frame-file" type="file" accept="image/*,video/*" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
+            </label>
+            <label className="ai-frame-pick">
+              手机拍一张
+              <input type="file" accept="image/*" capture="environment" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
             </label>
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
-            <button className="btn-primary" onClick={aiDetect} disabled={aiBusy}>
-              {aiBusy ? '模型判定中…' : '3. 用 AI 识别这一帧'}
+            {aiFrames.length > 1 && <span className="badge">视频 {aiFrames.length} 帧</span>}
+            <button className="btn-primary" onClick={aiDetect} disabled={aiBusy || captureBusy || !aiFrame}>
+              {aiBusy ? '模型判定中…' : '3. 用 AI 识别画面'}
             </button>
           </div>
           {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}
@@ -332,7 +428,7 @@ export default function Events() {
                 置信度 {Math.round(event.confidence * 100)}% · 来源 {SOURCE_LABEL[event.source]}
                 {event.ai_generated ? ' · AI 判定' : event.simulated ? ' · 演示数据' : ''}
               </div>
-              <div className="dish-meta">本机证据 {event.evidence_ref}（原画面不上传）</div>
+              <div className="dish-meta">证据编号 {event.evidence_ref}（原画面不落库）</div>
             </div>
 
             <div className="field" style={{ marginTop: 14 }}>

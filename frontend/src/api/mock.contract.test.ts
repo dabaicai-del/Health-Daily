@@ -2,6 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { mockApi } from './mock'
 
+vi.mock('./client', () => ({
+  usingMock: true,
+  api: {
+    aiRecognize: async (_frame: string, _species: 'cat' | 'dog', _hint: unknown, options: { persist?: boolean }) =>
+      options.persist === false
+        ? { reliable: false, message: '连续观察需要连接真实后端，请切换到真实接口模式。', reason: 'mock_mode' }
+        : { reliable: true, result: await mockApi.aiRecognize(_frame, _species) },
+  },
+}))
+import { api } from './client'
+
 describe('mock API task contract', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -38,5 +49,14 @@ describe('mock API task contract', () => {
 
     await mockApi.updatePet({ avatar_skin_prefix: '' })
     expect((await mockApi.pet()).avatar_skin_prefix).toBe('')
+  })
+
+  it('does not create a mock event for preview-only recognition', async () => {
+    const before = (await mockApi.eventsToday()).items.length
+    const result = await api.aiRecognize('data:image/jpeg;base64,demo', 'dog', undefined, { persist: false, observe: true })
+
+    if (!result.reliable) expect(result.reason).toBe('mock_mode')
+    else throw new Error('Expected preview-only recognition to be unavailable in mock mode')
+    expect((await mockApi.eventsToday()).items.length).toBe(before)
   })
 })

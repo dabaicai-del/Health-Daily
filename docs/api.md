@@ -413,6 +413,21 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 - 模型判定为 `unknown` 或 `confidence < 0.5` 时返回 `code: 4100`（`data.reason='low_confidence'`），**不生成任务**，复用既有「证据不足」卡片。
 - `species` 不合法返回 `4001`；`frame` 不是合法 dataURL 或超过 8MB 返回 `4001`。
 
+### 视频多帧与连续观察（2026-12-09）
+
+`POST /ai/recognize` 兼容原来的 `frame`，也接受按时间顺序排列的 `frames`（1～3 张 dataURL）。两者同时传入时使用 `frames`。每张上限 8MB。
+
+- `source` 可显式指定 `camera / dji / rtsp / video / simulated`，省略时沿用当前来源。本机文件使用 `video`，手机连续观察使用 `camera`。
+- `persist=false` 返回预览结果。评测请求默认不记录观察；连续观察额外传 `observe=true`，将时间、行为、置信度和来源保存到当前账号的 SQLite 状态。
+- `observe=true` 必须与 `persist=false` 同时使用，原始帧不写入观察记录。连续观察预览结果需要主人另行确认才进入照护流程。
+- `4100` 表示证据不足。连续观察会将其作为不确定采样单列。
+- `4101` 表示真实画面的模型调用或输出校验失败，本次不生成事件。没有画面的原有演示调用继续兼容规则降级。
+- 短时画面返回 `low_activity` 时转换为证据不足，活动减少需要长期个人基线；多宠物行为不一致时提示模型拒识。
+
+`GET /insights/activity` 返回 `{hours: [{hour, samples, active, uncertain}], notice}`，按 UTC+8 小时汇总最近 7 天的连续观察。只统计实际采样，采样间隔不推算成活动时长。记录上限 10,000 条，沿用账号隔离。`DELETE /records` 同时删除观察历史。
+
+手机连续观察需要用户主动开启。当前实现每轮 3 帧，帧间隔 1 秒，识别结束后等待 60 秒再采样，单轮最多 30 分钟。页面进入后台、离开页面或连续三次失败时停止并释放摄像头。恢复前台后需重新开启。
+
 `GET /ai/care-advice` → `data: CareAdvice`
 
 | 字段 | 类型 | 说明 |

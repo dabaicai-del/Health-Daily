@@ -4,7 +4,7 @@
  * FrameSource 接口，页面只调用这个接口，不直接碰 getUserMedia 或 RTSP。
  *
  * 目的：以后接网络摄像头或桌面版原生侧，只新增一个实现，六个页面一行不改。
- * 纪律：画面只在本机解码与消费，grab() 出的单帧用完即弃，不进接口、不落库。
+ * 画面在本机解码；用户启用云视觉识别时，单帧发往配置的模型服务，用完即弃、不落库。
  */
 
 export type CaptureKind = 'webcam' | 'file' | 'rtsp' | 'simulated'
@@ -41,7 +41,7 @@ export type PreviewHandle =
   | { type: 'none' }
 
 export interface Frame {
-  /** 单帧 dataURL，仅供本机识别使用，不上传 */
+  /** 单帧 dataURL，供用户主动启用的视觉识别使用，不落库 */
   dataUrl: string
   width: number
   height: number

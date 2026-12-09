@@ -34,6 +34,7 @@ auto 策略：探测到 Key 就用真模型（ark 优先），否则降级 demo�
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import urllib.error
@@ -60,7 +61,7 @@ QWEN_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
 DEEPSEEK_MODEL = "deepseek-flash"
 
-RECOGNIZE_SYSTEM = """你是宠物行为观察助手，只做一件事：根据一帧监控画面判断宠物正在做什么。
+RECOGNIZE_SYSTEM = """你是宠物行为观察助手，只做一件事：根据一张或按时间顺序排列的多张监控画面判断宠物正在做什么。
 必须只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 围栏，字段如下：
 {"behavior_code": string, "confidence": number, "reason": string}
 behavior_code 只能从这几个值里选：drinking(饮水) eating(进食) active(活动中)
@@ -68,7 +69,12 @@ low_activity(活动减少) scratching(频繁挠抓) near_hazard(靠近危险区)
 vomiting(疑似呕吐) unknown(看不清/证据不足)。
 confidence 是 0 到 1 之间的小数。reason 用一句中文描述你看到的画面证据，
 不超过 40 字，只描述可见动作，不要猜测健康原因、不要下诊断、不要提用药。
-画面里没有宠物或完全看不清时，behavior_code 必须给 unknown。"""
+画面里没有宠物或完全看不清时，behavior_code 必须给 unknown。
+多张画面时要依据前后变化判断动作；low_activity、scratching、vomiting 这类需要时间证据的行为，
+若只有一张画面或连续变化不足，降低置信度或给 unknown，不要把单纯趴卧直接当成活动减少。
+输入没有拍摄时间信息，不得猜测两帧间隔或总观察时长。
+low_activity 需要长期个人活动基线，本接口未提供该基线，休息或静止请给 unknown。
+多只宠物同时出现且行为不一致时给 unknown，不能任选一只代表当前宠物。"""
 
 RECOGNIZE_USER = "请判断这一帧里宠物的行为，并严格按系统要求输出 JSON。"
 
@@ -280,7 +286,7 @@ def _safe_text(value: Any, limit: int) -> str:
 
 # ---------------------------------------------------------------- 能力一：视觉行为识别
 
-def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[str, Any] | None:
+def recognize_frames(frames: list[str], species: str, hint: str | None = None) -> dict[str, Any] | None:
     """用 VLM 判定一帧画面里的宠物行为。
 
     frame: 本机抓帧产生的 dataURL（可为 None，表示本次没有可用画面）。
@@ -288,28 +294,35 @@ def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[
 
     None 的触发条件：未配 Key / 无画面 / 调用异常 / 输出不合法 / 命中诊断措辞。
     """
-    if _detect_provider() == "demo" or not frame:
+    frames = [frame for frame in frames[:3] if isinstance(frame, str) and frame]
+    if _detect_provider() == "demo" or not frames:
         return None
     if not _endpoint()[2]:
         # 当前 provider 没有视觉模型（如 DeepSeek 文本端点），直接交给规则识别
         return None
 
-    header, _, b64 = frame.partition(",")
-    if "base64" not in header or not b64:
-        return None
-    mime = "image/jpeg"
-    if "png" in header:
-        mime = "image/png"
-    elif "webp" in header:
-        mime = "image/webp"
+    image_parts: list[dict[str, Any]] = []
+    for index, frame in enumerate(frames, 1):
+        header, _, b64 = frame.partition(",")
+        if "base64" not in header or not b64:
+            return None
+        mime = "image/jpeg"
+        if "png" in header:
+            mime = "image/png"
+        elif "webp" in header:
+            mime = "image/webp"
+        image_parts.extend([
+            {"type": "text", "text": f"第 {index} 帧（按时间顺序）"},
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+        ])
 
     messages = [
         {"role": "system", "content": RECOGNIZE_SYSTEM},
         {
             "role": "user",
             "content": [
-                {"type": "text", "text": RECOGNIZE_USER + f"（物种：{'猫' if species == 'cat' else '狗'}）"},
-                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                {"type": "text", "text": RECOGNIZE_USER + f"（物种：{'猫' if species == 'cat' else '狗'}；共 {len(frames)} 帧）"},
+                *image_parts,
             ],
         },
     ]
@@ -322,9 +335,13 @@ def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[
     code = str(parsed.get("behavior_code", "")).strip()
     if code not in BEHAVIOR_CODES:
         return None
+    if code == "low_activity":
+        return {"behavior_code": "unknown", "confidence": 0.0, "reason": "短时画面不足以判断活动减少，需长期个人基线", "model": "vlm", "hint": hint}
     try:
         confidence = float(parsed.get("confidence", 0))
     except (TypeError, ValueError):
+        return None
+    if not math.isfinite(confidence):
         return None
     confidence = max(0.0, min(1.0, confidence))
     reason = _safe_text(parsed.get("reason"), 40)
@@ -341,6 +358,11 @@ def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[
         "model": "vlm",
         "hint": hint,
     }
+
+
+def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[str, Any] | None:
+    """兼容原有单帧调用。新调用优先使用 recognize_frames。"""
+    return recognize_frames([frame] if frame else [], species, hint)
 
 
 # ---------------------------------------------------------------- 能力二：照护建议 / 每日手记
