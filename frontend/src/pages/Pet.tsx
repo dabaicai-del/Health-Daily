@@ -32,6 +32,7 @@ export default function Pet() {
     }
   })
   const [resetting, setResetting] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const [resetToken, setResetToken] = useState(0)
   const [loadError, setLoadError] = useState(false)
 
@@ -92,12 +93,13 @@ export default function Pet() {
   }
 
   async function toggleDecoration(item: Decoration, equipped: boolean) {
-    const wasOwned = item.owned
     try {
       const next = await api.decorate(item.item_id, equipped)
       setAvatar(next)
+      /* 扣了多少以后端返回的 points_spent 为准：本地 cost 只是标价，
+         一旦有折扣或免费活动，两者就不再相等。 */
       if (!equipped) setToast('已取下')
-      else setToast(wasOwned ? '已穿戴' : `已花 ${item.cost} 积分购买并穿戴`)
+      else setToast(next.points_spent > 0 ? `已花 ${next.points_spent} 积分购买并穿戴` : '已穿戴')
     } catch (error) {
       setToast(error instanceof Error ? error.message : '装扮失败')
     }
@@ -145,6 +147,24 @@ export default function Pet() {
       setToast('已恢复内置形象')
     } catch (error) {
       setToast(error instanceof Error ? error.message : '恢复失败，请稍后重试')
+    }
+  }
+
+  async function clearRecords() {
+    setClearing(true)
+    try {
+      const result = await api.clearRecords()
+      // 记录一清，会话里「今天已完成/已略过」就没有依据了，必须一并作废，
+      // 否则任务页还会按旧状态把按钮锁着。
+      clearResolutions()
+      await load()
+      const { events, tasks, anomalies, reminders } = result.cleared
+      const total = events + tasks + anomalies + reminders
+      setToast(total > 0 ? `已删除 ${total} 条本机记录` : '本机没有需要删除的记录')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '删除失败，请稍后重试')
+    } finally {
+      setClearing(false)
     }
   }
 
@@ -201,7 +221,12 @@ export default function Pet() {
         onToast={setToast}
       />
 
-      <PetSettings resetting={resetting} onReset={resetDemo} />
+      <PetSettings
+        resetting={resetting}
+        onReset={resetDemo}
+        clearing={clearing}
+        onClearRecords={clearRecords}
+      />
 
       {privacy && <Privacy {...privacy} />}
       {toast && <Toast message={toast} onDone={() => setToast('')} />}

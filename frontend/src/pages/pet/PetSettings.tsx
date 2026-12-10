@@ -9,15 +9,25 @@ const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
 type Props = {
   resetting: boolean
   onReset: () => void
+  clearing: boolean
+  onClearRecords: () => void
 }
 
 /** 数据范围与外观。重置是答辩现场反复演示的命门，改动需谨慎。 */
-export function PetSettings({ resetting, onReset }: Props) {
+export function PetSettings({ resetting, onReset, clearing, onClearRecords }: Props) {
   const theme = useTheme()
 
   function confirmReset() {
     if (resetting) return
     if (window.confirm('将恢复初始档案、积分、任务和演示形象，确定继续吗？')) onReset()
+  }
+
+  function confirmClear() {
+    if (clearing) return
+    // 与 demo/reset 的区别要讲清楚：清记录不动养成进度，否则用户不敢点。
+    if (window.confirm('将删除本机的行为记录、任务与异常记录，宠物档案、形象和积分会保留。确定继续吗？')) {
+      onClearRecords()
+    }
   }
 
   return (
@@ -27,7 +37,13 @@ export function PetSettings({ resetting, onReset }: Props) {
         <div className="card">
           <div style={{ fontSize: 14 }}>本机与服务端</div>
           <div className="hint">
-            你可以修改宠物档案和形象，也可以重置演示数据。
+            你可以修改宠物档案和形象，也可以删除本机记录或重置演示数据。
+          </div>
+          <div className="reset-demo">
+            <button className="btn-secondary" onClick={confirmClear} disabled={clearing}>
+              {clearing ? '删除中…' : '删除本机记录'}
+            </button>
+            <span className="hint">清空行为记录、任务与异常，保留档案、形象与积分。</span>
           </div>
           <div className="reset-demo">
             <button className="btn-secondary" onClick={confirmReset} disabled={resetting}>

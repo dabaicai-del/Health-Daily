@@ -1,4 +1,5 @@
 import { BEHAVIOR_LABEL } from '../behaviors'
+import { businessDayAfter, businessDayOf, businessToday } from '../businessDay'
 import type {
   AdoptResult,
   AiRecognizeResult,
@@ -50,9 +51,8 @@ export class MockApiError extends Error {
 }
 
 // 与后端统一按 UTC+8 作为业务日期口径（时间戳仍以 UTC ISO 存储）。
-const CN_OFFSET_MS = 8 * 60 * 60 * 1000
-const todayStr = () => new Date(Date.now() + CN_OFFSET_MS).toISOString().slice(0, 10)
-const dayOf = (iso: string) => (iso ? new Date(new Date(iso).getTime() + CN_OFFSET_MS).toISOString().slice(0, 10) : '')
+const todayStr = businessToday
+const dayOf = businessDayOf
 const delay = <T>(data: T, ms = 160): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(data), ms))
 const isoAfter = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString()
 
@@ -243,7 +243,7 @@ export const mockApi = {
       },
       privacy: {
         tagline: '画面留在本机，事件才上传',
-        scope: '摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可暂停来源、关闭推送并删除本机记录。',
+        scope: '摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可在「宠物」页删除本机记录，档案与积分不受影响。',
         disclaimer: '系统只提供照护建议与观察提示，不构成诊断或治疗依据；宠物持续异常请及时联系兽医。演示数据不代表真实检测结果。',
       },
     })
@@ -460,6 +460,11 @@ export const mockApi = {
       (t) => t.action_id === actionId && t.status === 'done' && dayOf(t.created_at) === todayStr(),
     )
     if (done) return delay({ task: done, reused: true })
+    // 略过同理：再点一次不该复活成新的待办，否则同一天会攒出多条记录。
+    const skipped = store.tasks.find(
+      (t) => t.action_id === actionId && t.status === 'skipped' && dayOf(t.created_at) === todayStr(),
+    )
+    if (skipped) return delay({ task: skipped, reused: true })
     const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch')
     store.tasks.push(task)
     return delay({ task, reused: false })
@@ -766,7 +771,7 @@ export const mockApi = {
   tomorrow(): Promise<TomorrowAdjustment> {
     const record = [...store.anomalies].reverse().find((item) => item.date === todayStr())
     return delay({
-      date: new Date(Date.now() + CN_OFFSET_MS + 86400000).toISOString().slice(0, 10),
+      date: businessDayAfter(1),
       changes: record ? [{ field: 'observation', text: `明天留意${BEHAVIOR_LABEL[record.behavior_code]}是否再次出现。` }] : [],
       basis: record ? `今天记录了${BEHAVIOR_LABEL[record.behavior_code]}。` : '今天还没有异常记录。',
     })

@@ -170,8 +170,9 @@ export type AiRecognizeResponse =
   | { reliable: false; message: string; reason: string }
 
 // 业务日期固定按 UTC+8，与接口文档、后端 day_of()/today_str() 保持一致。
-const CN_OFFSET_MS = 8 * 60 * 60 * 1000
-export const businessToday = () => new Date(Date.now() + CN_OFFSET_MS).toISOString().slice(0, 10)
+// 具体实现在 ../businessDay.ts，页面与缓存键也复用同一份，避免两套归日逻辑。
+export { businessToday, businessDayOf, businessDayAfter } from '../businessDay'
+import { businessToday } from '../businessDay'
 
 export const api = {
   today(): Promise<TodayData> {

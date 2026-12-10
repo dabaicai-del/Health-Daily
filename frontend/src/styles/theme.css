@@ -15,7 +15,9 @@
   --ink: #1c332b;           /* 深墨绿：主色，用于刊名、标题、深色块 */
   --ink-soft: #335247;      /* 墨绿柔档 */
   --text: #1c2b25;          /* 正文：近墨绿黑 */
-  --text-sub: #5d6c64;      /* 次文字 */
+  /* 次文字：比原 #5d6c64 深一档。在 --media-bg 这类偏暗的底上，
+     原值只有 4.41:1（WCAG 正文需 4.5），深一档后约 4.69，留出余量。 */
+  --text-sub: #586860;
   --line: #d9d3c5;          /* 细规则线 */
   --line-strong: #b9b1a0;
   --accent: #b32741;        /* 绛绯：收敛后的强调色 */
@@ -2554,59 +2556,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .live-cam-cta:disabled { opacity: 0.6; cursor: default; }
 
-/* 判定框：贴住画面里宠物的位置 */
-.live-cam-detect {
-  position: absolute;
-  left: 67.2%;
-  top: 78%;
-  width: 11.6%;
-  height: 20.4%;
-  border: 1px dashed rgba(255, 255, 255, 0.5);
-  pointer-events: none;
-}
-
-/* 标签放在框的左侧：画面里宠物在右下，只有左边是空地，压在头上会挡住脸 */
-.live-cam-detect-labels {
-  position: absolute;
-  right: calc(100% + 7px);
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-items: flex-start;
-  gap: 1px;
-}
-.live-cam-detect-name,
-.live-cam-detect-meta {
-  white-space: nowrap;
-  font-size: 10px;
-  line-height: 1.6;
-  letter-spacing: 0.04em;
-  padding: 0 6px;
-}
-.live-cam-detect-name {
-  background: rgba(10, 18, 14, 0.82);
-  color: #f7f2e8;
-  font-weight: 600;
-}
-.live-cam-detect-meta {
-  background: rgba(10, 18, 14, 0.58);
-  color: rgba(247, 242, 232, 0.88);
-  font-variant-numeric: tabular-nums;
-}
-
-.live-cam-corner {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  border: 0 solid rgba(255, 255, 255, 0.82);
-}
-.live-cam-corner.tl { left: -1px; top: -1px; border-left-width: 1.5px; border-top-width: 1.5px; }
-.live-cam-corner.tr { right: -1px; top: -1px; border-right-width: 1.5px; border-top-width: 1.5px; }
-.live-cam-corner.bl { left: -1px; bottom: -1px; border-left-width: 1.5px; border-bottom-width: 1.5px; }
-.live-cam-corner.br { right: -1px; bottom: -1px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
-
-/* 画面下方独立信息条：不与识别框争夺画面底部 */
+/* 画面下方独立信息条：不与画面内容争夺底部 */
 .live-cam-foot {
   position: static;
   display: flex;
@@ -2678,19 +2628,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 620px) {
   .live-cam-bar { height: auto; min-height: 38px; padding: 6px 10px; flex-wrap: wrap; gap: 4px 8px; }
   .live-cam-spec { display: none; }
-  /* 窄屏放不下时，按钮整组换到第二行，状态文字留在第一行 */
+  /* 只有已接入（三个操作按钮）才拆两行：状态行右端放时钟，按钮独占下一行。
+     未接入时只有一个「全屏」，强行换行会让它孤零零占一整行。 */
+  .live-cam-bar.is-live .live-cam-actions { order: 2; flex-basis: 100%; margin-left: 0; gap: 6px; }
+  .live-cam-bar.is-live .live-cam-clock { order: 1; margin-left: auto; }
   .live-cam-actions { gap: 6px; }
-  .live-cam-clock { margin-left: 8px; }
   .live-cam-badge { left: 8px; top: 8px; padding: 3px 6px; font-size: 9px; }
   .live-cam-cta { left: 8px; bottom: 8px; height: 26px; padding: 0 10px; font-size: 10px; }
   .live-cam-foot { padding: 8px 10px; gap: 8px; }
-  /* 窄屏画面矮，标签留在框左侧，只保留名字 */
-  .live-cam-detect-labels {
-    gap: 4px;
-  }
-  /* 框在窄屏只有 40 余像素宽，只留名字，状态读底部时间轴那一行 */
-  .live-cam-detect-name { font-size: 9px; line-height: 1.5; padding: 0 4px; }
-  .live-cam-detect-meta { display: none; }
   .live-cam-foot-count { display: none; }
   .live-cam-caption {
     display: block;

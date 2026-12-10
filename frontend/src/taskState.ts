@@ -1,12 +1,12 @@
 /* 会话内的动作结果：只服务于「这一件刚刚做过了，别让按钮又变回可点」。
-   以业务日为界，跨天自动清空——否则昨天完成过的动作，今天会一直显示「已完成」。 */
+   以业务日为界，跨天自动清空——否则昨天完成过的动作，今天会一直显示「已完成」。
+   业务日必须与后端同口径，否则本机时区一偏就会错开一天。 */
+
+import { businessToday } from './businessDay'
 
 export type ActionResolution = 'done' | 'skipped'
 
-function dayKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
+const dayKey = businessToday
 
 let currentDay = dayKey()
 let resolutions = new Map<string, ActionResolution>()

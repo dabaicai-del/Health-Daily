@@ -43,6 +43,21 @@ describe('mock API task contract', () => {
     expect(second.task.task_id).toBe(first.task.task_id)
   })
 
+  it('does not revive a skipped action into a brand-new task', async () => {
+    const first = await mockApi.adoptTaskPlan('care_water_refresh', '先加入再略过')
+    await mockApi.skipTask(first.task.task_id)
+
+    const again = await mockApi.adoptTaskPlan('care_water_refresh', '反悔想再做')
+    const today = await mockApi.today()
+
+    // 与后端同一口径：略过是「今天这件先不做」，再点一次复用原任务，
+    // 不新建待办，否则同一天同一个动作会攒出多条记录。
+    expect(again.reused).toBe(true)
+    expect(again.task.task_id).toBe(first.task.task_id)
+    expect(again.task.status).toBe('skipped')
+    expect(today.pending_tasks.map((task) => task.task_id)).not.toContain(first.task.task_id)
+  })
+
   it('persists and clears the generated avatar skin prefix', async () => {
     const hatched = await mockApi.hatchAvatar(['data:image/png;base64,demo'], 'cat')
     expect((await mockApi.pet()).avatar_skin_prefix).toBe(hatched.skin.prefix)

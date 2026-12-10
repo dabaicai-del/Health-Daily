@@ -254,7 +254,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
   return (
     <>
       <figure className="live-cam">
-        <div className="live-cam-bar">
+        <div className={`live-cam-bar${live ? ' is-live' : ''}`}>
           <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
           {live && <span className="live-cam-tag">LIVE</span>}
           <span className="live-cam-dev">{live ? `本机 · ${facingLabel}镜头` : '未接入摄像头'}</span>
@@ -321,17 +321,10 @@ export function LiveCamera({ petName, events, avatar }: Props) {
             </>
           )}
 
-          {/* 识别框只在示例画面上作为位置示意；实时画面下不伪造跟踪坐标 */}
-          {!live && <div className="live-cam-detect" aria-hidden>
-            <div className="live-cam-detect-labels">
-              <span className="live-cam-detect-name">{petName}</span>
-              <span className="live-cam-detect-meta">示意位置</span>
-            </div>
-            <i className="live-cam-corner tl" />
-            <i className="live-cam-corner tr" />
-            <i className="live-cam-corner bl" />
-            <i className="live-cam-corner br" />
-          </div>}
+          {/* 这里不放识别框。示例画面既不是实时流、也没有真的做过检测，
+              画一个框（哪怕标「示意位置」）都会让人读成「系统认出它了」，
+              与实时态「没有跟踪就不画坐标」是同一条原则。位置信息交给
+              下方的关键时刻时间轴，那条是按真实事件时间画的。 */}
         </div>
 
         <div className="live-cam-foot" aria-hidden>

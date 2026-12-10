@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { businessToday } from '../businessDay'
 import type { ActionCategory, CareAction, Task, TaskPlan, TaskPlanItem } from '../api/types'
 import { Toast } from '../components/Common'
 import { actionResolution, markAction, sessionVersion } from '../taskState'
@@ -23,13 +24,8 @@ const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(
 let planCache: { day: string; version: number; plan: TaskPlan } | null = null
 let planRequest: Promise<TaskPlan> | null = null
 
-function dayKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
 function fetchPlan(): Promise<TaskPlan> {
-  const day = dayKey()
+  const day = businessToday()
   const version = sessionVersion()
   if (planCache?.day === day && planCache.version === version) return Promise.resolve(planCache.plan)
   if (!planRequest) {
@@ -85,9 +81,16 @@ export default function Tasks() {
     setBusyId(item.action_id)
     try {
       const result = await api.adoptTaskPlan(item.action_id, item.reason)
+      /* 后端可能复用今天已有的任务：已完成、已略过的都不该再变回待办。
+         两个分支都要按状态回填，否则界面会显示「已在待办」而实际没有。 */
       if (result.task.status === 'done') {
         markAction(item.action_id, 'done')
         setToast('今天这件已经做过了')
+        return
+      }
+      if (result.task.status === 'skipped') {
+        markAction(item.action_id, 'skipped')
+        setToast('今天这件已经略过了')
         return
       }
       setPlanned((prev) => (prev.includes(item.action_id) ? prev : [...prev, item.action_id]))
