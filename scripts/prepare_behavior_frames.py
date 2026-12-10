@@ -46,7 +46,7 @@ def duration_of(ffmpeg: str, ffprobe: str | None, path: Path) -> float:
 
 def extract(
     ffmpeg: str, ffprobe: str | None, source: Path, target_dir: Path, sample_id: str,
-    count: int, positions: tuple[float, ...], size: int,
+    count: int, positions: tuple[float, ...], size: int, native: bool = False,
 ) -> int:
     """从一个视频抽 count 张帧，返回成功写出的张数。"""
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -56,11 +56,14 @@ def extract(
         ratio = positions[min(index, len(positions) - 1)]
         # 时长为 0（读不到元数据）时退回按帧序号顺序抽，至少不产出空目录
         seek = ["-ss", f"{total * ratio:.3f}"] if total > 0 else ["-vf", f"select=eq(n\\,{index * 10})"]
-        command = [
-            ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *seek, "-i", str(source),
-            "-frames:v", "1",
+        # native 保留原始分辨率：先裁到主体再缩放，比整幅压到 256 保留更多主体像素
+        scale = [] if native else [
             "-vf", f"scale={size}:{size}:force_original_aspect_ratio=decrease,"
                    f"pad={size}:{size}:(ow-iw)/2:(oh-ih)/2",
+        ]
+        command = [
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *seek, "-i", str(source),
+            "-frames:v", "1", *scale,
             str(target_dir / f"{sample_id}_{index + 1:02d}.jpg"),
         ]
         if subprocess.run(command, check=False, capture_output=True).returncode == 0:
@@ -75,6 +78,8 @@ def main() -> int:
     parser.add_argument("output", help="输出目录，产出 <label>/<sample_id>_<n>.jpg")
     parser.add_argument("--frames", type=int, default=3)
     parser.add_argument("--size", type=int, default=256)
+    parser.add_argument("--native", action="store_true",
+                        help="保留原始分辨率，不做缩放与补边；配合 crop_behavior_frames 使用")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--exclude", nargs="*", default=[], help="跳过这些类别，如 other")
     parser.add_argument("--ffmpeg", help="ffmpeg 可执行文件路径；PATH 里没有时用它")
@@ -108,7 +113,7 @@ def main() -> int:
                 continue
             jobs[pool.submit(
                 extract, ffmpeg, ffprobe, source, output / row["label"], row["sample_id"],
-                args.frames, positions, args.size,
+                args.frames, positions, args.size, args.native,
             )] = row["sample_id"]
         for future in as_completed(jobs):
             count = future.result()

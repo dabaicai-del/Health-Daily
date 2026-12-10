@@ -89,6 +89,8 @@ def main() -> int:
     parser.add_argument("--min-images-per-class", type=int, default=20)
     parser.add_argument("--freeze-backbone", action="store_true", help="只训分类头，小数据推荐")
     parser.add_argument("--no-class-weight", action="store_true", help="关闭类别反比加权")
+    parser.add_argument("--aug-scale-min", type=float, default=0.6,
+                        help="随机裁剪的最小面积比例；已裁到主体的数据可调大到 0.85 附近")
     parser.add_argument("--no-pretrained", action="store_true", help="仅供无网络程序冒烟")
     args = parser.parse_args()
 
@@ -135,7 +137,7 @@ def main() -> int:
     # 家庭摄像头画面里宠物经常不在正中，CenterCrop 会把主体裁掉。
     # 训练用随机裁剪看全图、评估用整图缩放，两边的可见范围才一致。
     train_tf = transforms.Compose([
-        transforms.RandomResizedCrop(size, scale=(0.6, 1.0), ratio=(0.75, 1.33)),
+        transforms.RandomResizedCrop(size, scale=(args.aug_scale_min, 1.0), ratio=(0.75, 1.33)),
         transforms.RandomHorizontalFlip(),
         transforms.ColorJitter(0.2, 0.2, 0.15, 0.05),
         transforms.ToTensor(), transforms.Normalize(mean, std),
