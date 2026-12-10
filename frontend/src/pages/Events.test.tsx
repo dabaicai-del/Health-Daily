@@ -1,0 +1,139 @@
+/* 观察页的确认流程：这是产品的主链路，也是唯一会让用户「点一下改变待办」的地方。
+ *
+ * 只覆盖状态机与文案，不覆盖取帧：抓画面要真实设备或视频解码，
+ * 那些在 scripts/verify_camera_live.mjs 里用虚拟摄像头验。
+ * 连续观察组件单独成篇且有自己的轮询，这里替换成空实现，
+ * 否则它的定时器会把确认流程的断言搅乱。
+ */
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { CareAction, DetectedEvent } from '../api/types'
+
+const detectEvent = vi.fn()
+const confirmEvent = vi.fn()
+const eventsToday = vi.fn()
+const setMediaSource = vi.fn()
+
+const ACTIONS: CareAction[] = [
+  { action_id: 'care_feed', title: '按量喂食', category: 'feed', steps: [], duration_min: 3, points: 10, species: ['cat'], checkable: true, tags: [] },
+  { action_id: 'care_water_refresh', title: '换一碗新鲜饮水', category: 'hydrate', steps: [], duration_min: 2, points: 10, species: ['cat'], checkable: true, tags: [] },
+]
+
+const EVENT: DetectedEvent = {
+  event_id: 'ev-1',
+  behavior_code: 'eating',
+  confidence: 0.82,
+  bucket: 'watch',
+  reason: '低头靠近食盆并持续咀嚼',
+  evidence_ref: 'ev-1-1',
+  source: 'simulated',
+  simulated: true,
+  detected_at: '2026-12-10T12:00:00',
+  suggested_action_ids: ['care_feed'],
+}
+
+vi.mock('../api/client', () => ({
+  usingMock: false,
+  api: {
+    mediaSources: vi.fn(async () => ({
+      items: [{ source: 'simulated', label: '模拟事件', availability: 'available', note: '' }],
+      active_source: 'simulated',
+    })),
+    careActions: vi.fn(async () => ({ items: ACTIONS, total: ACTIONS.length })),
+    pet: vi.fn(async () => ({ species: 'cat' })),
+    eventsToday: vi.fn(async () => ({ items: [] })),
+    setMediaSource: (...args: unknown[]) => setMediaSource(...args),
+    detectEvent: (...args: unknown[]) => detectEvent(...args),
+    confirmEvent: (...args: unknown[]) => confirmEvent(...args),
+  },
+}))
+
+vi.mock('../components/ContinuousObservation', () => ({
+  ContinuousObservation: () => null,
+}))
+
+const { default: Events } = await import('./Events')
+
+function renderEvents() {
+  return render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Events />
+    </MemoryRouter>,
+  )
+}
+
+describe('观察页的确认流程', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    eventsToday.mockResolvedValue({ items: [] })
+  })
+
+  it('生成演示事件后展示待确认结果，确认时把所选动作提交给后端', async () => {
+    detectEvent.mockResolvedValue({ reliable: true, event: EVENT })
+    confirmEvent.mockResolvedValue({
+      task: { task_id: 't-1', action_id: 'care_feed', label: '按量喂食', status: 'pending' },
+      created: true,
+    })
+    const user = userEvent.setup()
+    renderEvents()
+
+    // 演示入口在折叠区里，先展开再选行为
+    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(screen.getByRole('button', { name: '进食' }))
+    await user.click(screen.getByRole('button', { name: '生成演示事件' }))
+
+    await waitFor(() => expect(detectEvent).toHaveBeenCalledWith('eating'))
+    const section = (await screen.findByText('识别结果待确认')).closest('section') as HTMLElement
+    // 「进食」在结果卡与纠正下拉里各出现一次，只确认它至少在结果区出现过
+    expect(within(section).getAllByText('进食').length).toBeGreaterThan(0)
+    expect(within(section).getByText('需关注')).toBeTruthy()
+    expect(within(section).getByText(/低头靠近食盆并持续咀嚼/)).toBeTruthy()
+    // 置信度按四舍五入写成人能读的百分比，不要显示 0.82
+    expect(within(section).getByText(/置信度 82%/)).toBeTruthy()
+
+    await user.click(within(section).getByRole('button', { name: '确认并生成任务' }))
+
+    await waitFor(() => expect(confirmEvent).toHaveBeenCalledWith('ev-1', 'care_feed', undefined))
+    expect(await screen.findByText('任务已生成')).toBeTruthy()
+    // 提交成功后待确认区收起，避免同一件事被确认两次
+    expect(screen.queryByText('识别结果待确认')).toBeNull()
+  })
+
+  it('没有选中动作时不提交，只提示先选择', async () => {
+    // 后端没有给建议动作：确认按钮仍可点，但必须在客户端挡住
+    detectEvent.mockResolvedValue({ reliable: true, event: { ...EVENT, suggested_action_ids: [] } })
+    const user = userEvent.setup()
+    renderEvents()
+
+    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(screen.getByRole('button', { name: '进食' }))
+    await user.click(screen.getByRole('button', { name: '生成演示事件' }))
+
+    const section = (await screen.findByText('识别结果待确认')).closest('section') as HTMLElement
+    await user.click(within(section).getByRole('button', { name: '确认并生成任务' }))
+
+    expect(await screen.findByText('请先选择照护动作')).toBeTruthy()
+    expect(confirmEvent).not.toHaveBeenCalled()
+  })
+
+  it('证据不足时展示依据卡而不是报错，也不生成任务', async () => {
+    detectEvent.mockResolvedValue({
+      reliable: false,
+      message: '证据不足，未生成照护任务',
+      reason: 'low_confidence',
+    })
+    const user = userEvent.setup()
+    renderEvents()
+
+    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(screen.getByRole('button', { name: '进食' }))
+    await user.click(screen.getByRole('button', { name: '生成演示事件' }))
+
+    expect(await screen.findByText('证据不足，未生成照护任务')).toBeTruthy()
+    expect(screen.queryByText('识别结果待确认')).toBeNull()
+    expect(confirmEvent).not.toHaveBeenCalled()
+  })
+})
