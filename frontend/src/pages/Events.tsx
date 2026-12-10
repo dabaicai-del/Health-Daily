@@ -77,7 +77,7 @@ export default function Events() {
       setEvent(null)
       setToast(`已切换到${SOURCE_LABEL[source]}`)
     } catch (error) {
-      setToast(error instanceof Error ? error.message : '切换失败')
+      setToast(error instanceof Error ? error.message : '切换失败，请稍后重试')
     }
   }
 
@@ -155,12 +155,12 @@ export default function Events() {
     setAiFrames([])
     if (file.type.startsWith('video/')) {
       setCaptureBusy(true)
-      setCaptureNotice('正在从视频抽取三张连续帧…')
+      setCaptureNotice('正在从视频中抽取三帧画面…')
       try {
         const frames = await sampleVideo(file)
         setAiFrames(frames)
         setAiFrame(frames[1] ?? frames[0] ?? null)
-        setCaptureNotice('已从视频开头、中间、结尾抽取 3 帧，将结合前后变化识别。')
+        setCaptureNotice('已按开头、中间、结尾抽取 3 帧，识别将结合前后画面变化。')
       } catch (error) {
         setCaptureNotice(error instanceof Error ? error.message : '视频抽帧失败')
       } finally {
@@ -192,14 +192,14 @@ export default function Events() {
 
   async function captureFrame() {
     if (!sources) return
-    if (usingMock) { setCaptureNotice('演示模式下展开展示区里的行为，选一个走一遍即可。'); return }
+    if (usingMock) { setCaptureNotice('当前为演示模式，请在下方演示区选择一种行为进行演示。'); return }
     const active = sources.active_source
     if (active === 'video') {
       document.getElementById('event-frame-file')?.click()
       return
     }
     if (active === 'simulated') {
-      setCaptureNotice('模拟来源不需要画面，可直接展开下方的演示区选一个行为。')
+      setCaptureNotice('模拟来源不读取画面，请在下方演示区选择行为。')
       return
     }
     setCaptureBusy(true)
@@ -275,19 +275,19 @@ export default function Events() {
   async function confirm() {
     if (!event) return
     if (!selectedAction) {
-      setToast('先选一个照护动作')
+      setToast('请先选择照护动作')
       return
     }
     setBusy(true)
     try {
       const result = await api.confirmEvent(event.event_id, selectedAction, corrected || undefined)
-      setToast(`已生成任务并挂到「${dataLabel(selectedAction)}」，到今日页完成`)
+      setToast(`任务已生成并关联「${dataLabel(selectedAction)}」，可在今日页完成`)
       setConfirmedTask(result.task.label)
       setEvent(null)
       setCorrected('')
       await loadHistory()
     } catch (error) {
-      setToast(error instanceof Error ? error.message : '确认失败')
+      setToast(error instanceof Error ? error.message : '确认失败，请稍后重试')
     } finally {
       setBusy(false)
     }
@@ -297,8 +297,8 @@ export default function Events() {
     return (
       <section className="section">
         <div className="card">
-          <div className="empty">画面来源没能读出来。</div>
-          <div className="hint" style={{ marginTop: 8 }}>确认后端已启动后重试。</div>
+          <div className="empty">画面来源读取失败。</div>
+          <div className="hint" style={{ marginTop: 8 }}>请确认后端服务已启动后重试。</div>
           <button className="btn-secondary" style={{ marginTop: 12 }} onClick={loadSources}>重试</button>
         </div>
       </section>
@@ -338,8 +338,8 @@ export default function Events() {
           </div>
           {/* 演示入口收进折叠区：这条页面的主线是看真实画面，不是造事件 */}
           <details className="demo-block">
-            <summary>没有设备？用演示行为走一遍</summary>
-            <div className="hint">只用于无设备演示，不读取摄像头画面。</div>
+            <summary>无可用设备时，可生成演示事件</summary>
+            <div className="hint">仅用于无设备演示，不读取真实画面。</div>
             <div className="chips" style={{ marginTop: 8 }}>
               {BEHAVIOR_OPTIONS.map((b) => (
                 <button key={b.value} className={`chip${selectedBehavior === b.value ? ' active' : ''}`} onClick={() => setSelectedBehavior(b.value)} disabled={busy}>
@@ -348,40 +348,40 @@ export default function Events() {
               ))}
             </div>
             <button className="btn-secondary" style={{ width: '100%' }} onClick={() => selectedBehavior && detect(selectedBehavior)} disabled={!selectedBehavior || busy}>
-              {busy ? '生成演示事件中…' : selectedBehavior ? '用所选行为演示' : '先选一个行为'}
+              {busy ? '正在生成演示事件…' : selectedBehavior ? '生成演示事件' : '请先选择行为'}
             </button>
           </details>
         </div>
       </section>
 
       <section className="section">
-        <h2 className="section-title">查看画面</h2>
+        <h2 className="section-title">画面识别</h2>
         <div className="card">
           <div className="hint" style={{ marginTop: 10 }}>
-            抓取一帧，或选择本机图片／视频。
+            抓取一帧画面，或选择本机图片／视频。
           </div>
           <div className="ai-frame-row" aria-label="单帧识别步骤">
             <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || observing}>
               {captureBusy ? '正在取帧…' : `1. 从${SOURCE_LABEL[sources.active_source]}抓取`}
             </button>
             <label className="ai-frame-pick">
-              {aiFrame ? '2. 已选画面 · 点击更换' : '2. 选择图片或视频'}
+              {aiFrame ? '2. 已选画面（点击更换）' : '2. 选择图片或视频'}
               <input id="event-frame-file" type="file" accept="image/*,video/*" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
             </label>
             <label className="ai-frame-pick">
-              手机拍一张
+              拍摄照片
               <input type="file" accept="image/*" capture="environment" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
             </label>
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
             {aiFrames.length > 1 && <span className="badge">视频 {aiFrames.length} 帧</span>}
             <button className="btn-primary" onClick={aiDetect} disabled={aiBusy || captureBusy || !aiFrame}>
-              {aiBusy ? '正在查看…' : '3. 查看画面'}
+              {aiBusy ? '正在识别…' : '3. 开始识别'}
             </button>
           </div>
           {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}
 
           <div className="hint" style={{ marginTop: 8 }}>
-            画面看不清时，可以换一张图片再试。
+            画面不清晰时，建议更换图片后重试。
           </div>
         </div>
       </section>
@@ -390,14 +390,14 @@ export default function Events() {
         <section className="section">
           <div className="card">
             <div style={{ fontSize: 14 }}>{unreliable}</div>
-            <div className="hint">证据不足时不生成任务，也不会弹错误。可换一个来源重试，或到「任务」页手动挑一项。</div>
+            <div className="hint">证据不足时不会生成任务。可更换画面来源重试，或在「照护」页手动选择照护任务。</div>
           </div>
         </section>
       )}
 
       {event && (
         <section className="section">
-          <h2 className="section-title">识别到一件事，请你定</h2>
+          <h2 className="section-title">识别结果待确认</h2>
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <div style={{ fontSize: 15, fontWeight: 500 }}>{BEHAVIOR_LABEL[event.behavior_code] ?? event.behavior_code}</div>
@@ -414,7 +414,7 @@ export default function Events() {
             </div>
 
             <div className="field" style={{ marginTop: 14 }}>
-              <label className="dish-meta">如果判定不对，可以纠正</label>
+              <label className="dish-meta">如判定有误，可更正为</label>
               <select
                 className="select"
                 value={corrected}
@@ -425,17 +425,16 @@ export default function Events() {
                   setSelectedAction(actions.find((a) => recommended.includes(a.action_id))?.action_id ?? '')
                 }}
               >
-                <option value="">维持原判定</option>
-                {BEHAVIOR_OPTIONS.map((b) => (
+                <option value="">维持原判定</option>                {BEHAVIOR_OPTIONS.map((b) => (
                   <option key={b.value} value={b.value}>{b.label}</option>
                 ))}
               </select>
             </div>
 
             <div className="field">
-              <label className="dish-meta">挑一个照护动作</label>
+              <label className="dish-meta">选择照护动作</label>
               <div className="chips">
-                {event.suggested_action_ids.length === 0 && <span className="hint">当前行为没有固定映射，请从下方选。</span>}
+                {event.suggested_action_ids.length === 0 && <span className="hint">当前行为没有预置照护动作，请从下方选择。</span>}
                 {((corrected ? (CORRECTED_ACTIONS[corrected] ?? []) : event.suggested_action_ids).length > 0
                   ? actions.filter((a) => (corrected ? (CORRECTED_ACTIONS[corrected] ?? []) : event.suggested_action_ids).includes(a.action_id))
                   : actions
@@ -453,7 +452,7 @@ export default function Events() {
             <button className="btn-primary" style={{ width: '100%' }} onClick={confirm} disabled={busy}>
               确认并生成任务
             </button>
-            <div className="hint">确认前可以修改行为和照护任务。</div>
+            <div className="hint">确认前可修改识别行为与照护任务。</div>
           </div>
         </section>
       )}
@@ -461,23 +460,23 @@ export default function Events() {
       {confirmedTask && !event && (
         <section className="section" aria-live="polite">
           <div className="card">
-            <div className="evidence-trace-title">任务已经准备好</div>
-            <div>{confirmedTask}已加入今天的待办，识别结果和复核记录也已保存。</div>
-            <Link className="btn-primary inline-action" to="/" onClick={() => setConfirmedTask(null)}>去完成照护</Link>
+            <div className="evidence-trace-title">任务已生成</div>
+            <div>{confirmedTask}已加入今日待办，识别结果与复核记录已保存。</div>
+            <Link className="btn-primary inline-action" to="/" onClick={() => setConfirmedTask(null)}>前往今日待办</Link>
           </div>
         </section>
       )}
 
       <section className="section">
-        <h2 className="section-title">今日事件</h2>
+        <h2 className="section-title">今日识别记录</h2>
         <div className="card" style={{ padding: 0 }}>
-          {historyError && <div className="empty">事件记录读取失败。<button className="text-action" onClick={loadHistory}>重新读取</button></div>}
+          {historyError && <div className="empty">识别记录读取失败。<button className="text-action" onClick={loadHistory}>重新读取</button></div>}
           {!historyError && history.length === 0 && (
             <EmptyState
               kind="events"
-              title="还没有事件"
-              description="触发一次行为识别，今天看到的动作会按时间收进这里。"
-              action={<button className="btn-secondary" onClick={() => document.getElementById('event-frame-file')?.click()}>选一张图片</button>}
+              title="暂无识别记录"
+              description="完成一次画面识别后，识别结果会按时间记录在此。"
+              action={<button className="btn-secondary" onClick={() => document.getElementById('event-frame-file')?.click()}>选择图片</button>}
             />
           )}
           {history.map((item) => (
@@ -489,7 +488,7 @@ export default function Events() {
                 </div>
                 <div className="dish-meta">
                   {item.reason}
-                  {item.corrected_behavior && ` · 主人纠正：${BEHAVIOR_LABEL[item.original_behavior_code ?? 'unknown'] ?? item.original_behavior_code} → ${BEHAVIOR_LABEL[item.corrected_behavior] ?? item.corrected_behavior}`}
+                  {item.corrected_behavior && ` · 已更正：${BEHAVIOR_LABEL[item.original_behavior_code ?? 'unknown'] ?? item.original_behavior_code} → ${BEHAVIOR_LABEL[item.corrected_behavior] ?? item.corrected_behavior}`}
                 </div>
               </div>
               <div className="dish-meta">{Math.round(item.confidence * 100)}%</div>

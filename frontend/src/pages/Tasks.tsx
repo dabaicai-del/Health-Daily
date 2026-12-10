@@ -164,7 +164,7 @@ export default function Tasks() {
 
         {plan && plan.items.length === 0 && (
           <div className="card task-card">
-            <div className="dish-meta">今天暂时没有新的建议，可以直接从现在要做的几件里挑。</div>
+            <div className="dish-meta">今日暂无新的照护建议，可直接从下方待办中选择。</div>
           </div>
         )}
       </section>

@@ -177,9 +177,9 @@ export default function Today() {
           <div className="card empty-state-card">
             <EmptyState
               kind="tasks"
-              title="今天没有待办"
-              description="可以到「事件」页识别一次，或在「任务」页挑一项。"
-              action={<Link className="btn-secondary" to="/tasks">去挑一件照护</Link>}
+              title="今日暂无待办"
+              description="可在「观察」页完成一次画面识别，或在「照护」页选择照护任务。"
+              action={<Link className="btn-secondary" to="/tasks">选择照护任务</Link>}
             />
           </div>
         )}
@@ -221,7 +221,7 @@ export default function Today() {
                       <div className="dish-meta">证据标识 {source.evidence_ref}（原画面不落库）</div>
                     </>
                   ) : (
-                    <div>该任务由主人手动选择，没有关联事件。</div>
+                    <div>该任务为手动创建，未关联识别事件。</div>
                   )}
                 </div>
               )}
@@ -240,7 +240,7 @@ export default function Today() {
 
       {tomorrow && tomorrow.changes.length > 0 && (
         <section className="section">
-          <h2 className="section-title">接下来可以留意</h2>
+          <h2 className="section-title">后续需留意</h2>
           <div className="card tomorrow-card">
             <span className="tomorrow-mark">↑</span>
             <div className="tomorrow-line">{tomorrow.changes[0].text}</div>
@@ -261,7 +261,7 @@ export default function Today() {
         </section>
       )}
 
-      <Privacy {...data.privacy} tagline="由你开启观察，画面按需识别" scope="开启观察后，你可以随时停止。" />
+      <Privacy {...data.privacy} tagline="观察由你开启，画面按需识别" scope="开启观察后可随时停止。" />
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
     </>
   )

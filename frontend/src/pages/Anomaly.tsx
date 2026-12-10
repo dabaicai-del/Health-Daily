@@ -37,7 +37,7 @@ export default function Anomaly() {
 
   async function submit() {
     if (!behavior) {
-      setToast('先选一种异常行为')
+      setToast('请先选择异常行为')
       return
     }
     setBusy(true)
@@ -94,10 +94,10 @@ export default function Anomaly() {
         <section className="section">
           <h2 className="section-title">记录走势</h2>
           <div className="card">
-            {note.trend.includes('还没有异常记录') ? (
+            {note.trend.includes('暂无异常记录') ? (
               <EmptyState
                 kind="anomaly"
-                title="最近还没有异常记录"
+                title="近期暂无异常记录"
                 description={`${note.advice}${note.note}`}
                 action={
                   <button
@@ -179,7 +179,7 @@ export default function Anomaly() {
 
       {result && (
         <section className="section">
-          <h2 className="section-title">可以试试</h2>
+          <h2 className="section-title">建议的照护动作</h2>
           {result.matched_actions.map((action) => (
             <div className="card" key={action.action_id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

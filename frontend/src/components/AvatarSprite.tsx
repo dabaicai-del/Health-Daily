@@ -209,7 +209,7 @@ export function AvatarSprite({ state, species = 'cat', decorations = [], size = 
         <button type="button" onClick={() => setGesture('stretch')}>伸懒腰</button>
         <button type="button" onClick={() => setGesture('play')}>逗逗它</button>
       </div>
-      {gesture && <span className="companion-response" role="status">{gesture === 'groom' ? '整理一下，舒服多了。' : gesture === 'stretch' ? '伸个懒腰，再陪你一会儿。' : '收到，你来陪我啦。'} · 虚拟互动</span>}
+      {gesture && <span className="companion-response" role="status">{gesture === 'groom' ? '毛发已整理好。' : gesture === 'stretch' ? '伸个懒腰，稍后继续陪你。' : '已收到，陪你待一会儿。'} · 虚拟互动</span>}
     </div>
   )
 }

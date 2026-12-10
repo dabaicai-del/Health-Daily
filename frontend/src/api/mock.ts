@@ -118,7 +118,7 @@ const BEHAVIOR_REASON: Record<BehaviorCode, string> = {
   scratching: '同一部位短时重复动作达到阈值',
   near_hazard: '越过阳台或窗台的虚拟警戒线',
   vomiting: '出现疑似呕吐姿态，需主人复核',
-  unknown: '证据不足，不生成任务',
+  unknown: '证据不足，未生成照护任务',
 }
 
 const SOURCES: MediaSourcesData = {
@@ -329,7 +329,7 @@ export const mockApi = {
     const behavior = hint ?? sequence[store.eventCounter % sequence.length]
     store.eventCounter += 1
     if (behavior === 'unknown') {
-      throw new MockApiError(4100, '证据不足，不生成任务', { reason: 'low_confidence', candidates: [] })
+      throw new MockApiError(4100, '证据不足，未生成照护任务', { reason: 'low_confidence', candidates: [] })
     }
     const bucket: DetectedEvent['bucket'] =
       behavior === 'near_hazard' || behavior === 'vomiting' ? 'alert' : 'watch'
@@ -500,7 +500,7 @@ export const mockApi = {
     const behavior = hint ?? sequence[store.eventCounter % sequence.length]
     store.eventCounter += 1
     if (behavior === 'unknown') {
-      throw new MockApiError(4100, '证据不足，不生成任务', { reason: 'low_confidence', candidates: [] })
+      throw new MockApiError(4100, '证据不足，未生成照护任务', { reason: 'low_confidence', candidates: [] })
     }
     const bucket: DetectedEvent['bucket'] =
       behavior === 'near_hazard' || behavior === 'vomiting' ? 'alert' : 'watch'
@@ -563,7 +563,7 @@ export const mockApi = {
     correctedBehavior?: BehaviorCode,
   ): Promise<ConfirmResult> {
     const event = store.events.find((e) => e.event_id === eventId)
-    if (!event) throw new Error('找不到该事件')
+    if (!event) throw new Error('未找到该识别记录')
     if (correctedBehavior) {
       event.behavior_code = correctedBehavior
       event.corrected_behavior = correctedBehavior

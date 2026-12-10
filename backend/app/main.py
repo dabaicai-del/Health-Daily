@@ -173,7 +173,7 @@ BEHAVIOR_REASON = {
     "scratching": "同一部位短时重复动作达到阈值",
     "near_hazard": "越过阳台或窗台的虚拟警戒线",
     "vomiting": "出现疑似呕吐姿态，需主人复核",
-    "unknown": "证据不足，不生成任务",
+    "unknown": "证据不足，未生成照护任务",
 }
 
 BEHAVIOR_TO_ACTIONS: dict[str, list[str]] = {
@@ -348,7 +348,7 @@ async def bind_user_state(request: Request, call_next):
                 429,
                 {
                     "code": 4290,
-                    "message": f"请求太频繁了，{retry_after} 秒后再试",
+                    "message": f"请求过于频繁，请 {retry_after} 秒后重试",
                     "data": {"retry_after": retry_after},
                 },
                 {"Retry-After": str(retry_after)},
@@ -479,11 +479,11 @@ def register(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     password = str(payload.get("password") or "")
     nickname = str(payload.get("nickname") or user_name).strip() or user_name
     if not 3 <= len(user_name) <= 32:
-        return fail(4012, "账号长度需在 3~32 位之间")
+        return fail(4012, "账号长度需为 3 至 32 位")
     if len(password) < 6:
-        return fail(4012, "密码至少 6 位")
+        return fail(4012, "密码长度不得少于 6 位")
     if store.find_user(user_name):
-        return fail(4013, "该账号已被注册")
+        return fail(4013, "该账号已注册")
     user = store.create_user(user_name, nickname, security.hash_password(password))
     return ok(_session_payload(user), "注册成功")
 
@@ -543,7 +543,7 @@ def decorate(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     item_id = payload.get("item_id")
     item = next((d for d in DECORATIONS if d["item_id"] == item_id), None)
     if item is None:
-        return fail(4001, "找不到该装扮道具")
+        return fail(4001, "未找到该装扮道具")
     equipped = bool(payload.get("equipped", True))
     avatar = STATE["avatar"]
     purchased = STATE["purchased_decorations"]
@@ -552,7 +552,7 @@ def decorate(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     points_spent = 0
     if equipped and not owned:
         if avatar["points"] < item["cost"]:
-            return fail(4001, "积分不足，先完成照护任务")
+            return fail(4001, "积分不足，完成照护任务后可继续兑换")
         # 首次购买：扣分并记入已购清单；之后穿戴免费
         points_spent = item["cost"]
         avatar["points"] -= points_spent
@@ -596,10 +596,10 @@ def hatch_avatar(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """
     photos = payload.get("photos")
     if not isinstance(photos, list) or not photos or not all(isinstance(p, str) for p in photos):
-        return fail(4001, "photos 需为非空 dataURL 数组")
+        return fail(4001, "照片数据为空或格式不正确")
     species = payload.get("species", STATE["pet"]["species"])
     if species not in ("cat", "dog"):
-        return fail(4001, "species 只能是 cat 或 dog")
+        return fail(4001, "宠物种类参数不合法")
     label = str(payload.get("label") or "照片专属形象")[:40]
     try:
         result = imagegen.hatch(photos, species, label)
@@ -633,9 +633,9 @@ def media_sources() -> dict[str, Any]:
 def set_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     source = payload.get("source")
     if source not in SOURCE_VALUES:
-        return fail(4001, "source 取值不合法")
+        return fail(4001, "画面来源参数不合法")
     if source in STATE.get("disabled_sources", []):
-        return fail(4001, "这个来源已停用，请先在隐私与数据中恢复")
+        return fail(4001, "该画面来源已停用，请先在「隐私与数据」中恢复")
     STATE["active_source"] = source
     return ok({"source": source, "note": SOURCE_NOTES.get(source, SOURCE_VALUES[source])})
 
@@ -648,9 +648,9 @@ def remove_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """
     source = payload.get("source")
     if source not in SOURCE_VALUES:
-        return fail(4001, "source 取值不合法")
+        return fail(4001, "画面来源参数不合法")
     if source == "simulated":
-        return fail(4001, "模拟来源不能停用，它是无设备时的兜底")
+        return fail(4001, "模拟来源为无设备时的默认来源，不能停用")
     disabled = set(STATE.get("disabled_sources", []))
     disabled.add(source)
     STATE["disabled_sources"] = sorted(disabled)
@@ -719,10 +719,10 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     hint = payload.get("hint")
     behavior = _rule_behavior(hint)
     if behavior not in BEHAVIOR_LABEL:
-        return fail(4001, "hint 取值不合法")
+        return fail(4001, "行为参数不合法")
     if behavior == "unknown":
         STATE["event_counter"] += 1
-        return fail(4100, "证据不足，不生成任务", {"reason": "low_confidence", "candidates": []})
+        return fail(4100, "证据不足，未生成照护任务", {"reason": "low_confidence", "candidates": []})
     return ok(build_event(behavior))
 
 
@@ -745,25 +745,25 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     hint = payload.get("hint")
     species = payload.get("species", STATE["pet"]["species"])
     if species not in ("cat", "dog"):
-        return fail(4001, "species 只能是 cat 或 dog")
+        return fail(4001, "宠物种类参数不合法")
     frame = payload.get("frame")
     frames = payload.get("frames")
     source = payload.get("source", STATE["active_source"])
     if source not in ("camera", "dji", "rtsp", "video", "simulated"):
-        return fail(4001, "source 取值不合法")
+        return fail(4001, "画面来源参数不合法")
     persist = payload.get("persist", True)
     observe = payload.get("observe", False)
     if not isinstance(observe, bool) or (observe and persist):
-        return fail(4001, "observe 需为布尔值，连续观察须设置 persist=false")
+        return fail(4001, "observe 需为布尔值，连续观察时 persist 必须为 false")
     if not isinstance(persist, bool):
-        return fail(4001, "persist 只能是布尔值")
+        return fail(4001, "persist 需为布尔值")
     if frame is not None and (not isinstance(frame, str) or len(frame) > 8_000_000):
-        return fail(4001, "frame 需为合法 dataURL 且不超过 8MB")
+        return fail(4001, "画面数据格式不正确或超过 8 MB")
     if frames is not None:
         if not isinstance(frames, list) or not 1 <= len(frames) <= 3:
-            return fail(4001, "frames 需为 1～3 张连续帧")
+            return fail(4001, "画面数量需为 1 至 3 张")
         if any(not isinstance(item, str) or len(item) > 8_000_000 for item in frames):
-            return fail(4001, "frames 中每张图需为合法 dataURL 且不超过 8MB")
+            return fail(4001, "部分画面数据格式不正确或超过 8 MB")
     input_frames = frames if isinstance(frames, list) else ([frame] if frame else [])
 
     # 没有画面就没有证据。早前这里在没有输入帧时退回固定规则，会凭空造出
@@ -771,7 +771,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     # 一条不存在的异常。语义上「识别这一帧」不能在没有帧时给出结论，
     # 因此直接按证据不足处理，不生成事件、不占事件序号。
     if not input_frames:
-        return fail(4100, "未获取到画面，暂时无法判断行为", {"reason": "no_frame", "candidates": []})
+        return fail(4100, "未接收到画面，无法进行识别", {"reason": "no_frame", "candidates": []})
 
     result = ai.recognize_frames(input_frames, species, hint)
     if result is None:
@@ -783,7 +783,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
                 "当前没有可用的视觉模型，暂时无法识别画面；可以先在「观察」页用模拟事件走一遍流程，或在「记录」页手动记一条。",
                 {"reason": "vision_unavailable", "degraded": True},
             )
-        return fail(4101, "这次没能看清画面，请稍后再试一次", {"reason": "vision_unavailable"})
+        return fail(4101, "当前无法完成画面识别，请稍后重试", {"reason": "vision_unavailable"})
 
     behavior = result["behavior_code"]
     confidence = result["confidence"]
@@ -796,7 +796,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         if persist:
             STATE["event_counter"] += 1
         return fail(
-            4100, "证据不足，不生成任务",
+            4100, "证据不足，未生成照护任务",
             {"reason": "low_confidence", "candidates": [], "model_reason": result["reason"]},
         )
     event = build_event(
@@ -904,20 +904,20 @@ def ai_anomaly_note() -> dict[str, Any]:
     if result is None:
         # 规则降级：只陈述可数事实，结论一律留给主人与兽医。
         if not records:
-            trend = "最近还没有异常记录"
-            note = "继续按现在的照护节奏走，每天收口一处就够。"
+            trend = "近期暂无异常记录"
+            note = "继续按现有照护节奏执行，每日完成一项即可。"
             advice = "保持日常观察，不必额外增加动作。"
         else:
             behaviors = {a["behavior_code"] for a in records}
             days = {a["date"] for a in records}
             top = max(behaviors, key=lambda b: sum(1 for a in records if a["behavior_code"] == b))
-            trend = f"最近记录 {len(records)} 条异常，涉及 {len(days)} 天，{BEHAVIOR_LABEL[top]}最多"
+            trend = f"近 7 天记录异常 {len(records)} 条，涉及 {len(days)} 天，以「{BEHAVIOR_LABEL[top]}」为主"
             note = (
-                "记录还少，先继续观察，一次只调整一处。"
+                "记录较少，建议继续观察，一次只调整一项照护动作。"
                 if len(records) < 2
                 else "记录已按日期归档，可对照回顾；系统不作病因判断。"
             )
-            advice = "先从观察和陪伴做起，程度重或连续多天再联系兽医。"
+            advice = "建议从观察与陪伴入手；程度较重或连续多天出现时，请联系兽医。"
         return ok({
             "trend": trend,
             "note": note,
@@ -927,7 +927,7 @@ def ai_anomaly_note() -> dict[str, Any]:
             "degraded": True,
             "notice": (
                 # 没记录时谈不上走势，别把「还没有异常」说成「没法生成」
-                "还没有异常记录，先保持日常观察。"
+                "暂无异常记录，建议保持日常观察。"
                 if not records
                 else "按最近 7 天的记录汇总，只描述走势。"
             ),
@@ -1045,7 +1045,7 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """采纳一条模型挑选的任务。同一天同一动作只建一次，重复采纳返回已有任务。"""
     action_id = payload.get("action_id")
     if action_id not in ACTION_MAP:
-        return fail(4001, "action_id 取值不合法")
+        return fail(4001, "照护动作参数不合法")
     if STATE["pet"]["species"] not in ACTION_MAP[action_id]["species"]:
         return fail(4001, "该动作不适用于当前宠物")
 
@@ -1085,11 +1085,11 @@ def events_today(date: str | None = None) -> dict[str, Any]:
 def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     event = next((e for e in STATE["events"] if e["event_id"] == event_id), None)
     if event is None:
-        return fail(4004, "找不到该事件")
+        return fail(4004, "未找到该识别记录")
 
     action_id = payload.get("action_id")
     if action_id not in ACTION_MAP:
-        return fail(4001, "action_id 不在固定动作库")
+        return fail(4001, "照护动作不在预置动作库中")
 
     corrected = payload.get("corrected_behavior")
     if corrected:
