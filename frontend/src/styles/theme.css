@@ -2,6 +2,8 @@
    EDITORIAL 设计系统 · 宠物照护助手
    方向：杂志编辑风格。象牙纸底（60%）+ 深墨绿主色（30%）+ 绛绯强调（10%）。
    字体：Fraunces Variable（拉丁展示）+ Noto Serif SC（中文衬线正文）。
+   字重只有 400 / 600 两档：中文字重较全的字形会让首屏多背几百 KB，
+   而中文衬线在 500 与 700 上的视觉差小于一档字距，已分别归并到 400 / 600。
    手法：细规则线、编辑式编号、大字号衬线标题、非对称网格、纸张颗粒氛围。
    ============================================================ */
 
@@ -357,7 +359,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .daily-card-quote {
   font-size: 17px;
   line-height: 1.6;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text);
 }
 
@@ -423,7 +425,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .kcal-number {
   font-size: 30px;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -475,7 +477,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: block;
   font-size: 15px;
   color: var(--text);
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -565,7 +567,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .privacy-tagline {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text);
   margin-bottom: 4px;
 }
@@ -893,7 +895,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: var(--fs-sm);
 }
 .source-summary span { color: var(--text-sub); }
-.source-summary strong { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.source-summary strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .source-summary p {
   margin: 8px 0 0;
   padding-top: 8px;
@@ -956,7 +958,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .ai-journal-headline {
   font-family: var(--font-display);
   font-size: var(--fs-md);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.4;
   color: var(--text);
 }
@@ -1435,7 +1437,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .avatar-state {
   font-size: 17px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text);
 }
 
@@ -1475,7 +1477,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .evidence-trace-title {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--info-ink);
   margin-bottom: 2px;
 }
@@ -1582,7 +1584,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: inline-flex;
   align-items: center;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--muted-ink, #6b7280);
   margin-right: 2px;
@@ -1680,7 +1682,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   top: 12%;
   right: 6%;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 6px;
   color: var(--accent);
   opacity: 0.8;
@@ -1722,7 +1724,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   top: 8%;
   right: 6%;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 3px;
   color: var(--info-ink);
   opacity: 0.75;
@@ -1759,7 +1761,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   right: 2%;
   font-family: var(--font-display);
   font-size: 42px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 0.85;
   color: var(--accent);
   opacity: 0.96;

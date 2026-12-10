@@ -1,0 +1,26 @@
+/* 中文衬线只留两个子集文件（400 / 600）。
+ *
+ * 原来用 @fontsource 的逐分片写法：3 个字重 × 101 个 unicode-range 分片，
+ * 光 @font-face 声明就 367 KB（gzip 后 155 KB），而且它是主样式表的一部分——
+ * 浏览器必须下完解析完才能首次绘制，首屏等于被一份「字体索引」挡住。
+ *
+ * 现在是 2 条声明 + 2 个 woff2，字符集 = GB2312 一级汉字 + 项目实际用字（4430 字），
+ * 覆盖日常中文文本；子集之外的字（生僻人名用字等）沿 theme.css 的
+ * 'Songti SC' / 'SimSun' 兜底链显示，不会缺字。新增文案出现生僻字时跑 `npm run fonts`。
+ * 字体文件带内容哈希，可长期强缓存；font-display: swap 让首屏先用兜底字体绘制。
+ */
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/noto-serif-sc-400-subset.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/noto-serif-sc-600-subset.woff2') format('woff2');
+}
