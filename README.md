@@ -265,6 +265,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
+| [`docs/behavior-resolution-and-crop-2026-12-10.md`](docs/behavior-resolution-and-crop-2026-12-10.md) | 分辨率与主体裁剪对照：五组实验，以及「先检测再分类」为何被否掉 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
 | [`docs/team-split.md`](docs/team-split.md) | 三人分工、目录所有权、分支策略与第一周排期 |
@@ -293,6 +294,9 @@ node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --shots ./shots  # 顺
 # 3. 摄像头两种状态：用虚拟设备模拟授权，验证接入后不再残留示例标注或识别框
 chrome ... --use-fake-ui-for-media-stream --use-fake-device-for-media-stream
 node scripts/verify_camera_live.mjs ./shots 390 844
+
+# 4. 桌面视口：底部固定导航是否压住首屏标题（出两张图，并给出重叠像素数）
+node scripts/diag_nav_overlap.mjs 1440 900 runs/behavior/diag
 ```
 
 巡检输出里出现 `[限流/未加载]` 表示该页在数据回来前就被测量（多因连续跑满 AI 限流），
@@ -305,6 +309,12 @@ node scripts/verify_camera_live.mjs ./shots 390 844
 python scripts/validate_behavior_dataset.py data/behavior/manifest.prs.csv
 python scripts/train_behavior_baseline.py --data data/behavior/processed/prs3 --output models/behavior --freeze-backbone --no-class-weight
 python scripts/evaluate_behavior_clip_level.py --model models/behavior/model.pt --data data/behavior/processed/prs3/test --mode vote
+
+# 原生分辨率（不压成 256 补边）：当前最好的一组，片段级 0.722
+python scripts/prepare_behavior_frames.py data/behavior/splits-prs/train.csv data/behavior \
+  data/behavior/processed/prs3-native/train --frames 5 --native --ffmpeg /path/to/ffmpeg
+python scripts/crop_behavior_frames.py --source data/behavior/processed/prs3-native \
+  --output data/behavior/processed/prs3-native-crop --size 224 --margin 0.12
 ```
 
 ## License

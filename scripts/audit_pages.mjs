@@ -173,9 +173,37 @@ async function main() {
             }
             navOverlap = Math.round(Math.max(0, lowest - nr.top))
           }
+          // 首屏遮挡：滚动到顶时，底部固定导航会直接压住可见内容。
+          // 滚到底的测量只说明「内容能否滚出来」，量不到「第一眼看不看得见」，
+          // 上一轮桌面首屏标题被压住 65px 就是这么漏掉的。
+          let firstScreen = 0
+          const firstScreenHits = []
+          if (nav) {
+            const nr = nav.getBoundingClientRect()
+            const viewportBottom = window.innerHeight
+            for (const el of document.querySelectorAll('main h1, main h2, main h3, main p, main button, main a, main .cover-title')) {
+              if (nav.contains(el)) continue
+              const r = el.getBoundingClientRect()
+              if (r.height <= 0 || r.width <= 0) continue
+              if (r.top >= viewportBottom || r.bottom <= 0) continue
+              const cover = Math.min(r.bottom, nr.bottom) - Math.max(r.top, nr.top)
+              // 只算「被横切」：元素上下两侧都还露在导航外。
+              // 完全落在导航带里的元素属于「在折线以下」，滚动即可见，不算缺陷；
+              // 被劈开的那种才是视觉错误（文字上下两半出现在导航两侧）。
+              const bisected = r.top < nr.top - 2 && r.bottom > nr.bottom + 2
+              if (bisected && cover > 4) {
+                firstScreen += 1
+                if (firstScreenHits.length < 3) {
+                  firstScreenHits.push(((el.textContent || '').trim().slice(0, 18) || el.className) + ' (' + Math.round(cover) + 'px)')
+                }
+              }
+            }
+          }
           const text = (document.body.innerText || '').replace(/\\s+/g, ' ')
           // 被限流时页面会停在「正在读取…」或提示「请求太频繁」，这种数据不能当验收结论。
-          const rateLimited = text.includes('请求太频繁') || text.includes('正在读取')
+          // 文案改过一轮：旧版是「请求太频繁」，现为「请求过于频繁」，两种都认，
+          // 否则限流被静默当成正常结果。
+          const rateLimited = /请求过于?频繁/.test(text) || text.includes('正在读取')
 
           // WCAG 对比度：只查直接含文本、字号 >= 12 且可见的元素，
           // 背景向上找第一个不透明祖先。渐变/图片背景算不准，跳过不算违规。
@@ -228,8 +256,15 @@ async function main() {
             theme: document.documentElement.dataset.theme || '',
             contrast: worst,
             rateLimited,
+            firstScreen,
+            firstScreenHits,
           }
         })()`
+
+      // 先量首屏：滚到底会把标题滚出视口，遮挡就消失，必须先量。
+      await cdp.send('Runtime.evaluate', { expression: 'window.scrollTo(0, 0)' })
+      await sleep(320)
+      const first = (await cdp.send('Runtime.evaluate', { expression: MEASURE, returnByValue: true })).result.value
 
       let m = null
       for (let round = 0; round < 3; round += 1) {
@@ -251,6 +286,8 @@ async function main() {
         theme: m.theme,
         overflow: m.overflow,
         navOverlap: m.navOverlap,
+        firstScreen: first.firstScreen,
+        firstScreenHits: first.firstScreenHits,
         contrast: m.contrast,
         rateLimited: m.rateLimited,
         textLength: m.textLength,
@@ -280,20 +317,23 @@ async function main() {
 
   console.log('\n=== 逐页巡检 ===')
   const pad = (s, n) => String(s).padEnd(n)
-  console.log(`${pad('视口', 9)}${pad('页面', 10)}${pad('主题', 6)}${pad('溢出', 6)}${pad('遮挡', 6)}${pad('对比度', 9)}${pad('控制台', 8)}${pad('异常', 6)}${pad('失败', 6)}标题`)
+  console.log(`${pad('视口', 9)}${pad('页面', 10)}${pad('主题', 6)}${pad('溢出', 6)}${pad('遮挡', 6)}${pad('首屏', 6)}${pad('对比度', 9)}${pad('控制台', 8)}${pad('异常', 6)}${pad('失败', 6)}标题`)
   for (const r of report) {
     const c = r.contrast ? `${r.contrast.ratio}/${r.contrast.need}` : '-'
     console.log(
-      `${pad(r.viewport, 9)}${pad(r.page, 10)}${pad(r.theme || '-', 6)}${pad(r.overflow, 6)}${pad(r.navOverlap, 6)}${pad(c, 9)}${pad(r.consoleErrors, 8)}${pad(r.pageErrors, 6)}${pad(r.failedRequests, 6)}${r.rateLimited ? '[限流/未加载] ' : ''}${r.title}`,
+      `${pad(r.viewport, 9)}${pad(r.page, 10)}${pad(r.theme || '-', 6)}${pad(r.overflow, 6)}${pad(r.navOverlap, 6)}${pad(r.firstScreen, 6)}${pad(c, 9)}${pad(r.consoleErrors, 8)}${pad(r.pageErrors, 6)}${pad(r.failedRequests, 6)}${r.rateLimited ? '[限流/未加载] ' : ''}${r.title}`,
     )
   }
 
   const bad = report.filter((r) =>
-    r.rateLimited || r.overflow > 1 || r.navOverlap > 2 || r.consoleErrors || r.pageErrors || r.failedRequests
+    r.rateLimited || r.overflow > 1 || r.navOverlap > 2 || r.firstScreen > 0 || r.consoleErrors || r.pageErrors || r.failedRequests
     // 对比度不足才算违规；字母/描边类元素本来就小，这里只看正文级文字
     || (r.contrast && r.contrast.ratio < r.contrast.need))
   console.log(`\n超标项：${bad.length} 处`)
   for (const r of bad) {
+    if (r.firstScreen > 0) {
+      console.log(`  首屏被底部导航压住 ${r.viewport}/${r.page}: ${r.firstScreen} 处 → ${(r.firstScreenHits || []).join('、')}`)
+    }
     if (r.contrast && r.contrast.ratio < r.contrast.need) {
       console.log(`  对比度不足 ${r.viewport}/${r.page} ${r.theme}: ${r.contrast.ratio} < ${r.contrast.need} 「${r.contrast.sample}」`)
     }
