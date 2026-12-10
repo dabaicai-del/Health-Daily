@@ -192,14 +192,14 @@ export default function Events() {
 
   async function captureFrame() {
     if (!sources) return
-    if (usingMock) { setCaptureNotice('演示模式可选择下方行为进行体验。'); return }
+    if (usingMock) { setCaptureNotice('演示模式下展开展示区里的行为，选一个走一遍即可。'); return }
     const active = sources.active_source
     if (active === 'video') {
       document.getElementById('event-frame-file')?.click()
       return
     }
     if (active === 'simulated') {
-      setCaptureNotice('模拟来源不需要画面，可直接使用上方演示行为。')
+      setCaptureNotice('模拟来源不需要画面，可直接展开下方的演示区选一个行为。')
       return
     }
     setCaptureBusy(true)
