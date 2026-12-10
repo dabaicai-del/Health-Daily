@@ -264,6 +264,7 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 | [`docs/deploy.md`](docs/deploy.md) | 密钥放哪、为何不能进客户端、部署拓扑与上线前的四个洞 |
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
+| [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
 | [`docs/team-split.md`](docs/team-split.md) | 三人分工、目录所有权、分支策略与第一周排期 |
@@ -273,8 +274,18 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 ## 验证
 
 ```bash
-python backend/smoke_test.py     # 22 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚
-cd frontend && npm run build     # 类型检查 + 构建
+python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
+cd frontend && npm test          # 7 项单测：业务日任务状态 3 项 + mock 契约 4 项
+cd frontend && npm run build     # 类型检查 + 生产构建
+```
+
+行为识别这条线另有独立验证（不参与产品验收，产出与指标见
+[`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md)）：
+
+```bash
+python scripts/validate_behavior_dataset.py data/behavior/manifest.prs.csv
+python scripts/train_behavior_baseline.py --data data/behavior/processed/prs3 --output models/behavior --freeze-backbone --no-class-weight
+python scripts/evaluate_behavior_clip_level.py --model models/behavior/model.pt --data data/behavior/processed/prs3/test --mode vote
 ```
 
 ## License
