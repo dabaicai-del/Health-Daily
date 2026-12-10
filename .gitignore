@@ -22,8 +22,8 @@ backend/.runtime-deps/
 # 行为识别训练数据与产物（只提交清单/脚本，不提交视频和模型）
 data/behavior/raw/
 data/behavior/processed/
-data/behavior/splits/
-models/behavior/
+data/behavior/splits*/
+models/
 runs/behavior/
 venv/
 *.egg-info/

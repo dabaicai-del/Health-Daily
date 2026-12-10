@@ -1,27 +1,42 @@
-"""校验行为数据清单，阻止标签、许可和分组泄漏问题进入训练。"""
+"""校验行为数据清单，阻止标签、许可和分组泄漏问题进入训练。
+
+允许的标签分两档：
+  * 产品契约标签：drinking / eating / active / low_activity / scratching
+  * 公开数据可支撑的粗类：resting / eating_drinking / other
+
+粗类不是产品契约的一部分，而是「公开短视频只能标注到这一层」的现实产物。
+把它们混进同一个清单时，`--strict` 只放行产品标签，用于发布前的最终检查。
+"""
+
 from __future__ import annotations
 
+import argparse
 import csv
 import json
-import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-LABELS = {"drinking", "eating", "active", "low_activity", "scratching"}
+PRODUCT_LABELS = {"drinking", "eating", "active", "low_activity", "scratching"}
+COARSE_LABELS = {"resting", "eating_drinking", "other"}
 REQUIRED = {"sample_id", "path", "label", "group_id", "species", "source_url", "license", "reviewed"}
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("用法: python scripts/validate_behavior_dataset.py <manifest.csv>")
-        return 2
-    manifest = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("manifest")
+    parser.add_argument("--min-per-class", type=int, default=40)
+    parser.add_argument("--min-groups", type=int, default=10)
+    parser.add_argument("--labels", nargs="*", help="只放行这些标签")
+    parser.add_argument("--strict", action="store_true", help="只放行产品契约五类")
+    args = parser.parse_args()
+
+    manifest = Path(args.manifest).resolve()
     if not manifest.exists():
         print(f"清单不存在: {manifest}")
         return 2
+    allowed = set(args.labels) if args.labels else (PRODUCT_LABELS if args.strict else PRODUCT_LABELS | COARSE_LABELS)
 
     errors: list[str] = []
-    rows: list[dict[str, str]] = []
     with manifest.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         missing = REQUIRED - set(reader.fieldnames or [])
@@ -40,7 +55,7 @@ def main() -> int:
         if not sid or sid in ids:
             errors.append(f"第 {index} 行 sample_id 为空或重复: {sid!r}")
         ids.add(sid)
-        if label not in LABELS:
+        if label not in allowed:
             errors.append(f"第 {index} 行标签不合法: {label!r}")
         if not group:
             errors.append(f"第 {index} 行缺少 group_id")
@@ -54,12 +69,16 @@ def main() -> int:
         groups[label].add(group)
 
     all_groups = set().union(*groups.values()) if groups else set()
+    thin = {k: v for k, v in counts.items() if v < args.min_per_class}
     report = {
         "samples": len(rows),
         "class_counts": dict(sorted(counts.items())),
         "group_counts": {k: len(v) for k, v in sorted(groups.items())},
-        "ready_for_pilot": all(counts[x] >= 40 for x in LABELS) and len(all_groups) >= 10,
-        "errors": errors,
+        "labels": sorted(allowed),
+        "ready_for_pilot": not thin and not errors and len(all_groups) >= args.min_groups,
+        "below_threshold": thin,
+        "errors": errors[:40],
+        "error_count": len(errors),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 1 if errors else 0
