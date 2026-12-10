@@ -104,16 +104,35 @@ def main() -> int:
     check("health 返回 code=0", health.get("code") == 0, str(health)[:80])
     check("health 含 data/message", "data" in health and "message" in health)
 
-    print("== 1.1 视觉评测预览不污染事件链 ==")
+    print("== 1.1 没有画面时不做判定、不污染事件链 ==")
     preview_before = len(call(base, "/events/today")["data"]["items"])
-    preview = call(base, "/ai/recognize", "POST", {
+    no_frame = call(base, "/ai/recognize", "POST", {
         "species": "dog", "hint": "eating", "persist": False,
     })
     preview_after = len(call(base, "/events/today")["data"]["items"])
-    check("persist=false 返回可检查的预览事件", preview.get("code") == 0 and
-          str(preview.get("data", {}).get("event", {}).get("event_id", "")).startswith("preview_"))
-    check("persist=false 不写入今日事件", preview_after == preview_before,
+    # 「识别这一帧」在没有任何帧时给不出结论。早前这里按固定序列编一个行为，
+    # 等于用户没接摄像头也能在今日页看到一条不存在的记录。
+    check("无画面返回证据不足 4100，不凭空生成事件", no_frame.get("code") == 4100,
+          f'code={no_frame.get("code")} msg={no_frame.get("message")}')
+    check("无画面请求不写入今日事件", preview_after == preview_before,
           f"{preview_before} → {preview_after}")
+
+    ai_status = call(base, "/ai/status")["data"]
+    if ai_status.get("degraded"):
+        # 有画面但没有可用模型，要明确说能力缺失，不能让人对着「稍后再试」一直重试
+        one_px = (
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsL"
+            "DBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAAB"
+            "AAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+        )
+        blind = call(base, "/ai/recognize", "POST", {"species": "dog", "frame": one_px, "persist": False})
+        check("有画面但无视觉模型返回 4101 且点明原因",
+              blind.get("code") == 4101 and "视觉模型" in str(blind.get("message", "")),
+              f'code={blind.get("code")} msg={blind.get("message")}')
+        check("能力缺失时不写入事件",
+              len(call(base, "/events/today")["data"]["items"]) == preview_before)
+    else:
+        print("  （已配置视觉模型，跳过无模型分支的断言）")
 
     print("== 2. 业务日期按 UTC+8 归日 ==")
     today = call(base, "/events/today")

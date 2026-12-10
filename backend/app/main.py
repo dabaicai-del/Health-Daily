@@ -738,9 +738,9 @@ def ai_status() -> dict[str, Any]:
 def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     """用 VLM 判定一帧画面里的宠物行为。
 
-    frame 是本机抓帧产生的 dataURL，用完即弃、不落库；没配 Key 或没有可用
-    画面时自动退回固定规则，返回结构与 /events/detect 完全一致的事件。
-    证据不足（unknown / 低置信度）统一走 4100，不生成任务。
+    frame 是本机抓帧产生的 dataURL，用完即弃、不落库。没有画面时不作判定，
+    视觉能力不可用时明确报错，两者都不拿规则结果冒充识别；返回结构与
+    /events/detect 完全一致。证据不足（unknown / 低置信度）统一走 4100，不生成任务。
     """
     hint = payload.get("hint")
     species = payload.get("species", STATE["pet"]["species"])
@@ -766,24 +766,24 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
             return fail(4001, "frames 中每张图需为合法 dataURL 且不超过 8MB")
     input_frames = frames if isinstance(frames, list) else ([frame] if frame else [])
 
+    # 没有画面就没有证据。早前这里在没有输入帧时退回固定规则，会凭空造出
+    # 「饮水」「进食」这类事件并写进记录，用户没接摄像头也能在今日页看到
+    # 一条不存在的异常。语义上「识别这一帧」不能在没有帧时给出结论，
+    # 因此直接按证据不足处理，不生成事件、不占事件序号。
+    if not input_frames:
+        return fail(4100, "未获取到画面，暂时无法判断行为", {"reason": "no_frame", "candidates": []})
+
     result = ai.recognize_frames(input_frames, species, hint)
     if result is None:
-        if input_frames:
-            return fail(4101, "这次没能看清画面，请稍后再试一次", {"reason": "vision_unavailable"})
-        # 降级：沿用规则识别，行为与未接入大模型时完全一致，演示不翻车
-        behavior = _rule_behavior(hint)
-        if behavior not in BEHAVIOR_LABEL:
-            return fail(4001, "hint 取值不合法")
-        if behavior == "unknown":
-            if persist:
-                STATE["event_counter"] += 1
-            return fail(4100, "证据不足，不生成任务", {"reason": "low_confidence", "candidates": []})
-        return ok({
-            "event": build_event(behavior, persist=persist),
-            "degraded": True,
-            "provider": "demo",
-            "notice": "这次按常规判定给出结果。",
-        })
+        # 有画面但视觉能力不可用：要说清是哪一种，否则「稍后再试」会让人一直重试。
+        status = ai.provider_status()
+        if status.get("degraded"):
+            return fail(
+                4101,
+                "当前没有可用的视觉模型，暂时无法识别画面；可以先在「观察」页用模拟事件走一遍流程，或在「记录」页手动记一条。",
+                {"reason": "vision_unavailable", "degraded": True},
+            )
+        return fail(4101, "这次没能看清画面，请稍后再试一次", {"reason": "vision_unavailable"})
 
     behavior = result["behavior_code"]
     confidence = result["confidence"]
@@ -1062,6 +1062,11 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     for task in same_day:
         if task["status"] == "done":
             return ok({"task": task, "reused": True}, "今天这件已经做过了")
+    # 略过是「今天这件先不做」的明确表达，同样不该因为再点一次就复活成
+    # 新的待办，否则同一天同一个动作会攒出多条记录。
+    for task in same_day:
+        if task["status"] == "skipped":
+            return ok({"task": task, "reused": True}, "今天这件已经略过了")
 
     reason = str(payload.get("reason") or "").strip()[:60] or "根据今天的记录挑选"
     task = make_task(action_id, reason, None, "watch")
@@ -1446,7 +1451,9 @@ def today(date: str | None = None) -> dict[str, Any]:
         },
         "privacy": {
             "tagline": "画面留在本机，事件才上传",
-            "scope": "摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可暂停来源、关闭推送并删除本机记录。",
+            # 只承诺界面上真的做得到的事。没有推送功能，也没有「停用来源后再恢复」
+            # 的入口，这两句都不写——点不到的开关比不说更让人困扰。
+            "scope": "摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可在「宠物」页删除本机记录，档案与积分不受影响。",
             "disclaimer": "系统只提供照护建议与观察提示，不构成诊断或治疗依据；宠物持续异常请及时联系兽医。演示数据不代表真实检测结果。",
         },
     })
