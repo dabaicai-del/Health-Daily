@@ -286,7 +286,7 @@ cd frontend && npm run build     # 类型检查 + 生产构建
 # 1. 起一个带调试端口的无头浏览器
 chrome --headless=new --remote-debugging-port=9222 --user-data-dir=/tmp/cdp about:blank
 
-# 2. 1440/768/390 三档 × 六页，量横向溢出、底部导航遮挡、控制台错误、失败请求与正文对比度
+# 2. 1440/768/390 三档 × 六页，量横向溢出、导航遮挡（含首屏是否被横切）、控制台错误、失败请求与正文对比度
 node scripts/audit_pages.mjs --base http://127.0.0.1:5173
 node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --theme dark   # 深色再跑一遍
 node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --shots ./shots  # 顺带出图
@@ -295,9 +295,13 @@ node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --shots ./shots  # 顺
 chrome ... --use-fake-ui-for-media-stream --use-fake-device-for-media-stream
 node scripts/verify_camera_live.mjs ./shots 390 844
 
-# 4. 桌面视口：底部固定导航是否压住首屏标题（出两张图，并给出重叠像素数）
-node scripts/diag_nav_overlap.mjs 1440 900 runs/behavior/diag
+# 4. 桌面视口：导航是否仍粘在顶部、条下有没有内容透出来（出一张滚动态截图 + 量停靠位置）
+node scripts/diag_nav_sticky.mjs runs/behavior/diag/nav-stuck-1440.png 1440 900
+node scripts/diag_nav_sticky.mjs runs/behavior/diag/nav-stuck-light-1440.png 1440 900 light
 ```
+
+导航形态按视口分两套：`≥1024px` 是顶部粘性栏目条（不压内容，滚动时停在视口顶端），
+`<1024px` 是底部悬浮胶囊（拇指可达）。两套共用一个 `TabBar`，靠 CSS 切换。
 
 巡检输出里出现 `[限流/未加载]` 表示该页在数据回来前就被测量（多因连续跑满 AI 限流），
 这一行不可作为结论，等一分钟重跑即可。

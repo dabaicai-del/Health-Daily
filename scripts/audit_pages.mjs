@@ -162,7 +162,14 @@ async function main() {
           const overflow = Math.max(doc.scrollWidth, body.scrollWidth) - doc.clientWidth
           const nav = document.querySelector('nav, .tabbar, .bottom-nav')
           let navOverlap = 0
+          let navDock = 'none'
           if (nav) {
+            const nr = nav.getBoundingClientRect()
+            // 导航分两种停靠：底部悬浮条会永久压住内容，需要量；桌面端改成顶部粘性条后，
+            // 内容从导航下方滚过是正常滚动行为，按底部那条算法会量出「内容高度」这种假数字。
+            navDock = nr.top < window.innerHeight / 2 ? 'top' : 'bottom'
+          }
+          if (nav && navDock === 'bottom') {
             const nr = nav.getBoundingClientRect()
             const main = document.querySelector('main, .app-main, .content') || body
             // 滚到底后，内容底边若仍低于导航顶边，说明最后一块被压住。
@@ -258,6 +265,7 @@ async function main() {
             rateLimited,
             firstScreen,
             firstScreenHits,
+            navDock,
           }
         })()`
 
@@ -288,6 +296,7 @@ async function main() {
         navOverlap: m.navOverlap,
         firstScreen: first.firstScreen,
         firstScreenHits: first.firstScreenHits,
+        navDock: first.navDock,
         contrast: m.contrast,
         rateLimited: m.rateLimited,
         textLength: m.textLength,

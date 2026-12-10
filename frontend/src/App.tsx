@@ -49,6 +49,9 @@ export default function App() {
         </div>
       </header>
       <MockNotice />
+      {/* 导航放在主内容之前：桌面端要粘在顶部，粘性定位按 DOM 顺序生效。
+          移动端仍由 CSS 固定到底部，视觉位置不随 DOM 顺序变化。 */}
+      <TabBar />
       {/* key 随路由变化：每次换页重新挂载，供 CSS 进入动画使用 */}
       <main className="page" key={location.pathname}>
         <ErrorBoundary>
@@ -63,7 +66,6 @@ export default function App() {
           </Routes>
         </ErrorBoundary>
       </main>
-      <TabBar />
     </div>
   )
 }

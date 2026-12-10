@@ -89,3 +89,65 @@ summary { cursor: pointer; padding: 12px 0; }
 .demo-block > summary { padding: 12px 0 2px; font-size: 13px; color: var(--text-sub); }
 .demo-block .hint { margin-top: 4px; }
 .demo-block .btn-secondary { width: 100%; margin-top: 10px; }
+
+/* ============================================================
+   桌面端导航：底部悬浮胶囊 → 顶部粘性栏目条（≥1024px）
+   底栏在长页面上会横切内容（1440×900 首屏标题曾被压掉 65px），
+   桌面也没有「拇指可达」的需求，所以宽屏只在顶部留一条栏目索引。
+   必须在 polish 这一层覆盖：同选择器的胶囊样式定义在这里。
+   ============================================================ */
+@media (min-width: 1024px) {
+  .app { padding-bottom: 64px; }
+
+  .tabbar {
+    position: sticky;
+    top: 0;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    display: flex;
+    justify-content: flex-start;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    /* 必须不透明：半透明底 + 毛玻璃会让滚到条下的卡片边缘透出来，
+       表现为一条浅色弧线压在栏目文字下方。 */
+    background: var(--bg);
+    backdrop-filter: none;
+    /* 投影必须用带透明度的黑：--ink 在深色主题下是浅色纸底，
+       拿它做阴影会在条下投出一条浅色弧线。 */
+    box-shadow: 0 10px 16px -16px rgba(0, 0, 0, 0.35);
+    margin: 0 0 30px;
+    z-index: 30;
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 12.5px;
+    letter-spacing: .14em;
+    color: var(--text-sub);
+  }
+  .tab:first-child { padding-left: 2px; }
+  .tab:last-child { padding-right: 2px; }
+  .tab:hover { background: transparent; color: var(--ink); }
+  .tab.active {
+    background: transparent;
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  /* 底部不再有固定条，轻提示贴底即可 */
+  .toast { bottom: 40px; }
+}

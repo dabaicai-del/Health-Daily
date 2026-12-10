@@ -2235,6 +2235,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 12px 0 14px;
 }
 
+/* 桌面端导航形态（顶部粘性栏目条）在 polish.css 末尾统一覆盖：
+   polish 是最后加载的一层，同一选择器的规则在那里才压得住胶囊样式。 */
+
 /* 响应式：窄屏改单栏，立绘居中 */
 @media (max-width: 620px) {
   .cover-hero { grid-template-columns: 1fr; }
