@@ -89,8 +89,9 @@ for (let c = 0x20; c < 0x7f; c += 1) charset.add(String.fromCharCode(c))
 for (const ch of '‘’“”…—·°×÷±≤≥→←↑↓') charset.add(ch)
 
 const text = [...charset].join('')
-const missing = [...used].filter((ch) => ch.charCodeAt(0) > 0x9fff)
-console.log(`字符集 ${charset.size} 字（项目实际用字 ${used.size}），扩展区用字 ${missing.length} 个`)
+// 正常情况下每个项目用字都必然在子集里（charset 是它们的并集）。这行是给改动后的自检：
+// 一旦扫描目录被改坏、used 取空，这里会立刻显出「0 字」，不至于悄悄产出缺字的字体。
+console.log(`字符集 ${charset.size} 字（项目实际用字 ${used.size} 字已全部并入）`)
 
 await fs.mkdir(outDir, { recursive: true })
 for (const weight of WEIGHTS) {
