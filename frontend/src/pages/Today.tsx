@@ -94,7 +94,6 @@ export default function Today() {
           全屏时把当前状态与皮肤传进去，数字分身作为小窗叠在画面角上。 */}
       <LiveCamera
         petName={data.pet.name}
-        stateLabel={avatar.state_label}
         events={events}
         avatar={{
           state: avatar.state,

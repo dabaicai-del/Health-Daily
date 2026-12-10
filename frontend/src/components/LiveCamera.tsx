@@ -31,9 +31,7 @@ interface AvatarPip {
 
 interface Props {
   petName: string
-  stateLabel: string
   events: DetectedEvent[]
-  device?: string
   /** 全屏监控视图里的数字分身小窗；不传则只显示画面，不显示小窗 */
   avatar?: AvatarPip
 }
@@ -65,10 +63,11 @@ function clearVideo(video: HTMLVideoElement | null) {
   video.load()
 }
 
-export function LiveCamera({ petName, stateLabel, events, device = '客厅 · 吸顶广角', avatar }: Props) {
+export function LiveCamera({ petName, events, avatar }: Props) {
   const [now, setNow] = useState(() => new Date())
   const [live, setLive] = useState(false)
   const [notice, setNotice] = useState('')
+  const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [facing, setFacing] = useState<Facing>('environment')
@@ -92,9 +91,6 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
       clearVideo(fsVideoRef.current)
     }
   }, [])
-
-  const latest = events[0]
-  const confidence = latest ? Math.round(latest.confidence * 100) : null
 
   const marks = useMemo(
     () =>
@@ -144,19 +140,19 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
       paintVideo(fullscreen ? fsVideoRef.current : videoRef.current, preview)
       setFacing(targetFacing)
       setLive(true)
-      setNotice(
-        `${targetFacing === 'user' ? '前置' : '后置'}镜头已接入，实时视频只在本机解码`,
-      )
+      setFailed(false)
+      setNotice('')
     } catch (error) {
       // open() 中途失败也要释放，避免流泄漏导致摄像头指示灯常亮
       sourceRef.current?.close()
       sourceRef.current = null
       previewRef.current = null
       setLive(false)
+      setFailed(true)
       setNotice(
-        error instanceof CaptureError
-          ? `${error.hint || error.message}，继续使用固定机位画面`
-          : '摄像头接入失败，可继续使用固定机位画面',
+        error instanceof CaptureError && error.hint
+          ? `${error.hint}，可以先看示例画面`
+          : '没有可用的摄像头，可以先看示例画面',
       )
     } finally {
       setPending(false)
@@ -170,7 +166,8 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
     clearVideo(videoRef.current)
     clearVideo(fsVideoRef.current)
     setLive(false)
-    setNotice('已切回固定机位画面')
+    setFailed(false)
+    setNotice('')
   }
 
   function toggleCamera() {
@@ -197,7 +194,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
     ? createPortal(
         <div className="cam-fs" role="dialog" aria-modal="true" aria-label="摄像头全屏画面">
           <div className={`cam-fs-frame${live ? ' is-live' : ''}`}>
-            <img className="cam-fs-still" src={STILL} alt={`${petName}所在房间的固定机位画面`} />
+            <img className="cam-fs-still" src={STILL} alt={`${petName}所在房间的示例画面`} />
             <video ref={fsVideoRef} className="cam-fs-video" muted playsInline autoPlay />
 
             <div className="cam-fs-grid" />
@@ -206,8 +203,8 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
 
             <div className="cam-fs-top">
               <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
-              <span className="cam-fs-tag">{live ? 'LIVE' : '固定机位'}</span>
-              <span className="cam-fs-device">{live ? `本机 · ${facingLabel}镜头` : device}</span>
+              <span className="cam-fs-tag">{live ? 'LIVE' : '示例画面'}</span>
+              <span className="cam-fs-device">{live ? `本机 · ${facingLabel}镜头` : '未接入摄像头'}</span>
               <span className="cam-fs-clock">{clock}</span>
               <button
                 type="button"
@@ -236,21 +233,14 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
               </div>
             )}
 
-            <div className="cam-fs-detect" aria-hidden>
-              <span className="cam-fs-detect-name">{petName}</span>
-              <span className="cam-fs-detect-meta">{stateLabel}{confidence !== null && ` · ${confidence}%`}</span>
-              <i className="live-cam-corner tl" />
-              <i className="live-cam-corner tr" />
-              <i className="live-cam-corner bl" />
-              <i className="live-cam-corner br" />
-            </div>
-
             {notice && <div className="cam-fs-notice">{notice}</div>}
-
+            {!live && <p className="cam-fs-hint">接入摄像头后，这里显示房间的实时画面</p>}
             <div className="cam-fs-controls">
-              <button type="button" className="cam-fs-btn" onClick={flipFacing} disabled={pending} aria-label={`切换到${facing === 'user' ? '后置' : '前置'}镜头`}>
-                {pending ? '切换中…' : `⇄ ${facingLabel}镜头`}
-              </button>
+              {live && (
+                <button type="button" className="cam-fs-btn" onClick={flipFacing} disabled={pending} aria-label={`切换到${facing === 'user' ? '后置' : '前置'}镜头`}>
+                  {pending ? '切换中…' : `⇄ ${facingLabel}镜头`}
+                </button>
+              )}
               <button type="button" className="cam-fs-btn primary" onClick={toggleCamera} disabled={pending} aria-label={live ? '断开本机摄像头' : '接入本机摄像头'}>
                 {pending ? '连接中…' : live ? '断开摄像头' : '接入摄像头'}
               </button>
@@ -266,58 +256,76 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
       <figure className="live-cam">
         <div className="live-cam-bar">
           <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
-          <span className="live-cam-tag">{live ? 'LIVE' : '示例画面'}</span>
-          <span className="live-cam-dev">{device}</span>
-          <button
-            type="button"
-            className="live-cam-action"
-            onClick={flipFacing}
-            disabled={pending}
-            title="切换手机前置 / 后置镜头，桌面只有一个镜头时回落到默认设备"
-            aria-label={`切换到${facing === 'user' ? '后置' : '前置'}镜头`}
-          >
-            镜头 {facingLabel}
-          </button>
-          <button
-            type="button"
-            className="live-cam-action"
-            onClick={() => setFullscreen(true)}
-            title="全屏查看监控画面，可与数字分身小窗同屏"
-            aria-label="全屏查看监控画面"
-          >
-            全屏
-          </button>
-          <button
-            type="button"
-            className="live-cam-action"
-            onClick={toggleCamera}
-            disabled={pending}
-            title="用本机摄像头替换固定机位画面，实时视频不上传"
-            aria-label={live ? '断开本机摄像头' : '接入本机摄像头'}
-          >
-            {pending ? '连接中…' : live ? '断开本机摄像头' : '接入本机摄像头'}
-          </button>
+          {live && <span className="live-cam-tag">LIVE</span>}
+          <span className="live-cam-dev">{live ? `本机 · ${facingLabel}镜头` : '未接入摄像头'}</span>
+          <div className="live-cam-actions">
+            {live && (
+              <button
+                type="button"
+                className="live-cam-action"
+                onClick={flipFacing}
+                disabled={pending}
+                title="切换手机前置 / 后置镜头，桌面只有一个镜头时回落到默认设备"
+                aria-label={`切换到${facing === 'user' ? '后置' : '前置'}镜头`}
+              >
+                镜头 {facingLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              className="live-cam-action"
+              onClick={() => setFullscreen(true)}
+              title="全屏查看监控画面，可与数字分身小窗同屏"
+              aria-label="全屏查看监控画面"
+            >
+              全屏
+            </button>
+            {live && (
+              <button
+                type="button"
+                className="live-cam-action"
+                onClick={toggleCamera}
+                disabled={pending}
+                title="断开后停止取画面，示例画面不受影响"
+                aria-label="断开本机摄像头"
+              >
+                {pending ? '处理中…' : '断开本机摄像头'}
+              </button>
+            )}
+          </div>
           <span className="live-cam-clock">
             <span className="live-cam-date">{date}</span> {clock}
           </span>
         </div>
 
         <div className={`live-cam-frame${live ? ' is-live' : ''}`}>
-          <img className="live-cam-still" src={STILL} alt={`${petName}所在房间的摄像头画面`} />
+          <img className="live-cam-still" src={STILL} alt={`${petName}所在房间的示例画面`} />
           <video ref={videoRef} className="live-cam-video" muted playsInline autoPlay />
 
           <div className="live-cam-grid" />
           <div className="live-cam-scan" />
           <div className="live-cam-vignette" />
 
-          {/* 识别框：定位宠物在画面中的位置，标签跟随当前状态 */}
+          {/* 没接入摄像头时，画面是示例图：明确标注非实时，并给出一条接入路径 */}
+          {!live && (
+            <>
+              <span className="live-cam-badge">示例画面 · 非实时</span>
+              <button
+                type="button"
+                className="live-cam-cta"
+                onClick={toggleCamera}
+                disabled={pending}
+              >
+                {pending ? '正在打开…' : failed ? '重试接入摄像头' : '接入摄像头看实时画面'}
+              </button>
+            </>
+          )}
+
+          {/* 识别框只在示例画面上作为位置示意；实时画面下不伪造跟踪坐标 */}
           {!live && <div className="live-cam-detect" aria-hidden>
             <div className="live-cam-detect-labels">
               <span className="live-cam-detect-name">{petName}</span>
-              <span className="live-cam-detect-meta">
-                {stateLabel}
-                {confidence !== null && ` · ${confidence}%`}
-              </span>
+              <span className="live-cam-detect-meta">示意位置</span>
             </div>
             <i className="live-cam-corner tl" />
             <i className="live-cam-corner tr" />
@@ -339,8 +347,9 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
 
         <figcaption className="live-cam-caption">
           <span className="live-cam-caption-no">FIG. 00</span>
-          {live ? '镜头已连接 · 开启连续观察后可获得画面分析' : '示例画面 · 接入你的镜头，开始观察它的日常'}
-          {notice && <em className="live-cam-notice">{notice}</em>}
+          {notice
+            ? <em className="live-cam-notice">{notice}</em>
+            : live ? '镜头已连接 · 画面只在本机解码' : '接入摄像头后，这里显示房间的实时画面'}
         </figcaption>
       </figure>
       {overlay}

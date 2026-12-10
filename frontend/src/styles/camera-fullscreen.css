@@ -26,15 +26,33 @@
   color: #f7f2e8;
 }
 
+/* 全屏用完整画面：竖屏上下留白由深色底与一行提示承担，不裁掉宠物 */
 .cam-fs-still,
 .cam-fs-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
   display: block;
+}
+
+/* 竖屏留白处的一行去向说明；横屏画面基本铺满，不需要 */
+.cam-fs-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(247, 242, 232, 0.6);
+  pointer-events: none;
+}
+@media (min-aspect-ratio: 1 / 1) {
+  .cam-fs-hint { display: none; }
 }
 
 .cam-fs-still {
@@ -157,39 +175,7 @@
   color: rgba(247, 242, 232, 0.88);
 }
 
-/* 判定框：全屏下按画面比例重新落位 */
-.cam-fs-detect {
-  position: absolute;
-  left: 56%;
-  top: 58%;
-  width: 20%;
-  height: 28%;
-  border: 1px dashed rgba(255, 255, 255, 0.52);
-  pointer-events: none;
-}
-.cam-fs-detect-name,
-.cam-fs-detect-meta {
-  position: absolute;
-  left: -1px;
-  display: block;
-  white-space: nowrap;
-  font-size: 10px;
-  line-height: 1.6;
-  letter-spacing: 0.04em;
-  padding: 0 6px;
-}
-.cam-fs-detect-name {
-  bottom: calc(100% + 20px);
-  background: rgba(10, 18, 14, 0.82);
-  color: #f7f2e8;
-  font-weight: 600;
-}
-.cam-fs-detect-meta {
-  bottom: calc(100% + 3px);
-  background: rgba(10, 18, 14, 0.58);
-  color: rgba(247, 242, 232, 0.88);
-  font-variant-numeric: tabular-nums;
-}
+/* 判定框只在卡片内的示例画面上出现：全屏裁剪比例不同，画在这里会落错位置 */
 
 .cam-fs-notice {
   position: absolute;
@@ -254,7 +240,6 @@
   .cam-fs-pip { width: 104px; right: 10px; top: calc(48px + env(safe-area-inset-top, 0px)); }
   .cam-fs-pip-art { height: 90px; }
   .cam-fs-pip-art .avatar-sprite { transform: scale(0.8); }
-  .cam-fs-detect { left: 46%; top: 54%; width: 34%; height: 30%; }
   .cam-fs-notice { left: 10px; top: calc(48px + env(safe-area-inset-top, 0px)); max-width: calc(100% - 130px); }
   .cam-fs-controls { gap: 8px; padding-left: 10px; padding-right: 10px; }
   .cam-fs-btn { flex: 1; min-width: 0; padding: 0 8px; font-size: 11px; }

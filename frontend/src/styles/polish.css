@@ -63,7 +63,7 @@ summary { cursor: pointer; padding: 12px 0; }
 .live-cam-bar { flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
 .live-cam-tag, .live-cam-action, .live-cam-clock { flex-shrink: 0; white-space: nowrap; }
 .live-cam-action { min-height: 36px; border-radius: 8px; padding: 7px 12px; }
-.live-cam-clock { margin-left: auto; }
+/* 时钟不再单独吃掉剩余空间：按钮成组靠右由 .live-cam-actions 的自动外边距负责 */
 @media (max-width: 620px) {
   .schedule-entry { grid-template-columns: 1fr 1fr; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
   .schedule-entry label:first-child { grid-column: 1 / -1; }

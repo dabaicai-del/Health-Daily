@@ -2381,6 +2381,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   animation: live-pulse 2.6s ease-in-out infinite;
 }
 .live-cam-dot.is-live { background: var(--device-live); box-shadow: 0 0 0 3px var(--device-live-soft); }
+/* 未接入时不做呼吸动画：没有实时画面，就不该有“正在工作”的信号 */
+.live-cam-dot:not(.is-live) {
+  background: rgba(243, 237, 225, 0.4);
+  box-shadow: none;
+  animation: none;
+}
 
 @keyframes live-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -2406,7 +2412,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .live-cam-action {
-  margin-left: auto;
+  margin-left: 0;
   height: 24px;
   padding: 0 10px;
   border: 0.5px solid rgba(243, 237, 225, 0.28);
@@ -2425,6 +2431,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: #f3ede1;
 }
 .live-cam-action:disabled { opacity: 0.5; cursor: default; }
+/* 操作按钮成组靠右，时钟跟在按钮之后，避免单个按钮孤零零浮在中间 */
+.live-cam-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.live-cam-clock { margin-left: 10px; }
 
 .live-cam-clock {
   font-variant-numeric: tabular-nums;
@@ -2501,13 +2515,52 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   box-shadow: inset 0 0 56px 6px rgba(8, 14, 11, 0.3);
 }
 
+/* 未接入摄像头时的画面标注：说清这是示例、不是实时，并留一个接入入口 */
+.live-cam-badge {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: rgba(8, 14, 11, 0.58);
+  color: rgba(247, 242, 232, 0.88);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.live-cam-cta {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 0.5px solid rgba(247, 242, 232, 0.4);
+  border-radius: 999px;
+  background: rgba(8, 14, 11, 0.55);
+  color: #f7f2e8;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.live-cam-cta:hover:not(:disabled) {
+  background: rgba(8, 14, 11, 0.76);
+  border-color: rgba(247, 242, 232, 0.7);
+}
+.live-cam-cta:disabled { opacity: 0.6; cursor: default; }
+
 /* 判定框：贴住画面里宠物的位置 */
 .live-cam-detect {
   position: absolute;
-  left: 66.4%;
-  top: 77.2%;
-  width: 13.4%;
-  height: 21.3%;
+  left: 67.2%;
+  top: 78%;
+  width: 11.6%;
+  height: 20.4%;
   border: 1px dashed rgba(255, 255, 255, 0.5);
   pointer-events: none;
 }
@@ -2625,8 +2678,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 620px) {
   .live-cam-bar { height: auto; min-height: 38px; padding: 6px 10px; flex-wrap: wrap; gap: 4px 8px; }
   .live-cam-spec { display: none; }
-  .live-cam-action { margin-left: 0; order: 5; }
-  .live-cam-clock { order: 6; margin-left: auto; }
+  /* 窄屏放不下时，按钮整组换到第二行，状态文字留在第一行 */
+  .live-cam-actions { gap: 6px; }
+  .live-cam-clock { margin-left: 8px; }
+  .live-cam-badge { left: 8px; top: 8px; padding: 3px 6px; font-size: 9px; }
+  .live-cam-cta { left: 8px; bottom: 8px; height: 26px; padding: 0 10px; font-size: 10px; }
   .live-cam-foot { padding: 8px 10px; gap: 8px; }
   /* 窄屏画面矮，标签留在框左侧，只保留名字 */
   .live-cam-detect-labels {
