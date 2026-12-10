@@ -9,6 +9,8 @@ export function ContinuousObservation({ species, onRunningChange }: {
 }) {
   const [running, setRunning] = useState(false)
   const [notice, setNotice] = useState('')
+  const [advice, setAdvice] = useState('')
+  const lastBehavior = useRef('')
   const [observations, setObservations] = useState<Observation[]>([])
   const [trend, setTrend] = useState<Awaited<ReturnType<typeof api.activityTrend>> | null>(null)
   const sourceRef = useRef<FrameSource | null>(null)
@@ -85,9 +87,15 @@ export function ContinuousObservation({ species, onRunningChange }: {
             setObservations(previous => [...previous, {
               at: Date.now(), behavior: event.behavior_code, confidence: event.confidence,
             }].slice(-180))
-            setNotice(`最近一次观察：${event.reason}。60 秒后继续采样。`)
+            setNotice(`${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 更新 · ${event.reason}`)
+            if (lastBehavior.current !== event.behavior_code) {
+              lastBehavior.current = event.behavior_code
+              api.careAdvice().then(value => {
+                if (generation === generationRef.current) setAdvice(value.advice)
+              }).catch(() => undefined)
+            }
           } else {
-            setNotice('本轮证据不足，60 秒后重新采样。')
+            setNotice('暂时还看不清它的动作，爪讯会继续留意。')
           }
           failures = 0
           api.activityTrend().then(setTrend).catch(() => undefined)
@@ -96,7 +104,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
           failures += 1
           if (failures >= 3) {
             stop()
-            setNotice('连续三次失败，观察已停止。检查网络和模型配置后重试。')
+            setNotice('连续三次失败，观察已停止。检查网络后重试。')
             return
           }
           setNotice(`${error instanceof Error ? error.message : '本轮识别失败'}，60 秒后重试。`)
@@ -117,22 +125,25 @@ export function ContinuousObservation({ species, onRunningChange }: {
 
   return (
     <section className="section">
-      <h2 className="section-title">手机连续观察</h2>
-      <div className="card">
-        <p className="hint">开启后每轮取 3 帧并发送给云模型，识别完成后间隔 60 秒继续，单轮最长 30 分钟。请保持页面前台显示。</p>
+      <h2 className="section-title">陪它待一会儿</h2>
+      <div className="card observation-card">
+        <p className="hint">把镜头对准它，爪讯会留意画面里的变化。请保持页面前台显示。</p>
         <button className="btn-secondary" onClick={running ? stop : start}>
           {running ? '停止连续观察' : '开启手机摄像头观察'}
         </button>
-        {running && <video ref={previewRef} autoPlay playsInline muted aria-label="连续观察实时预览" style={{ width: '100%', maxHeight: 240, objectFit: 'contain' }} />}
+        {running && <video className="observation-preview" ref={previewRef} autoPlay playsInline muted aria-label="连续观察实时预览" />}
         <div role="status" className="hint">{notice}</div>
+        {advice && <aside className="observation-advice" aria-live="polite"><strong>给你的小建议</strong><p>{advice}</p></aside>}
+        <details className="observation-details"><summary>观察设置与技术记录</summary>
+        <p className="hint">每轮三帧，完成后间隔 60 秒，最长 30 分钟。离开前台自动停止。</p>
         <p>本页累计 {observations.length} 次有效观察，覆盖 {span} 分钟，活动中 {active} 次。</p>
-        <p className="hint">此处统计采样次数，间隔内的行为未知。活动减少趋势需要多日同时间段基线，当前数据仅供观察参考。</p>
         {trend && <div>
           <p className="hint">{trend.notice}</p>
           {trend.hours.slice(-24).map(hour => <p key={hour.hour}>
             {hour.hour} · 采样 {hour.samples} 次 · 活动 {hour.active} 次 · 不确定 {hour.uncertain} 次
           </p>)}
         </div>}
+        </details>
       </div>
     </section>
   )

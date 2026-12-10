@@ -31,7 +31,6 @@ import type {
   SourceKind,
   TodayData,
   TomorrowAdjustment,
-  VerdictResult,
   QualityInsights,
 } from './types'
 import { MockApiError, mockApi } from './mock'
@@ -425,11 +424,7 @@ export const api = {
     return USE_MOCK ? mockApi.tomorrow() : request('/adjustments/tomorrow')
   },
 
-  /** 主人裁定三日假设：不成立时自动切换下一候选变量 */
-  verdict(verdict: 'confirmed' | 'rejected'): Promise<VerdictResult> {
-    if (USE_MOCK) return mockApi.verdict(verdict)
-    return request('/adjustments/verdict', { method: 'POST', body: JSON.stringify({ verdict }) })
-  },
+
 
   /** 删除本机记录，保留档案、形象与积分 */
   clearRecords(): Promise<ClearRecordsResult> {

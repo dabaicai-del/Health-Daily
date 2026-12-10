@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { CareAdvice, DetectedEvent, PetLine, TodayData, TomorrowAdjustment } from '../api/types'
 import { AvatarSprite, type AvatarSkin } from '../components/AvatarSprite'
 import { LiveCamera } from '../components/LiveCamera'
 import { Privacy, Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
+import { markAction } from '../taskState'
 
 const SOURCE_LABEL: Record<string, string> = { dji: '大疆摄像头', video: '本地视频', simulated: '模拟事件' }
 const SKIN_KEY = 'pet_care_custom_skin'
@@ -62,6 +64,8 @@ export default function Today() {
         const result = await api.skipTask(taskId)
         setToast(result.tomorrow_change)
       }
+      const task = data?.pending_tasks.find(item => item.task_id === taskId)
+      if (task) markAction(task.action_id, action === 'complete' ? 'done' : 'skipped')
       await load()
     } catch (error) {
       setToast(error instanceof Error ? error.message : '操作失败')
@@ -103,14 +107,14 @@ export default function Today() {
       {/* 杂志封面：编辑编号 + 超大衬线标题 + 立绘破格主视觉 + 大数字数据 */}
       <section className="cover-hero">
         <div className="cover-copy">
-          <div className="cover-kicker">No. 001&nbsp;&nbsp;/&nbsp;&nbsp;今日档案 · 数字分身</div>
+          <div className="cover-kicker">今日陪伴 · {data.pet.name}的日常</div>
           <h2 className="cover-title">
             {data.pet.name}今天<br />
             <span className="cover-title-accent">还好吗</span>
           </h2>
           <p className="cover-lede">
-            一面摄像头，读懂它独自在家的每一段日常。
-            所有判断都写明依据，形象的变化有据可查。
+            看看它的日常，把今天的照护慢慢做好。
+            从一次观察，到一件温柔的小事。
           </p>
           <div className="cover-meta">
             <div className="cover-stat">
@@ -120,7 +124,7 @@ export default function Today() {
               <b>{avatar.points}</b><span>积分</span>
             </div>
             <div className="cover-stat">
-              <b>{avatar.level}</b><span>等级</span>
+              <b>{data.pending_tasks.length}</b><span>待办照护</span>
             </div>
           </div>
           <div className="progress" aria-label={`好感度 ${avatar.affection}%`}>
@@ -128,6 +132,10 @@ export default function Today() {
           </div>
           <div className="cover-state">
             <span className="cover-state-dot" />当前状态 · {avatar.state_label}
+          </div>
+          <div className="cover-actions">
+            <Link className="btn-primary" to="/events">看看它在做什么 <span aria-hidden="true">↗</span></Link>
+            <Link className="cover-task-link" to="/tasks">安排今日照护 <span aria-hidden="true">→</span></Link>
           </div>
           {line && (
             <div className="pet-line">
@@ -144,7 +152,7 @@ export default function Today() {
             skin={customSkin}
             size={260}
           />
-          <figcaption className="fig-caption">FIG. 01 — 实时状态驱动的虚拟形象</figcaption>
+          <figcaption className="fig-caption">FIG. 01 — 它的形象</figcaption>
         </figure>
       </section>
 
@@ -152,7 +160,6 @@ export default function Today() {
         <div className="cover-trace">
           <span className="cover-trace-tag">变化有据</span>
           <span>{avatar.last_change.basis}</span>
-          <span className="cover-trace-ref">任务 {avatar.last_change.task_id}</span>
         </div>
       )}
 
@@ -172,7 +179,8 @@ export default function Today() {
             <EmptyState
               kind="tasks"
               title="今天没有待办"
-              description="可以到「事件」页触发一次识别，或在「任务」页挑一项。"
+              description="可以到「事件」页识别一次，或在「任务」页挑一项。"
+              action={<Link className="btn-secondary" to="/tasks">去挑一件照护</Link>}
             />
           </div>
         )}
@@ -211,7 +219,7 @@ export default function Today() {
                       <div className="dish-meta">
                         置信度 {Math.round(source.confidence * 100)}% · 分档 {source.bucket} · 来源 {SOURCE_LABEL[source.source] ?? source.source}
                       </div>
-                      <div className="dish-meta">本机证据标识 {source.evidence_ref}（原画面不上传）</div>
+                      <div className="dish-meta">证据标识 {source.evidence_ref}（原画面不落库）</div>
                     </>
                   ) : (
                     <div>该任务由主人手动选择，没有关联事件。</div>
@@ -231,20 +239,13 @@ export default function Today() {
         })}
       </section>
 
-      {tomorrow && (
+      {tomorrow && tomorrow.changes.length > 0 && (
         <section className="section">
-          <h2 className="section-title">明天只改这一处</h2>
+          <h2 className="section-title">接下来可以留意</h2>
           <div className="card tomorrow-card">
             <span className="tomorrow-mark">↑</span>
-            {tomorrow.changes.map((change) => (
-              <div key={change.text} className="tomorrow-line">{change.text}</div>
-            ))}
-            {tomorrow.hypothesis && (
-              <div className="hint" style={{ marginTop: 10 }}>
-                正在验证：{tomorrow.hypothesis.statement}（第 {tomorrow.hypothesis.day_index} / {tomorrow.hypothesis.days_total} 天，一次只改一个变量）
-              </div>
-            )}
-            <div className="hint">{tomorrow.verification}</div>
+            <div className="tomorrow-line">{tomorrow.changes[0].text}</div>
+            <div className="hint">{tomorrow.basis}</div>
           </div>
         </section>
       )}
@@ -253,21 +254,15 @@ export default function Today() {
         <section className="section">
           <h2 className="section-title">今日照护手记</h2>
           <div className="card ai-journal">
-            <div className="ai-journal-kicker">
-              每日收口
-              <span className={`badge${advice.degraded ? '' : ' warn'}`}>
-                {advice.degraded ? '规则文案' : '大模型生成'}
-              </span>
-            </div>
             <div className="ai-journal-headline">{advice.headline}</div>
             <div className="ai-journal-advice">{advice.advice}</div>
             <p className="ai-journal-note">{advice.note}</p>
-            <div className="hint" style={{ marginTop: 10 }}>{advice.notice}</div>
+
           </div>
         </section>
       )}
 
-      <Privacy {...data.privacy} />
+      <Privacy {...data.privacy} tagline="由你开启观察，画面按需识别" scope="开启观察后，你可以随时停止。" />
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
     </>
   )

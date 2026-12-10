@@ -203,29 +203,10 @@ export interface ScheduleResult {
   note: string
 }
 
-export interface Hypothesis {
-  hypothesis_id: string
-  category: 'behavior' | 'action' | 'diet' | 'time'
-  variable: string
-  statement: string
-  start_date: string
-  day_index: number
-  days_total: number
-  status: 'observing' | 'confirmed' | 'rejected'
-  next_candidate: string
-}
-
 export interface TomorrowAdjustment {
   date: string
   changes: { field: string; text: string }[]
-  hypothesis: Hypothesis | null
   basis: string
-  verification: string
-}
-
-export interface VerdictResult {
-  hypothesis: Hypothesis
-  verdict: 'confirmed' | 'rejected'
 }
 
 export interface ClearRecordsResult {
@@ -245,6 +226,8 @@ export interface TodayData {
   avatar: AvatarState
   event_count: number
   pending_tasks: Task[]
+  /** 今天已完成/已略过的动作：刷新后建议卡据此回填状态 */
+  resolved_actions: { done: string[]; skipped: string[] }
   alert: { type: string; text: string; reason: string } | null
   next_action: { label: string; reason: string; entry: 'tasks' }
   privacy: { tagline: string; scope: string; disclaimer: string }

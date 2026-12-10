@@ -74,7 +74,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             className={`chip${renderMode === 'art' ? ' active' : ''}`}
             onClick={() => setRenderMode('art')}
           >
-            AI 姿态图
+            姿态图集
           </button>
         </div>
         {renderMode !== 'art' && renderMode !== 'turntable' && (
@@ -129,14 +129,14 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
           </div>
           <div className="hint">
             {renderMode === 'sprite'
-              ? '卡通立绘 + 通用骨架：宝可梦风贴图按尾、身、头分层绑定关节，部位独立运动。换宠物只需按照片生成新贴图，骨架动作与状态映射完全复用。'
+              ? '查看宠物的不同姿态。'
               : renderMode === 'turntable'
                 ? '可转圈形象：正面 / 侧身 / 背面三张同源立绘做序列帧，拖拽或自动旋转可 360° 环视。换帧处做了压窄与淡化衔接，读起来是同一只在转身，而不是几张图轮播。'
                 : renderMode === 'rig'
                 ? '矢量骨骼：头、尾、耳、眼、舌各自独立运动。可用下方的花色品种切换配色。'
                 : previewPose
                   ? `正在预览：${POSE_LABELS[previewPose]}姿态。点击「返回实时」回到状态驱动展示。`
-                  : 'AI 姿态图：六个姿态图，待机时轮换。装扮只改变外观，不影响判定。'}
+                  : '姿态图集：六个姿态图，待机时轮换。装扮只改变外观，不影响判定。'}
           </div>
           {renderMode === 'art' && previewPose && (
             <button className="btn-secondary" onClick={() => setPreviewPose(undefined)}>返回实时</button>
@@ -176,7 +176,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             </button>
           ))}
         </div>
-        <div className="hint">姿态图集：从摄像头捕捉到的真实姿态参照生成，共六个姿态。点击任一姿态可预览，日常展示由状态与待机规则自动切换。</div>
+        <div className="hint">点击姿态查看宠物的不同动作。</div>
       </div>
       <div className="card">
         <div className="chips">

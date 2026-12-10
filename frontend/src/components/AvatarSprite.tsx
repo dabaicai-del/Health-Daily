@@ -1,4 +1,5 @@
 import type { AvatarStateCode, Species } from '../api/types'
+import { useEffect, useState } from 'react'
 
 /**
  * 骨架优先的贴图形象。
@@ -144,6 +145,12 @@ function SpritePlayTeaser() {
 }
 
 export function AvatarSprite({ state, species = 'cat', decorations = [], size = 240, skin }: AvatarSpriteProps) {
+  const [gesture, setGesture] = useState('')
+  useEffect(() => {
+    if (!gesture) return
+    const timer = window.setTimeout(() => setGesture(''), 4200)
+    return () => window.clearTimeout(timer)
+  }, [gesture])
   // 皮肤只决定"长什么样"，骨架与状态由 props 决定，两者互不影响。
   const activeSkin = skin ?? BUILTIN_SKINS[species]
   const prefix = activeSkin.prefix
@@ -151,7 +158,7 @@ export function AvatarSprite({ state, species = 'cat', decorations = [], size = 
   const tailOrigin = activeSkin.tailOrigin ?? KNOWN_TAIL_ORIGIN[prefix]
   return (
     <div
-      className={`avatar-sprite sp-${state} sprite-${species}`}
+      className={`avatar-sprite sp-${state} sprite-${species} companion-${gesture}`}
       style={{ width: size, height: size }}
       role="img"
       aria-label={`${label}的卡通形象，状态：${STATE_LABEL[state]}`}
@@ -197,6 +204,12 @@ export function AvatarSprite({ state, species = 'cat', decorations = [], size = 
         {state === 'playing' && species === 'cat' && <SpritePlayTeaser />}
       </div>
       <div className="rig-badge">{label} · {STATE_LABEL[state]}</div>
+      <div className="companion-actions" role="group" aria-label="和虚拟伙伴互动">
+        <button type="button" onClick={() => setGesture('groom')}>理理毛</button>
+        <button type="button" onClick={() => setGesture('stretch')}>伸懒腰</button>
+        <button type="button" onClick={() => setGesture('play')}>逗逗它</button>
+      </div>
+      {gesture && <span className="companion-response" role="status">{gesture === 'groom' ? '整理一下，舒服多了。' : gesture === 'stretch' ? '伸个懒腰，再陪你一会儿。' : '收到，你来陪我啦。'} · 虚拟互动</span>}
     </div>
   )
 }

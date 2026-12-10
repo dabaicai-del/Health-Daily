@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { ActionCategory, CareAction, Task, TaskPlan, TaskPlanItem } from '../api/types'
 import { Toast } from '../components/Common'
+import { actionResolution, markAction, sessionVersion } from '../taskState'
 
 const CATEGORIES: { value: ActionCategory | ''; label: string }[] = [
   { value: '', label: '全部' },
@@ -17,6 +18,28 @@ const CATEGORIES: { value: ActionCategory | ''; label: string }[] = [
 const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(
   CATEGORIES.filter((c) => c.value).map((c) => [c.value, c.label]),
 )
+
+/* 建议按业务日缓存一次：同一天来回切页不再重算；换天或重置后自动失效。 */
+let planCache: { day: string; version: number; plan: TaskPlan } | null = null
+let planRequest: Promise<TaskPlan> | null = null
+
+function dayKey(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function fetchPlan(): Promise<TaskPlan> {
+  const day = dayKey()
+  const version = sessionVersion()
+  if (planCache?.day === day && planCache.version === version) return Promise.resolve(planCache.plan)
+  if (!planRequest) {
+    planRequest = api.taskPlan().then((plan) => {
+      planCache = { day, version, plan }
+      return plan
+    }).finally(() => { planRequest = null })
+  }
+  return planRequest
+}
 
 export default function Tasks() {
   const [category, setCategory] = useState<ActionCategory | ''>('')
@@ -41,10 +64,13 @@ export default function Tasks() {
   async function loadPlan() {
     setPlanBusy(true)
     try {
-      const [next, today] = await Promise.all([api.taskPlan(), api.today()])
+      const [next, today] = await Promise.all([fetchPlan(), api.today()])
       setPlan(next)
       setPlanned(today.pending_tasks.map((task) => task.action_id))
       setOptions(today.pending_tasks)
+      // 刷新后按服务端的今日结果回填，建议卡不会又变回「可加入」。
+      today.resolved_actions.done.forEach((id) => markAction(id, 'done'))
+      today.resolved_actions.skipped.forEach((id) => markAction(id, 'skipped'))
       setExpanded(null)
     } catch (error) {
       setToast(error instanceof Error ? error.message : '生成建议失败，请稍后重试')
@@ -59,6 +85,11 @@ export default function Tasks() {
     setBusyId(item.action_id)
     try {
       const result = await api.adoptTaskPlan(item.action_id, item.reason)
+      if (result.task.status === 'done') {
+        markAction(item.action_id, 'done')
+        setToast('今天这件已经做过了')
+        return
+      }
       setPlanned((prev) => (prev.includes(item.action_id) ? prev : [...prev, item.action_id]))
       if (!result.reused) setOptions((prev) => [...prev, result.task])
       setToast(result.reused ? '这一件已经在待办里了' : '已加入今日待办')
@@ -82,6 +113,11 @@ export default function Tasks() {
         const result = await api.skipTask(id)
         setToast(result.tomorrow_change)
       }
+      const task = options.find(item => item.task_id === id)
+      if (task) {
+        markAction(task.action_id, action === 'complete' ? 'done' : 'skipped')
+        setPlanned(prev => prev.filter(actionId => actionId !== task.action_id))
+      }
       setOptions((prev) => prev.filter((t) => t.task_id !== id))
     } catch (error) {
       setToast(error instanceof Error ? error.message : '操作失败')
@@ -95,22 +131,11 @@ export default function Tasks() {
     <>
       <section className="section">
         <h2 className="section-title">今日建议</h2>
-        <div className="card">
-          <div className="ai-journal-kicker">
-            <span>任务编排</span>
-            <span className="badge">{plan?.degraded ? '规则匹配' : '模型挑选'}</span>
-          </div>
-          <div className="hint">
-            由模型从固定动作库中挑选。动作标题、时长与积分一律取自库内定义，模型只决定「先做哪一件、为什么」。
-          </div>
-          <button className="btn-ghost" style={{ width: '100%', marginTop: 12 }} onClick={loadPlan} disabled={planBusy}>
-            {planBusy ? '挑选中…' : '重新挑选'}
-          </button>
-          {plan && <div className="hint" style={{ marginTop: 8 }}>{plan.notice}</div>}
-        </div>
+        <p className="hint" style={{ margin: '0 0 4px' }}>选择一件适合今天的照护任务。</p>
 
         {plan?.items.map((item) => {
           const adopted = planned.includes(item.action_id)
+          const resolved = actionResolution(item.action_id)
           return (
             <div className="card task-card" key={item.action_id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
@@ -122,30 +147,45 @@ export default function Tasks() {
               </div>
               <div className="dish-meta">{item.reason}</div>
               <div className="task-actions">
-                <button className="btn-primary" onClick={() => adopt(item)} disabled={adopted || busyId === item.action_id}>
-                  {adopted ? '已在待办' : busyId === item.action_id ? '加入中…' : '加入今日待办'}
-                </button>
+                {resolved
+                  ? <span className={`task-state${resolved === 'done' ? ' is-done' : ''}`}>{resolved === 'done' ? '今天已完成' : '今天已略过'}</span>
+                  : (
+                    <button className="btn-primary" onClick={() => adopt(item)} disabled={adopted || busyId === item.action_id}>
+                      {adopted ? '已在待办' : busyId === item.action_id ? '加入中…' : '加入今日待办'}
+                    </button>
+                  )}
               </div>
             </div>
           )
         })}
 
-        {options.map((task) => (
-          <div className="card task-card" key={task.task_id}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-              <div style={{ fontSize: 15 }}>{task.label}</div>
-              <div className="dish-meta">{task.duration_min} 分钟 · +{task.points} 积分</div>
-            </div>
-            <div className="dish-meta">{task.reason}</div>
-            <div className="task-actions">
-              <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id || busyId !== null}>略过</button>
-              <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id || busyId !== null}>
-                {busyId === task.task_id ? '处理中…' : '完成'}
-              </button>
-            </div>
+        {plan && plan.items.length === 0 && (
+          <div className="card task-card">
+            <div className="dish-meta">今天暂时没有新的建议，可以直接从现在要做的几件里挑。</div>
           </div>
-        ))}
+        )}
       </section>
+
+      {options.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">今天要做的</h2>
+          {options.map((task) => (
+            <div className="card task-card" key={task.task_id}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <div style={{ fontSize: 15 }}>{task.label}</div>
+                <div className="dish-meta">{task.duration_min} 分钟 · +{task.points} 积分</div>
+              </div>
+              <div className="dish-meta">{task.reason}</div>
+              <div className="task-actions">
+                <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id || busyId !== null}>略过</button>
+                <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id || busyId !== null}>
+                  {busyId === task.task_id ? '处理中…' : '完成'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section className="section">
         <h2 className="section-title">固定照护动作库</h2>
@@ -161,7 +201,6 @@ export default function Tasks() {
               </button>
             ))}
           </div>
-          <div className="hint">一个动作标识永远对应同一套步骤与积分，不由模型现场生成，便于三日验证时固定变量。</div>
         </div>
 
         <div className="card" style={{ padding: 0 }}>

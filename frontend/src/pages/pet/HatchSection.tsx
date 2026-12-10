@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { ImagegenStatus, Pet as PetData } from '../../api/types'
+import type { Pet as PetData } from '../../api/types'
 import type { AvatarSkin } from '../../components/AvatarSprite'
 import { PHOTO_KEY } from './keys'
 
@@ -60,13 +60,11 @@ type Props = {
 export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvatar, onToast }: Props) {
   const [photos, setPhotos] = useState<ReferencePhoto[]>(loadPhotos)
   const [hatching, setHatching] = useState(false)
-  const [imagegen, setImagegen] = useState<ImagegenStatus | null>(null)
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const lastReset = useRef(resetToken)
 
   useEffect(() => {
-    api.imagegenStatus().then(setImagegen).catch(() => undefined)
   }, [])
 
   // blob URL 不再使用时必须回收，否则每次换视频都占着一份内存
@@ -180,7 +178,7 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
         pet.species,
         `${pet.name}的专属形象`,
       )
-      onHatched(result.skin, result.notice)
+      onHatched(result.skin, '形象已更新')
     } catch (error) {
       onToast(error instanceof Error ? error.message : '形象生成失败，请重试')
     } finally {
@@ -250,16 +248,9 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
         )}
         <div className="hatch-actions">
           <button className="btn-primary" onClick={hatchAvatar} disabled={hatching || photos.length === 0}>
-            {hatching ? '生成中…（图生图约需十几秒）' : hatched ? '重新生成专属形象' : '按参考照片生成专属形象'}
+            {hatching ? '正在准备形象…' : hatched ? '重新制作专属形象' : '用照片制作专属形象'}
           </button>
           {hatched && <button className="btn-secondary" onClick={onResetAvatar}>恢复内置形象</button>}
-        </div>
-        <div className="hatch-status">
-          <span className={`status-dot${imagegen && !imagegen.degraded ? ' live' : ''}`} />
-          <span>{imagegen?.notice ?? '正在检测图生图服务…'}</span>
-        </div>
-        <div className="hint" style={{ marginTop: 10 }}>
-          服务端用参考照片生成统一风格卡通立绘，自动切成头/身/尾三层并套入通用骨架；原始照片用完即删，不入库。当前支持智谱 CogView、火山方舟 Seedream、即梦和通义万相；未配置时自动降级为内置示例，演示不中断。
         </div>
       </div>
     </section>

@@ -1,3 +1,4 @@
+import { BEHAVIOR_LABEL } from '../behaviors'
 import type {
   AdoptResult,
   AiRecognizeResult,
@@ -17,7 +18,6 @@ import type {
   DecorateResult,
   DetectedEvent,
   HatchResult,
-  Hypothesis,
   ImagegenStatus,
   MediaSourcesData,
   Pet,
@@ -33,7 +33,6 @@ import type {
   Task,
   TodayData,
   TomorrowAdjustment,
-  VerdictResult,
 } from './types'
 
 /* 本地演示数据层。字段与《接口文档_宠物照护助手》一致，
@@ -122,11 +121,6 @@ const BEHAVIOR_REASON: Record<BehaviorCode, string> = {
   unknown: '证据不足，不生成任务',
 }
 
-const BEHAVIOR_LABEL: Record<BehaviorCode, string> = {
-  drinking: '饮水', eating: '进食', active: '活动中', low_activity: '活动减少',
-  scratching: '频繁挠抓', near_hazard: '靠近危险区', vomiting: '疑似呕吐', unknown: '未确认',
-}
-
 const SOURCES: MediaSourcesData = {
   active_source: 'camera',
   items: [
@@ -143,7 +137,6 @@ const store: {
   avatar: AvatarState
   activeSource: SourceKind
   disabledSources: SourceKind[]
-  hypothesis: TomorrowAdjustment['hypothesis']
   events: DetectedEvent[]
   tasks: Task[]
   anomalies: { behavior_code: BehaviorCode; level: number; date: string }[]
@@ -171,7 +164,6 @@ const store: {
   },
   activeSource: 'dji',
   disabledSources: [],
-  hypothesis: null,
   events: [],
   tasks: [],
   anomalies: [],
@@ -239,6 +231,10 @@ export const mockApi = {
       avatar: { ...store.avatar },
       event_count: store.events.filter((e) => dayOf(e.detected_at) === todayStr()).length,
       pending_tasks: todayTasks(),
+      resolved_actions: {
+        done: [...new Set(store.tasks.filter((t) => t.status === 'done' && dayOf(t.created_at) === todayStr()).map((t) => t.action_id))],
+        skipped: [...new Set(store.tasks.filter((t) => t.status === 'skipped' && dayOf(t.created_at) === todayStr()).map((t) => t.action_id))],
+      },
       alert: null,
       next_action: {
         label: '看看现在适合做什么',
@@ -368,7 +364,7 @@ export const mockApi = {
   careAdvice(): Promise<CareAdvice> {
     return delay({
       headline: `${store.pet.name}今天有 ${todayTasks().length} 件照护待办`,
-      advice: '先完成排在最上面的那件照护任务，做完再看它的状态变化。',
+      advice: todayTasks().length ? '先完成排在最上面的那件照护任务，做完再看它的状态变化。' : '今天没有待办，可以继续留意它的日常。',
       note: '今天记录的每一件事都写明了依据，形象的变化也有据可查。没有异常就照常陪它，一次只调整一处，继续观察就好。',
       model: 'rules',
       provider: 'demo',
@@ -391,7 +387,7 @@ export const mockApi = {
       note = records.length < 2
         ? '记录还少，先继续观察，一次只调整一处。'
         : '记录已按日期归档，可对照回顾；系统不作病因判断。'
-      advice = '按固定动作库先做观察与陪伴，程度重或连续多天再联系兽医。'
+      advice = '先做观察与陪伴，程度重或连续多天再联系兽医。'
     }
     return delay({
       trend,
@@ -441,7 +437,7 @@ export const mockApi = {
       return {
         action_id: id,
         title: action.title,
-        reason: recent ? `按今日「${BEHAVIOR_LABEL[recent.behavior_code]}」事件与固定动作库匹配` : '日常保持，选一件基础照护',
+        reason: recent ? `今天记录了「${BEHAVIOR_LABEL[recent.behavior_code]}」` : '日常保持，选一件基础照护',
         duration_min: action.duration_min,
         points: action.points,
         priority: i + 1,
@@ -459,7 +455,12 @@ export const mockApi = {
   adoptTaskPlan(actionId: string, reason?: string): Promise<AdoptResult> {
     const existing = todayTasks().find((t) => t.action_id === actionId)
     if (existing) return delay({ task: existing, reused: true })
-    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '由规则从固定动作库挑选', null, 'watch')
+    // 今天做过的动作不再重复建单，与真后端保持一致的积分口径。
+    const done = store.tasks.find(
+      (t) => t.action_id === actionId && t.status === 'done' && dayOf(t.created_at) === todayStr(),
+    )
+    if (done) return delay({ task: done, reused: true })
+    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch')
     store.tasks.push(task)
     return delay({ task, reused: false })
   },
@@ -646,10 +647,6 @@ export const mockApi = {
   anomalyDictionary(): Promise<AnomalyDictionary> {
     return delay({
       behaviors: [
-        { code: 'drinking', label: '饮水' },
-        { code: 'eating', label: '进食' },
-        { code: 'active', label: '活动中' },
-        { code: 'low_activity', label: '活动减少' },
         { code: 'scratching', label: '频繁挠抓' },
         { code: 'near_hazard', label: '靠近危险区' },
         { code: 'vomiting', label: '疑似呕吐' },
@@ -668,7 +665,7 @@ export const mockApi = {
     level: number,
     context?: AnomalyContext,
   ): Promise<AnomalyResult> {
-    if (behaviorCode === 'unknown' || !(behaviorCode in BEHAVIOR_LABEL)) {
+    if (!['scratching', 'near_hazard', 'vomiting'].includes(behaviorCode)) {
       throw new MockApiError(4001, 'behavior_code 取值不合法')
     }
     if (![1, 2, 3].includes(level)) {
@@ -704,6 +701,12 @@ export const mockApi = {
   },
 
   createSchedule(items: ScheduleItem[]): Promise<ScheduleResult> {
+    for (const item of items) {
+      const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+      if (!time.test(item.start) || !time.test(item.end) || item.start === item.end) {
+        throw new MockApiError(4001, '请检查安排时间')
+      }
+    }
     store.schedule = items
     const windows: PlanToday['care_windows'] = {
       morning: { start: '07:00', end: '07:30' },
@@ -747,28 +750,6 @@ export const mockApi = {
     return delay({ date: todayStr() })
   },
 
-  verdict(verdict: 'confirmed' | 'rejected'): Promise<VerdictResult> {
-    const current = store.hypothesis
-    if (!current) throw new MockApiError(4002, '当前没有待验证的假设')
-    if (verdict === 'rejected') {
-      const candidate = current.next_candidate || 'behavior'
-      store.hypothesis = {
-        ...current,
-        hypothesis_id: `hy_${4002 + store.eventCounter}`,
-        category: (candidate === 'action' || candidate === 'diet' || candidate === 'time' ? candidate : 'behavior') as Hypothesis['category'],
-        variable: candidate,
-        statement: `继续观察「${candidate}」这一处，暂不作结论`,
-        start_date: todayStr(),
-        day_index: 1,
-        status: 'observing',
-        next_candidate: 'action',
-      }
-      return delay({ hypothesis: store.hypothesis, verdict })
-    }
-    store.hypothesis = { ...current, status: 'confirmed' }
-    return delay({ hypothesis: store.hypothesis, verdict })
-  },
-
   clearRecords(): Promise<ClearRecordsResult> {
     const cleared = {
       events: store.events.length,
@@ -783,30 +764,11 @@ export const mockApi = {
   },
 
   tomorrow(): Promise<TomorrowAdjustment> {
-    if (!store.hypothesis) {
-      store.hypothesis = {
-        hypothesis_id: 'hy_4001',
-        category: 'action',
-        variable: 'care_play',
-        statement: '活动减少可能与回家后互动偏晚有关',
-        start_date: todayStr(),
-        day_index: 1,
-        days_total: 3,
-        status: 'observing',
-        next_candidate: 'diet',
-      }
-    }
+    const record = [...store.anomalies].reverse().find((item) => item.date === todayStr())
     return delay({
       date: new Date(Date.now() + CN_OFFSET_MS + 86400000).toISOString().slice(0, 10),
-      changes: [
-        {
-          field: 'care_action',
-          text: '因为今天活动减少，明天只把「陪玩十分钟」提前到回家后立刻做，别的不用改。',
-        },
-      ],
-      hypothesis: { ...store.hypothesis! },
-      basis: '依据今日事件分档、异常行为记录与任务完成情况；一次只保留一个待验证变量。',
-      verification: '三日结果只作提示性依据，不作因果断言。',
+      changes: record ? [{ field: 'observation', text: `明天留意${BEHAVIOR_LABEL[record.behavior_code]}是否再次出现。` }] : [],
+      basis: record ? `今天记录了${BEHAVIOR_LABEL[record.behavior_code]}。` : '今天还没有异常记录。',
     })
   },
 }

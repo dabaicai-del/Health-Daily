@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { clearResolutions } from '../taskState'
 import { api } from '../api/client'
 import type { AvatarState, Pet as PetData, TodayData } from '../api/types'
 import { Privacy, Toast } from '../components/Common'
@@ -151,6 +152,7 @@ export default function Pet() {
     setResetting(true)
     try {
       await api.reset()
+      clearResolutions()
       // 服务端已复位，本机这两项在此清；参考照片由 HatchSection 按 resetToken 清
       try {
         localStorage.removeItem(HATCHED_KEY)
