@@ -1,19 +1,9 @@
+import { BEHAVIOR_LABEL } from '../behaviors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AvatarStateCode, DetectedEvent, Species } from '../api/types'
 import { CaptureError, createFrameSource, type FrameSource, type PreviewHandle } from '../capture'
 import { AvatarSprite, type AvatarSkin } from './AvatarSprite'
-
-const BEHAVIOR_LABEL: Record<string, string> = {
-  drinking: '饮水',
-  eating: '进食',
-  active: '活动',
-  low_activity: '少动',
-  scratching: '抓挠',
-  near_hazard: '靠近危险',
-  vomiting: '呕吐',
-  unknown: '未知',
-}
 
 /** 固定机位底图：16:10 客厅俯视，已裁去生成水印 */
 const STILL = '/media/live-room.jpg'
@@ -109,7 +99,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
   const marks = useMemo(
     () =>
       events
-        .map((e) => ({ id: e.event_id, left: timePercent(e.detected_at), label: BEHAVIOR_LABEL[e.behavior_code] ?? e.behavior_code }))
+        .map((e) => ({ id: e.event_id, left: timePercent(e.detected_at), label: BEHAVIOR_LABEL[e.behavior_code] }))
         .filter((m): m is { id: string; left: number; label: string } => m.left !== null),
     [events],
   )
@@ -276,9 +266,8 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
       <figure className="live-cam">
         <div className="live-cam-bar">
           <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
-          <span className="live-cam-tag">{live ? 'LIVE' : '实时'}</span>
+          <span className="live-cam-tag">{live ? 'LIVE' : '示例画面'}</span>
           <span className="live-cam-dev">{device}</span>
-          <span className="live-cam-spec">1080P · 25fps · H.265</span>
           <button
             type="button"
             className="live-cam-action"
@@ -322,7 +311,7 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
           <div className="live-cam-vignette" />
 
           {/* 识别框：定位宠物在画面中的位置，标签跟随当前状态 */}
-          <div className="live-cam-detect" aria-hidden>
+          {!live && <div className="live-cam-detect" aria-hidden>
             <div className="live-cam-detect-labels">
               <span className="live-cam-detect-name">{petName}</span>
               <span className="live-cam-detect-meta">
@@ -334,23 +323,23 @@ export function LiveCamera({ petName, stateLabel, events, device = '客厅 · �
             <i className="live-cam-corner tr" />
             <i className="live-cam-corner bl" />
             <i className="live-cam-corner br" />
-          </div>
+          </div>}
+        </div>
 
-          <div className="live-cam-foot" aria-hidden>
-            <span className="live-cam-foot-key">今日关键时刻</span>
-            <div className="live-cam-track">
-              {marks.map((m) => (
-                <span key={m.id} className="live-cam-track-dot" style={{ left: `${m.left}%` }} title={`${m.label} · ${m.id}`} />
-              ))}
-              <span className="live-cam-track-now" style={{ left: `${((now.getHours() * 60 + now.getMinutes()) / 1440) * 100}%` }} />
-            </div>
-            <span className="live-cam-foot-count">{marks.length ? `${marks.length} 段已判定` : '今天还没有判定'}</span>
+        <div className="live-cam-foot" aria-hidden>
+          <span className="live-cam-foot-key">今日关键时刻</span>
+          <div className="live-cam-track">
+            {marks.map((m) => (
+              <span key={m.id} className="live-cam-track-dot" style={{ left: `${m.left}%` }} title={`${m.label} · ${m.id}`} />
+            ))}
+            <span className="live-cam-track-now" style={{ left: `${((now.getHours() * 60 + now.getMinutes()) / 1440) * 100}%` }} />
           </div>
+          <span className="live-cam-foot-count">{marks.length ? `${marks.length} 段已判定` : '今天还没有判定'}</span>
         </div>
 
         <figcaption className="live-cam-caption">
           <span className="live-cam-caption-no">FIG. 00</span>
-          摄像头实时画面 · 视频流只在本机解码；视觉模型仅处理主人主动提交的当前单帧
+          {live ? '镜头已连接 · 开启连续观察后可获得画面分析' : '示例画面 · 接入你的镜头，开始观察它的日常'}
           {notice && <em className="live-cam-notice">{notice}</em>}
         </figcaption>
       </figure>

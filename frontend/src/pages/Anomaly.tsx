@@ -99,13 +99,17 @@ export default function Anomaly() {
                 kind="anomaly"
                 title="最近还没有异常记录"
                 description={`${note.advice}${note.note}`}
+                action={
+                  <button
+                    className="btn-secondary"
+                    onClick={() => document.getElementById('anomaly-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  >
+                    记录一次
+                  </button>
+                }
               />
             ) : (
               <>
-                <div className="ai-journal-kicker">
-                  <span>趋势叙述</span>
-                  <span className="badge">{note.degraded ? '规则汇总' : '模型生成'}</span>
-                </div>
                 <div className="ai-journal-headline">{note.trend}</div>
                 <div className="ai-journal-advice">{note.advice}</div>
                 <p className="ai-journal-note">{note.note}</p>
@@ -115,7 +119,7 @@ export default function Anomaly() {
         </section>
       )}
 
-      <section className="section">
+      <section className="section" id="anomaly-form">
         <h2 className="section-title">看到什么异常</h2>
         <div className="card">
           <div className="chips">
@@ -156,7 +160,7 @@ export default function Anomaly() {
           </div>
 
           <div className="field">
-            <label className="dish-meta">可能诱因（可选，只传结构化字段）</label>
+            <label className="dish-meta">可能诱因（可选）</label>
             <div className="chips">
               {TRIGGERS.map((item) => (
                 <button key={item.value} className={`chip${trigger === item.value ? ' active' : ''}`} onClick={() => setTrigger(trigger === item.value ? '' : item.value)}>
@@ -169,7 +173,7 @@ export default function Anomaly() {
           <button className="btn-primary" style={{ width: '100%' }} onClick={submit} disabled={busy || !behavior}>
             {busy ? '记录中…' : '记下这次'}
           </button>
-          <div className="hint">{dict.notice}描述原文不上传，只保存结构化字段。</div>
+          <div className="hint">选择程度和场景后提交记录。</div>
         </div>
       </section>
 
@@ -187,26 +191,13 @@ export default function Anomaly() {
               </ol>
             </div>
           ))}
-          {result.reminder && (
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 14 }}>{result.reminder.label}</div>
-                  <div className="dish-meta">
-                    {new Date(result.reminder.due_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 提醒
-                  </div>
-                </div>
-                <span className="badge">已排进提醒</span>
-              </div>
-            </div>
-          )}
           {result.alert && (
             <div className="card" style={{ borderColor: 'var(--warn)' }}>
               <div style={{ fontSize: 14 }}>{result.alert.text}</div>
               <div className="hint">{result.alert.reason}</div>
             </div>
           )}
-          <div className="hint">{result.notice}</div>
+
           <button className="btn-ghost" style={{ width: '100%', marginTop: 12 }} onClick={reset}>再记一次</button>
         </section>
       )}

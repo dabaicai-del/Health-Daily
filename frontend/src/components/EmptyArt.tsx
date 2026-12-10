@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 /** 空态轻插图：单一 currentColor 线性描边，纸面色由 CSS 控制，不引入图标库。 */
 export type EmptyArtKind = 'tasks' | 'events' | 'anomaly'
 
@@ -71,15 +73,18 @@ type EmptyStateProps = {
   kind: EmptyArtKind
   title: string
   description: string
+  /** 空态给一条能走的路，避免只有说明没有出口。 */
+  action?: ReactNode
 }
 
-export function EmptyState({ kind, title, description }: EmptyStateProps) {
+export function EmptyState({ kind, title, description, action }: EmptyStateProps) {
   return (
     <div className="empty-state">
       <EmptyArt kind={kind} />
       <div className="empty-state-copy">
         <div className="empty-state-title">{title}</div>
         <p className="empty-state-desc">{description}</p>
+        {action && <div className="empty-state-action">{action}</div>}
       </div>
     </div>
   )

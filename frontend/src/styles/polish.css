@@ -1,0 +1,91 @@
+.app { min-height: 100dvh; padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
+.brand-subtitle { display: inline-block; margin-left: 16px; font-size: 14px; letter-spacing: .15em; color: var(--text-sub); font-weight: 400; }
+.app-header { padding-top: 38px; padding-bottom: 22px; margin-bottom: 32px; }
+.app-date::before { content: none; }
+.app-title .issue-mark { letter-spacing: .16em; margin-bottom: 14px; }
+.card { border-radius: 18px; padding: 24px; box-shadow: 0 5px 24px -18px var(--ink-soft); }
+.section { margin-bottom: 38px; }
+.section-title { letter-spacing: .035em; }
+.section-title::before { display: none; }
+.cover-hero { padding: 28px 0 32px; gap: 32px; }
+.cover-hero::before { display: none; }
+.cover-title { line-height: 1.18; }
+.cover-lede { max-width: 30em; line-height: 1.95; }
+.cover-stage { border-radius: 46% 46% 20px 20px; background: var(--accent-soft); }
+.cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 26px 0 8px; }
+.cover-actions .btn-primary { display: inline-flex; align-items: center; justify-content: space-between; gap: 22px; text-decoration: none; }
+.cover-task-link { font-size: 13px; padding: 10px 0; color: var(--ink-soft); border-bottom: 1px solid var(--line-strong); }
+.cover-task-link:hover { color: var(--accent); border-color: var(--accent); }
+.btn-primary, .btn-secondary, .btn-ghost, .icon-btn, .chip, .ai-frame-pick {
+  min-height: 44px; border-radius: 10px;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.btn-primary::after { display: none; }
+.btn-primary:hover:not(:disabled) { box-shadow: var(--shadow-2); transform: translateY(-2px); }
+.btn-secondary:hover:not(:disabled), .ai-frame-pick:focus-within { background: var(--accent-soft); }
+button:active:not(:disabled), .cover-actions a:active { transform: translateY(1px) scale(.985); }
+button:disabled { cursor: wait; }
+.chip.active { box-shadow: inset 0 0 0 1px var(--accent); }
+.tabbar {
+  bottom: calc(16px + env(safe-area-inset-bottom)); width: calc(100% - 32px); max-width: 660px;
+  padding: 6px; border: 1px solid var(--line); border-radius: 20px;
+  backdrop-filter: blur(20px); box-shadow: var(--shadow-2); z-index: 30;
+}
+.tab { border: 0; border-radius: 14px; padding: 14px 0; letter-spacing: .05em; font-size: 13px; transition: background-color 180ms ease, color 180ms ease; }
+.tab:hover { background: var(--accent-soft); color: var(--accent); }
+.tab.active { border: 0; background: var(--ink); color: var(--on-ink); }
+.ai-frame-thumb { border-radius: 12px; }
+input, select, textarea { border-radius: 10px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.task-actions { gap: 12px; }
+.observation-preview { display: block; width: 100%; max-height: 420px; margin: 22px auto; border-radius: 16px; background: var(--media-bg); object-fit: contain; }
+.observation-details { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-sub); }
+summary { cursor: pointer; padding: 12px 0; }
+.observation-advice { margin-top: 20px; padding: 20px; border-radius: 12px; background: var(--accent-soft); }
+.observation-advice p { margin-bottom: 0; }
+.schedule-editor { display: grid; gap: 18px; margin-bottom: 20px; }
+.schedule-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 12px; align-items: end; }
+.schedule-entry label { display: grid; gap: 6px; font-size: 12px; color: var(--text-sub); min-width: 0; }
+.schedule-entry input, .schedule-entry select { width: 100%; padding: 12px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); font: inherit; min-height: 44px; }
+.schedule-entry input::placeholder { color: var(--text-faint); }
+.companion-actions { display: flex; justify-content: center; gap: 6px; position: relative; z-index: 2; }
+.companion-actions button { border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); font-size: 11px; padding: 8px 12px; }
+.companion-actions button:hover { background: var(--accent-soft); }
+.companion-response { display: block; text-align: center; font-size: 11px; color: var(--text-sub); padding: 8px; }
+.companion-groom .sp-head { animation: companion-groom 1s ease-in-out infinite; }
+.companion-stretch .sprite-stage { animation: companion-stretch 2s ease-in-out infinite; }
+.companion-play .sprite-stage { animation: companion-play .7s ease-in-out infinite; }
+@keyframes companion-groom { 50% { transform: rotate(-12deg) translateY(3%); } }
+@keyframes companion-stretch { 50% { transform: scaleX(1.08) scaleY(.9) translateY(4%); } }
+@keyframes companion-play { 50% { transform: translateY(-8%) rotate(5deg); } }
+.cover-stage { padding-bottom: 55px; }
+.live-cam { border-radius: 18px; overflow: hidden; }
+.live-cam-bar { flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
+.live-cam-tag, .live-cam-action, .live-cam-clock { flex-shrink: 0; white-space: nowrap; }
+.live-cam-action { min-height: 36px; border-radius: 8px; padding: 7px 12px; }
+.live-cam-clock { margin-left: auto; }
+@media (max-width: 620px) {
+  .schedule-entry { grid-template-columns: 1fr 1fr; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .schedule-entry label:first-child { grid-column: 1 / -1; }
+  .app-header { padding-top: 26px; margin-bottom: 26px; }
+  .brand-subtitle { display: block; margin: 10px 0 0; font-size: 12px; }
+  .app-date { white-space: normal; max-width: 120px; font-size: 11px; }
+  .app-title .issue-mark { font-size: 9px; letter-spacing: .08em; }
+  .card { padding: 20px; border-radius: 16px; }
+  .cover-hero { gap: 20px; }
+  .cover-actions { gap: 14px; }
+  .tab { padding: 12px 0; font-size: 12px; }
+  .live-cam-spec { display: none; }
+  .live-cam-bar { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion-groom .sp-head, .companion-stretch .sprite-stage, .companion-play .sprite-stage { animation: none; }
+  .btn-primary, .btn-secondary, .btn-ghost, .icon-btn, .chip, .tab { transition: none; }
+  .btn-primary:hover:not(:disabled), button:active:not(:disabled), .cover-actions a:active { transform: none; }
+}
+
+/* 演示入口：无设备时的兜底，收进折叠区不抢主线 */
+.demo-block { margin-top: 16px; border-top: 1px solid var(--line); }
+.demo-block > summary { padding: 12px 0 2px; font-size: 13px; color: var(--text-sub); }
+.demo-block .hint { margin-top: 4px; }
+.demo-block .btn-secondary { width: 100%; margin-top: 10px; }

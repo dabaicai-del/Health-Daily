@@ -129,210 +129,6 @@
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
 }
-/* B 熔岩 / 深灰绿：暖白纸底 + 深灰绿主色 + 熔岩红提醒；深色为低光映射。 */
-:root[data-palette='b'] {
-  color-scheme: light;
-
-  --bg: #f6efe8;            /* 暖白纸底 */
-  --card: #fcf8f4;
-  --surface: #fcf8f4;
-  --ink: #003d37;           /* 深灰绿：深色顶部区 + 标题 */
-  --ink-soft: #1f5a52;
-  --text: #1e2b27;
-  --text-sub: #626864;      /* 5.00:1（原 #6B726D 为 4.33:1） */
-  --line: #dfe3de;
-  --line-strong: #b9c2bc;
-  --accent: #003d37;        /* 10.70:1 */
-  --accent-ink: #00544b;
-  --accent-soft: rgba(0, 61, 55, 0.08);
-  --accent-line: rgba(0, 61, 55, 0.4);
-  --accent-on-ink: #9be3d3; /* 深灰绿头条上的薄荷编号，8.31:1 */
-  --ambient-ink: rgba(0, 61, 55, 0.08);
-  --ambient-accent: rgba(235, 71, 67, 0.05);
-  --warn: #b33532;          /* 5.31:1；压深后 11px 徽章在 soft 底上也过 4.5:1 */
-  --warn-soft: rgba(179, 53, 50, 0.1);
-  --warn-ink: #7f2421;
-  --info: #7a938c;          /* 只作 2px 左边线，不承载文字 */
-  --info-soft: rgba(122, 147, 140, 0.08);
-  --info-ink: #586a65;      /* 5.03:1 */
-  --on-accent: #fbf7f0;
-  --on-ink: #f3ede1;
-
-  --text-faint: #686e6a;    /* 4.58:1 */
-  --track: #e7e1da;
-  --media-bg: #ebe5de;
-  --input-bg: #fffdfa;
-  --input-focus: #ffffff;
-  --tabbar-bg: rgba(246, 239, 232, 0.94);
-  --toast-bg: rgba(30, 43, 39, 0.95);
-  --toast-text: #f7f2ea;
-
-  --coat-main: #e8cfa4;     /* 花色不随主题变，与 coats.ts 一致 */
-  --coat-shade: #c8a878;
-  --coat-inner: #e0a2a0;
-  --art-halo: rgba(0, 61, 55, 0.07);
-  --paper: #fffdfa;
-  --blush: #003d37;
-  --muted-ink: #626864;
-
-  --shadow: 0 1px 2px rgba(0, 61, 55, 0.05);
-  --shadow-1: 0 2px 8px rgba(0, 61, 55, 0.08);
-  --shadow-2: 0 8px 28px rgba(0, 61, 55, 0.12);
-  --shadow-lift: 0 2px 6px rgba(0, 61, 55, 0.06), 0 16px 32px -24px rgba(0, 61, 55, 0.4);
-}
-
-:root[data-palette='b'][data-theme='dark'] {
-  color-scheme: dark;
-
-  --bg: #16201c;            /* 暖黑偏绿，不套纯黑 */
-  --card: #1f2b26;
-  --surface: #1f2b26;
-  --ink: #efe9dc;
-  --ink-soft: #c3d0c6;
-  --text: #ede8dc;
-  --text-sub: #a7b2ab;
-  --line: #2e3a34;
-  --line-strong: #46544c;
-  --accent: #6fd3c0;        /* 深灰绿提亮成薄荷，9.35:1 */
-  --accent-ink: #9be3d3;
-  --accent-soft: rgba(111, 211, 192, 0.14);
-  --accent-line: rgba(111, 211, 192, 0.5);
-  --accent-on-ink: #00544b; /* 浅纸头条上的深绿编号，7.33:1 */
-  --ambient-ink: rgba(111, 211, 192, 0.08);
-  --ambient-accent: rgba(232, 139, 110, 0.05);
-  --warn: #e88b6e;
-  --warn-soft: rgba(232, 139, 110, 0.14);
-  --warn-ink: #e88b6e;
-  --info: #7fa79c;
-  --info-soft: rgba(127, 167, 156, 0.14);
-  --info-ink: #93bdb1;
-  --on-accent: #08211c;
-  --on-ink: #16201c;
-
-  --text-faint: #98a49d;
-  --track: #24322c;
-  --media-bg: #223028;
-  --input-bg: #1a2620;
-  --input-focus: #213029;
-  --tabbar-bg: rgba(22, 32, 28, 0.95);
-  --toast-bg: #ede8dc;
-  --toast-text: #16201c;
-
-  --coat-main: #8c7355;
-  --coat-shade: #6f5a41;
-  --coat-inner: #b47d76;
-  --art-halo: rgba(111, 211, 192, 0.08);
-  --paper: #1f2b26;
-  --blush: #6fd3c0;
-  --muted-ink: #a7b2ab;
-
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.45);
-  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
-  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
-}
-/* C 雾霭蓝 / 柔柠黄：冷调纸白 + 雾霭蓝主色 + 柔柠黄作微量点缀；深色为低光映射。 */
-:root[data-palette='c'] {
-  color-scheme: light;
-
-  --bg: #f7f6f1;            /* 冷调纸白 */
-  --card: #fcfbf7;
-  --surface: #fcfbf7;
-  --ink: #2c3b57;           /* 深蓝墨：深色顶部区 + 标题 */
-  --ink-soft: #475a7d;
-  --text: #2b3340;
-  --text-sub: #656a76;      /* 5.01:1（原 #6E7480 为 4.34:1） */
-  --line: #e2e6ec;
-  --line-strong: #bfc8d4;
-  --accent: #4f6b95;        /* 压深后的雾霭蓝，5.02:1 */
-  --accent-ink: #3d5573;
-  --accent-soft: rgba(79, 107, 149, 0.1);
-  --accent-line: rgba(79, 107, 149, 0.42);
-  --accent-on-ink: #a9c4e6; /* 深蓝墨头条上的雾霭蓝编号，6.27:1 */
-  --ambient-ink: rgba(79, 107, 149, 0.08);
-  --ambient-accent: rgba(249, 215, 124, 0.1);
-  --warn: #7e5a20;          /* 5.76:1；压深后 11px 徽章在 soft 底上也过 4.5:1 */
-  --warn-soft: rgba(126, 90, 32, 0.12);
-  --warn-ink: #684812;
-  --info: #9cb4cc;          /* 浅雾霭蓝：色块 / 左边线 */
-  --info-soft: rgba(156, 180, 204, 0.08);
-  --info-ink: #4c6b87;      /* 5.16:1 */
-  --on-accent: #fbfaf5;
-  --on-ink: #f5f3ea;
-
-  --text-faint: #6a707c;    /* 4.60:1 */
-  --track: #efe7cd;         /* 柔柠黄的极淡化，作进度槽 */
-  --media-bg: #e9edf2;
-  --input-bg: #fffefb;
-  --input-focus: #ffffff;
-  --tabbar-bg: rgba(247, 246, 241, 0.94);
-  --toast-bg: rgba(43, 51, 64, 0.95);
-  --toast-text: #f7f6f1;
-
-  --coat-main: #e8cfa4;
-  --coat-shade: #c8a878;
-  --coat-inner: #e0a2a0;
-  --art-halo: rgba(79, 107, 149, 0.07);
-  --paper: #fffefb;
-  --blush: #4f6b95;
-  --muted-ink: #656a76;
-
-  --shadow: 0 1px 2px rgba(44, 59, 87, 0.05);
-  --shadow-1: 0 2px 8px rgba(44, 59, 87, 0.08);
-  --shadow-2: 0 8px 28px rgba(44, 59, 87, 0.12);
-  --shadow-lift: 0 2px 6px rgba(44, 59, 87, 0.06), 0 16px 32px -24px rgba(44, 59, 87, 0.4);
-}
-
-:root[data-palette='c'][data-theme='dark'] {
-  color-scheme: dark;
-
-  --bg: #171c26;            /* 冷黑偏蓝 */
-  --card: #202734;
-  --surface: #202734;
-  --ink: #f0eee6;
-  --ink-soft: #c6cad6;
-  --text: #eceaf2;
-  --text-sub: #a8aebb;
-  --line: #2e3646;
-  --line-strong: #48505f;
-  --accent: #8fb0dc;        /* 雾霭蓝提亮，7.65:1 */
-  --accent-ink: #a9c4e6;
-  --accent-soft: rgba(143, 176, 220, 0.14);
-  --accent-line: rgba(143, 176, 220, 0.5);
-  --accent-on-ink: #3d5573; /* 浅纸头条上的深蓝编号，6.58:1 */
-  --ambient-ink: rgba(143, 176, 220, 0.08);
-  --ambient-accent: rgba(217, 164, 92, 0.06);
-  --warn: #d9a45c;          /* 柔柠黄转向低光的琥珀 */
-  --warn-soft: rgba(217, 164, 92, 0.14);
-  --warn-ink: #d9a45c;
-  --info: #9cb4cc;
-  --info-soft: rgba(156, 180, 204, 0.14);
-  --info-ink: #a9c2da;
-  --on-accent: #14202f;
-  --on-ink: #171c26;
-
-  --text-faint: #969caa;
-  --track: #35322a;
-  --media-bg: #232a36;
-  --input-bg: #1b222d;
-  --input-focus: #212a36;
-  --tabbar-bg: rgba(23, 28, 38, 0.95);
-  --toast-bg: #eceaf2;
-  --toast-text: #171c26;
-
-  --coat-main: #8c7355;
-  --coat-shade: #6f5a41;
-  --coat-inner: #b47d76;
-  --art-halo: rgba(143, 176, 220, 0.08);
-  --paper: #202734;
-  --blush: #8fb0dc;
-  --muted-ink: #a8aebb;
-
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.45);
-  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.5);
-  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 32px -24px rgba(0, 0, 0, 0.9);
-}
 * {
   box-sizing: border-box;
 }
@@ -731,7 +527,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .btn-primary:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  background: var(--card);
+  color: var(--text-sub);
+  border: 1px solid var(--line);
   cursor: not-allowed;
 }
 
@@ -780,7 +579,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   bottom: 0;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 480px;
+  max-width: 920px;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   background: var(--tabbar-bg);
@@ -886,8 +685,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .badge {
   display: inline-block;
   font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 999px;
+  padding: 3px 8px;
+  border-radius: 0;
+  letter-spacing: 0.06em;
+  font-family: var(--font);
   background: var(--info-soft);
   color: var(--info-ink);
   margin-left: 6px;
@@ -948,6 +749,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   line-height: 1.75;
   color: var(--text-sub);
 }
+.empty-state-action { margin-top: 14px; }
+.empty-state-action .btn-secondary { min-height: 40px; }
 
 /* ---------- 时间轴 ---------- */
 .timeline {
@@ -1678,12 +1481,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .task-card {
   margin-top: 12px;
 }
+.card.task-card {
+  padding: 16px 20px;
+}
+
+.task-state {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--text-sub);
+}
+.task-state.is-done { color: var(--accent-ink); }
+.task-state.is-done::before { content: '✓'; margin-right: 6px; }
 
 .task-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 /* 建议序号：杂志式小号数码，不用圆点徽章，避免后台味 */
@@ -2411,16 +2226,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .btn-primary:hover::after { transform: scaleX(1); }
 .icon-btn { font-family: var(--font); }
 
-/* 标签：从胶囊改为直角小标 */
-.badge {
-  border-radius: 0;
-  padding: 3px 8px;
-  letter-spacing: 0.06em;
-  font-family: var(--font);
-}
-
 /* 底部导航：编辑式刊号感 */
-.tabbar { max-width: 920px; }
 .tab {
   font-family: var(--font);
   letter-spacing: 0.1em;
@@ -2630,6 +2436,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .live-cam-frame {
   position: relative;
+  /* 与底图（1500×774）同比例：不裁切画面，识别框才落在宠物身上。 */
   aspect-ratio: 1500 / 774;
   background: #0d1411;
   overflow: hidden;
@@ -2697,20 +2504,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* 判定框：贴住画面里宠物的位置 */
 .live-cam-detect {
   position: absolute;
-  left: 68.8%;
-  top: 77.5%;
-  width: 12.4%;
-  height: 21%;
+  left: 66.4%;
+  top: 77.2%;
+  width: 13.4%;
+  height: 21.3%;
   border: 1px dashed rgba(255, 255, 255, 0.5);
   pointer-events: none;
 }
 
+/* 标签放在框的左侧：画面里宠物在右下，只有左边是空地，压在头上会挡住脸 */
 .live-cam-detect-labels {
   position: absolute;
-  left: -1px;
-  bottom: calc(100% + 3px);
+  right: calc(100% + 7px);
+  bottom: 0;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   align-items: flex-start;
   gap: 1px;
 }
@@ -2744,17 +2553,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .live-cam-corner.bl { left: -1px; bottom: -1px; border-left-width: 1.5px; border-bottom-width: 1.5px; }
 .live-cam-corner.br { right: -1px; bottom: -1px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
 
-/* 画面底部：今日关键时刻时间轴 */
+/* 画面下方独立信息条：不与识别框争夺画面底部 */
 .live-cam-foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: static;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 22px 14px 14px;
-  background: linear-gradient(to top, rgba(8, 14, 11, 0.86), transparent);
+  padding: 10px 14px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: #0d1411;
   color: rgba(247, 242, 232, 0.82);
   font-size: 10px;
   letter-spacing: 0.06em;
@@ -2820,13 +2627,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .live-cam-spec { display: none; }
   .live-cam-action { margin-left: 0; order: 5; }
   .live-cam-clock { order: 6; margin-left: auto; }
-  .live-cam-foot { padding: 14px 10px 8px; gap: 8px; }
-  /* 窄屏画面矮，标签移到框内顶部横排，避免盖住猫脸 */
+  .live-cam-foot { padding: 8px 10px; gap: 8px; }
+  /* 窄屏画面矮，标签留在框左侧，只保留名字 */
   .live-cam-detect-labels {
-    top: 2px;
-    left: 2px;
-    bottom: auto;
-    flex-direction: row;
     gap: 4px;
   }
   /* 框在窄屏只有 40 余像素宽，只留名字，状态读底部时间轴那一行 */

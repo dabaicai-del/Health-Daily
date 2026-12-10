@@ -1,25 +1,13 @@
+import { BEHAVIOR_LABEL, BEHAVIOR_OPTIONS } from '../behaviors'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
-import type { AiStatus, BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, QualityInsights, SourceKind } from '../api/types'
+import { api, usingMock } from '../api/client'
+import type { BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
 import { ContinuousObservation } from '../components/ContinuousObservation'
 import { CaptureError, createFrameSource, nativeBridge, type FrameSource } from '../capture'
 
-const BEHAVIOR_OPTIONS: { value: BehaviorCode; label: string }[] = [
-  { value: 'drinking', label: '饮水' },
-  { value: 'eating', label: '进食' },
-  { value: 'active', label: '活动中' },
-  { value: 'low_activity', label: '活动减少' },
-  { value: 'scratching', label: '频繁挠抓' },
-  { value: 'near_hazard', label: '靠近危险区' },
-  { value: 'vomiting', label: '疑似呕吐' },
-]
-
-const BEHAVIOR_LABEL: Record<string, string> = Object.fromEntries(
-  BEHAVIOR_OPTIONS.map((b) => [b.value, b.label]),
-)
 const SOURCE_LABEL: Record<SourceKind, string> = {
   dji: '大疆摄像头', camera: '本机摄像头', rtsp: '网络摄像头', video: '本地视频', simulated: '模拟事件',
 }
@@ -38,17 +26,15 @@ export default function Events() {
   const [actions, setActions] = useState<CareAction[]>([])
   const [event, setEvent] = useState<DetectedEvent | null>(null)
   const [history, setHistory] = useState<DetectedEvent[]>([])
-  const [quality, setQuality] = useState<QualityInsights | null>(null)
   const [selectedAction, setSelectedAction] = useState<string>('')
   const [corrected, setCorrected] = useState<BehaviorCode | ''>('')
   const [unreliable, setUnreliable] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedBehavior, setSelectedBehavior] = useState<BehaviorCode | ''>('')
   const [toast, setToast] = useState('')
-  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [aiFrame, setAiFrame] = useState<string | null>(null)
   const [aiFrames, setAiFrames] = useState<string[]>([])
   const [aiSource, setAiSource] = useState<SourceKind>('video')
-  const [aiNotice, setAiNotice] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
   const [confirmedTask, setConfirmedTask] = useState<string | null>(null)
@@ -69,13 +55,11 @@ export default function Events() {
     api.eventsToday()
       .then((r) => setHistory(r.items))
       .catch(() => setHistoryError(true))
-    api.qualityInsights().then(setQuality).catch(() => setQuality(null))
   }, [])
 
   useEffect(() => {
     loadSources()
     api.careActions().then((r) => setActions(r.items)).catch(() => undefined)
-    api.aiStatus().then(setAiStatus).catch(() => undefined)
     api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
     loadHistory()
   }, [loadSources, loadHistory])
@@ -91,7 +75,7 @@ export default function Events() {
       const next = await api.mediaSources()
       setSources(next)
       setEvent(null)
-      setToast(`已切换到${SOURCE_LABEL[source]}：${next.items.find((s) => s.source === source)?.note ?? ''}`)
+      setToast(`已切换到${SOURCE_LABEL[source]}`)
     } catch (error) {
       setToast(error instanceof Error ? error.message : '切换失败')
     }
@@ -208,6 +192,7 @@ export default function Events() {
 
   async function captureFrame() {
     if (!sources) return
+    if (usingMock) { setCaptureNotice('演示模式可选择下方行为进行体验。'); return }
     const active = sources.active_source
     if (active === 'video') {
       document.getElementById('event-frame-file')?.click()
@@ -267,7 +252,6 @@ export default function Events() {
     setAiBusy(true)
     setUnreliable(null)
     setEvent(null)
-    setAiNotice('')
     setCorrected('')
     try {
       const response = await api.aiRecognize(aiFrames.length ? aiFrames : aiFrame, species, undefined, { source: aiSource })
@@ -278,10 +262,9 @@ export default function Events() {
       const result = response.result
       setEvent(result.event)
       setSelectedAction(result.event.suggested_action_ids[0] ?? '')
-      setAiNotice(result.notice)
       loadHistory()
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'AI 识别服务暂时不可用')
+      setToast(error instanceof Error ? error.message : '识别服务暂时不可用')
     } finally {
       setAiBusy(false)
     }
@@ -324,7 +307,6 @@ export default function Events() {
 
   if (!sources) return <div className="empty">正在读取画面来源…</div>
 
-  const activeSource = sources.items.find((item) => item.source === sources.active_source)
   const sourceStatus = sources.active_source === 'rtsp'
     ? '桌面版可用，浏览器版需改用图片或其他摄像头'
     : sources.active_source === 'simulated'
@@ -352,33 +334,33 @@ export default function Events() {
             <div><span>当前来源</span><strong>{SOURCE_LABEL[sources.active_source]}</strong></div>
             <div><span>当前状态</span><strong>{sourceStatus}</strong></div>
             <div><span>下一步</span><strong>{sources.active_source === 'simulated' ? '选择一个演示行为' : '抓取一帧，或选择本机图片'}</strong></div>
-            {activeSource?.note && <p>{activeSource.note}</p>}
+
           </div>
-          <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={() => detect()} disabled={busy}>
-            {busy ? '生成演示事件中…' : '生成一次演示事件'}
-          </button>
-          <div className="hint">这一组只用于无设备演示，不读取摄像头画面：</div>
-          <div className="chips" style={{ marginTop: 8 }}>
-            {BEHAVIOR_OPTIONS.map((b) => (
-              <button key={b.value} className="chip" onClick={() => detect(b.value)} disabled={busy}>
-                {b.label}
-              </button>
-            ))}
-          </div>
+          {/* 演示入口收进折叠区：这条页面的主线是看真实画面，不是造事件 */}
+          <details className="demo-block">
+            <summary>没有设备？用演示行为走一遍</summary>
+            <div className="hint">只用于无设备演示，不读取摄像头画面。</div>
+            <div className="chips" style={{ marginTop: 8 }}>
+              {BEHAVIOR_OPTIONS.map((b) => (
+                <button key={b.value} className={`chip${selectedBehavior === b.value ? ' active' : ''}`} onClick={() => setSelectedBehavior(b.value)} disabled={busy}>
+                  {b.label}
+                </button>
+              ))}
+            </div>
+            <button className="btn-secondary" style={{ width: '100%' }} onClick={() => selectedBehavior && detect(selectedBehavior)} disabled={!selectedBehavior || busy}>
+              {busy ? '生成演示事件中…' : selectedBehavior ? '用所选行为演示' : '先选一个行为'}
+            </button>
+          </details>
         </div>
       </section>
 
       <section className="section">
-        <h2 className="section-title">AI 视觉行为识别</h2>
+        <h2 className="section-title">查看画面</h2>
         <div className="card">
-          <div className="hatch-status">
-            <span className={`status-dot${aiStatus && !aiStatus.degraded ? ' live' : ''}`} />
-            {aiStatus?.notice ?? '正在读取 AI 服务状态…'}
-          </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            抓取一帧，或选择本机图片／视频；视频抽取 3 帧。识别时图片会发送至所配置的云模型服务，本项目不保存原图。
+            抓取一帧，或选择本机图片／视频。
           </div>
-          <div className="ai-frame-row" aria-label="AI 单帧识别步骤">
+          <div className="ai-frame-row" aria-label="单帧识别步骤">
             <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || observing}>
               {captureBusy ? '正在取帧…' : `1. 从${SOURCE_LABEL[sources.active_source]}抓取`}
             </button>
@@ -393,13 +375,13 @@ export default function Events() {
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
             {aiFrames.length > 1 && <span className="badge">视频 {aiFrames.length} 帧</span>}
             <button className="btn-primary" onClick={aiDetect} disabled={aiBusy || captureBusy || !aiFrame}>
-              {aiBusy ? '模型判定中…' : '3. 用 AI 识别画面'}
+              {aiBusy ? '正在查看…' : '3. 查看画面'}
             </button>
           </div>
           {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}
-          {aiNotice && <div className="ai-note">{aiNotice}</div>}
+
           <div className="hint" style={{ marginTop: 8 }}>
-            模型只描述可见动作，不推断病因、不下诊断；判定为「看不清」或置信度过低时按证据不足处理，不生成任务。
+            画面看不清时，可以换一张图片再试。
           </div>
         </div>
       </section>
@@ -426,7 +408,7 @@ export default function Events() {
               <div>{event.reason}</div>
               <div className="dish-meta">
                 置信度 {Math.round(event.confidence * 100)}% · 来源 {SOURCE_LABEL[event.source]}
-                {event.ai_generated ? ' · AI 判定' : event.simulated ? ' · 演示数据' : ''}
+                {event.ai_generated ? ' · 自动判定' : event.simulated ? ' · 演示数据' : ''}
               </div>
               <div className="dish-meta">证据编号 {event.evidence_ref}（原画面不落库）</div>
             </div>
@@ -471,7 +453,7 @@ export default function Events() {
             <button className="btn-primary" style={{ width: '100%' }} onClick={confirm} disabled={busy}>
               确认并生成任务
             </button>
-            <div className="hint">动作来自固定库，不由模型现场生成；纠正记录会进入证据链。</div>
+            <div className="hint">确认前可以修改行为和照护任务。</div>
           </div>
         </section>
       )}
@@ -495,6 +477,7 @@ export default function Events() {
               kind="events"
               title="还没有事件"
               description="触发一次行为识别，今天看到的动作会按时间收进这里。"
+              action={<button className="btn-secondary" onClick={() => document.getElementById('event-frame-file')?.click()}>选一张图片</button>}
             />
           )}
           {history.map((item) => (
@@ -505,7 +488,7 @@ export default function Events() {
                   <span className={`badge${item.bucket === 'alert' ? ' warn' : ''}`}>{BUCKET_LABEL[item.bucket]}</span>
                 </div>
                 <div className="dish-meta">
-                  {item.reason}{item.ai_generated && ' · AI 判定'}
+                  {item.reason}
                   {item.corrected_behavior && ` · 主人纠正：${BEHAVIOR_LABEL[item.original_behavior_code ?? 'unknown'] ?? item.original_behavior_code} → ${BEHAVIOR_LABEL[item.corrected_behavior] ?? item.corrected_behavior}`}
                 </div>
               </div>
@@ -514,40 +497,6 @@ export default function Events() {
           ))}
         </div>
       </section>
-
-      {quality && (
-        <section className="section">
-          <h2 className="section-title">识别质量与产品价值</h2>
-          <div className="card">
-            <div className="chips">
-              <span className="badge">样本 {quality.sample_size}</span>
-              <span className="badge">真实 AI {quality.ai_sample_size}</span>
-              <span className="badge">规则/演示 {quality.simulated_sample_size}</span>
-              <span className="badge">已复核 {quality.reviewed_count}</span>
-              <span className="badge">纠正 {quality.corrected_count}</span>
-            </div>
-            <div className="cover-meta" style={{ marginTop: 14 }}>
-              <div className="cover-stat"><b>{quality.calibrated_accuracy == null ? '—' : `${Math.round(quality.calibrated_accuracy * 100)}%`}</b><span>复核代理准确率</span></div>
-              <div className="cover-stat"><b>{quality.correction_rate == null ? '—' : `${Math.round(quality.correction_rate * 100)}%`}</b><span>主人纠正率</span></div>
-              <div className="cover-stat"><b>{quality.average_confidence == null ? '—' : `${Math.round(quality.average_confidence * 100)}%`}</b><span>AI 平均置信度</span></div>
-            </div>
-            <div className="hint" style={{ marginTop: 10 }}>{quality.notice}</div>
-            {Object.keys(quality.correction_pairs).length > 0 && (
-              <div className="hint" style={{ marginTop: 8 }}>
-                纠正方向：{Object.entries(quality.correction_pairs).map(([pair, count]) => {
-                  const [from, to] = pair.split('->')
-                  return `${BEHAVIOR_LABEL[from] ?? from} → ${BEHAVIOR_LABEL[to] ?? to} ${count} 次`
-                }).join('；')}
-              </div>
-            )}
-            <div className="evidence-trace" style={{ marginTop: 14 }}>
-              <div className="evidence-trace-title">和普通摄像头的区别</div>
-              <div>普通摄像头提供画面与回放；爪讯把画面整理成带依据的事件，允许主人纠正，并把确认结果连到照护任务。</div>
-              <div className="dish-meta" style={{ marginTop: 6 }}>当前可行动事件 {quality.comparison.pawnews.actionable_events} 条 · 已具备回溯链路 {quality.comparison.pawnews.traceability ? '是' : '待产生事件'}</div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
     </>
