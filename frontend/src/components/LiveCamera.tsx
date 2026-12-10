@@ -335,7 +335,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
             ))}
             <span className="live-cam-track-now" style={{ left: `${((now.getHours() * 60 + now.getMinutes()) / 1440) * 100}%` }} />
           </div>
-          <span className="live-cam-foot-count">{marks.length ? `${marks.length} 段已判定` : '今天还没有判定'}</span>
+          <span className="live-cam-foot-count">{marks.length ? `${marks.length} 段已判定` : '今日暂无判定'}</span>
         </div>
 
         <figcaption className="live-cam-caption">

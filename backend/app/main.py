@@ -1411,7 +1411,7 @@ def adjustments_tomorrow() -> dict[str, Any]:
     return ok({
         "date": (date_cls.today() + timedelta(days=1)).isoformat(),
         "changes": [{"field": "observation", "text": f"明天留意{label}是否再次出现。"}] if record else [],
-        "basis": f"今天记录了{label}。" if record else "今天还没有异常记录。",
+        "basis": f"今天记录了{label}。" if record else "今日暂无异常记录。",
     })
 
 

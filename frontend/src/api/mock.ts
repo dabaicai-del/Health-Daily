@@ -773,7 +773,7 @@ export const mockApi = {
     return delay({
       date: businessDayAfter(1),
       changes: record ? [{ field: 'observation', text: `明天留意${BEHAVIOR_LABEL[record.behavior_code]}是否再次出现。` }] : [],
-      basis: record ? `今天记录了${BEHAVIOR_LABEL[record.behavior_code]}。` : '今天还没有异常记录。',
+      basis: record ? `今天记录了${BEHAVIOR_LABEL[record.behavior_code]}。` : '今日暂无异常记录。',
     })
   },
 }
