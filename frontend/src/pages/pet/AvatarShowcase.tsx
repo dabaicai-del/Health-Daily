@@ -170,7 +170,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             >
               <span className="pose-frame">
                 <span className="pose-no">{String(index + 1).padStart(2, '0')}</span>
-                <img src={`/avatars/pose-${p}.png`} alt={POSE_LABELS[p]} />
+                <img src={`/avatars/pose-${p}.webp`} alt={POSE_LABELS[p]} />
               </span>
               <span>{POSE_LABELS[p]}</span>
             </button>

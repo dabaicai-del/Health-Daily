@@ -23,7 +23,7 @@ const STATE_LABEL: Record<AvatarStateCode, string> = {
 
 /** 一套皮肤 = rig 目录下同一前缀的三张切片 */
 export interface AvatarSkin {
-  /** 文件名前缀，如 pokemon-cat，对应 pokemon-cat-{head,body,tail}.png */
+  /** 文件名前缀，如 pokemon-cat，对应 pokemon-cat-{head,body,tail}.webp */
   prefix: string
   /** 展示名，如「橘白 · 团子」 */
   label?: string
@@ -169,13 +169,13 @@ export function AvatarSprite({ state, species = 'cat', decorations = [], size = 
           {/* 图层顺序（后→前）：尾 → 身 → 头；三张贴图共享 1024 画布与关节轴心 */}
           <img
             className="sprite-layer sp-tail"
-            src={`/avatars/rig/${prefix}-tail.png`}
+            src={`/avatars/rig/${prefix}-tail.webp`}
             alt=""
             draggable={false}
             style={tailOrigin ? { transformOrigin: tailOrigin } : undefined}
           />
-          <img className="sprite-layer sp-body" src={`/avatars/rig/${prefix}-body.png`} alt="" draggable={false} />
-          <img className="sprite-layer sp-head" src={`/avatars/rig/${prefix}-head.png`} alt="" draggable={false} />
+          <img className="sprite-layer sp-body" src={`/avatars/rig/${prefix}-body.webp`} alt="" draggable={false} />
+          <img className="sprite-layer sp-head" src={`/avatars/rig/${prefix}-head.webp`} alt="" draggable={false} />
           {state === 'abnormal' && species === 'cat' && prefix.startsWith('pokemon-') && (
             <SpriteTiredFace tone={prefix === 'pokemon-calico' ? '#ded0b8' : '#c99a6c'} />
           )}

@@ -164,6 +164,9 @@ DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支�
 ```bash
 python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 # 产物：frontend/public/avatars/rig/<前缀>-{head,body,tail}.png
+
+# 切成 PNG 后统一转 WebP 再提交：同尺寸、同透明度，体积约降到 1/10
+python scripts/optimize_avatar_assets.py
 ```
 
 脚本做了泛洪去背、清抗锯齿毛边、归一化 1024 画布、按头颈分界与尾巴范围互斥羽化切三层，最后拼合自检（误差 < 2/255 视为无缝）。

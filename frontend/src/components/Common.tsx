@@ -37,12 +37,12 @@ export function Toast({ message, onDone }: ToastProps) {
     形象由摄像头捕捉到的真实姿态参考生成，日常以静态立绘呈现，
     仅在用户不操作时轮换待机姿态，不做实时物理仿真。 */
 const POSE_FILES = {
-  front: '/avatars/pose-front.png',
-  side: '/avatars/pose-side.png',
-  back: '/avatars/pose-back.png',
-  groom: '/avatars/pose-groom.png',
-  turn: '/avatars/pose-turn.png',
-  sleep: '/avatars/pose-sleep.png',
+  front: '/avatars/pose-front.webp',
+  side: '/avatars/pose-side.webp',
+  back: '/avatars/pose-back.webp',
+  groom: '/avatars/pose-groom.webp',
+  turn: '/avatars/pose-turn.webp',
+  sleep: '/avatars/pose-sleep.webp',
 } as const
 
 export type Pose = keyof typeof POSE_FILES

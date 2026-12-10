@@ -9,7 +9,7 @@ import { AvatarShowcase } from './pet/AvatarShowcase'
 import { HatchSection } from './pet/HatchSection'
 import { PetProfileCard } from './pet/PetProfileCard'
 import { PetSettings } from './pet/PetSettings'
-import { HATCHED_KEY, SKIN_KEY } from './pet/keys'
+import { HATCHED_IMAGE, HATCHED_KEY, SKIN_KEY } from './pet/keys'
 
 type Decoration = AvatarState['available_decorations'][number]
 
@@ -21,7 +21,11 @@ export default function Pet() {
   const [privacy, setPrivacy] = useState<TodayData['privacy'] | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
-  const [hatched, setHatched] = useState<string | null>(() => localStorage.getItem(HATCHED_KEY))
+  const [hatched, setHatched] = useState<string | null>(() => {
+    // 缓存里存的只是「已用照片建档」这个状态，图片路径统一由常量给出：
+    // 立绘在 2026-12 从 PNG 换成 WebP，老缓存里的 .png 路径会 404。
+    return localStorage.getItem(HATCHED_KEY) ? HATCHED_IMAGE : null
+  })
   const [customSkin, setCustomSkin] = useState<AvatarSkin | null>(() => {
     try {
       const raw = localStorage.getItem(SKIN_KEY)
@@ -46,10 +50,10 @@ export default function Pet() {
       if (nextPet.avatar_skin_prefix) {
         const restored = { prefix: nextPet.avatar_skin_prefix, label: `${nextPet.name}的专属形象` }
         setCustomSkin(restored)
-        setHatched('/avatars/pose-front.png')
+        setHatched(HATCHED_IMAGE)
         try {
           localStorage.setItem(SKIN_KEY, JSON.stringify(restored))
-          localStorage.setItem(HATCHED_KEY, '/avatars/pose-front.png')
+          localStorage.setItem(HATCHED_KEY, HATCHED_IMAGE)
         } catch {
           // 服务端已有记录，写本机缓存失败不影响当前会话恢复。
         }
@@ -120,10 +124,10 @@ export default function Pet() {
   function handleHatched(skin: AvatarSkin, notice: string) {
     setCustomSkin(skin)
     // AvatarArt 兜底图仍指向内置姿态图；专属形象由 AvatarSprite 按 skin 渲染
-    setHatched('/avatars/pose-front.png')
+    setHatched(HATCHED_IMAGE)
     try {
       localStorage.setItem(SKIN_KEY, JSON.stringify(skin))
-      localStorage.setItem(HATCHED_KEY, '/avatars/pose-front.png')
+      localStorage.setItem(HATCHED_KEY, HATCHED_IMAGE)
     } catch {
       // 存储写满不该让已经生成的形象回滚；本次会话仍可正常显示
       setToast('形象已生成，但本机暂存空间不足，下次打开可能需要重新生成')

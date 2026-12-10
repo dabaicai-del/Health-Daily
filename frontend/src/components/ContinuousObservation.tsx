@@ -133,7 +133,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
         </button>
         {running && <video className="observation-preview" ref={previewRef} autoPlay playsInline muted aria-label="连续观察实时预览" />}
         <div role="status" className="hint">{notice}</div>
-        {advice && <aside className="observation-advice" aria-live="polite"><strong>给你的小建议</strong><p>{advice}</p></aside>}
+        {advice && <aside className="observation-advice" aria-live="polite"><strong>照护建议</strong><p>{advice}</p></aside>}
         <details className="observation-details"><summary>观察设置与技术记录</summary>
         <p className="hint">每轮三帧，完成后间隔 60 秒，最长 30 分钟。离开前台自动停止。</p>
         <p>本页累计 {observations.length} 次有效观察，覆盖 {span} 分钟，活动中 {active} 次。</p>

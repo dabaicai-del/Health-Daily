@@ -24,18 +24,18 @@ export const TURNTABLE_SKINS: Record<string, TurntableSkin> = {
     id: 'cat',
     label: '橘白猫',
     frames: [
-      '/avatars/rig/turntable-cat-front.png',
-      '/avatars/rig/turntable-cat-side.png',
-      '/avatars/rig/turntable-cat-back.png',
+      '/avatars/rig/turntable-cat-front.webp',
+      '/avatars/rig/turntable-cat-side.webp',
+      '/avatars/rig/turntable-cat-back.webp',
     ],
   },
   dog: {
     id: 'dog',
     label: '柯基',
     frames: [
-      '/avatars/rig/turntable-dog-front.png',
-      '/avatars/rig/turntable-dog-side.png',
-      '/avatars/rig/turntable-dog-back.png',
+      '/avatars/rig/turntable-dog-front.webp',
+      '/avatars/rig/turntable-dog-side.webp',
+      '/avatars/rig/turntable-dog-back.webp',
     ],
   },
 }
