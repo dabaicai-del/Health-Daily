@@ -67,7 +67,6 @@ DetectedEvent.behavior_code（见 docs/api.md 3.4 / 4.5）。
 
 ## 三、产品完整流程
 
-主线为 **画面来源 → 事件 → 任务 → 虚拟形象反馈 → 三日验证**。虚拟形象是照护闭环的反馈界面，不是独立养成游戏；每个形象状态变化都必须可回溯到具体事件与任务。
 
 | 步骤 | 名称 | 输入 | 输出 | 涉及接口 | 隐私边界 |
 |---|---|---|---|---|---|
@@ -78,12 +77,10 @@ DetectedEvent.behavior_code（见 docs/api.md 3.4 / 4.5）。
 | ⑤ | 照护任务推荐 | 已确认事件或异常结构化 `context` | 2–3 个 `Task` 选项 | `GET /tasks/recommend`、`GET /care-actions` | 推荐接口不打开摄像头；动作只来自固定库 |
 | ⑥ | 任务执行与虚拟形象反馈 | `task_id`、可选 `duration_sec` / `simulated` | 结算结果与 `last_change` | `POST /tasks/{task_id}/complete`、`POST /tasks/{task_id}/skip`、`GET /avatar` | 积分不影响建议排序；装扮不改变状态判定 |
 | ⑦ | 每日一处收口 | 当日事件、任务与异常记录 | 一处调整与一个待验证假设 | `GET /adjustments/tomorrow`、`GET /today` | 只消费结构化记录，不新增画面采集 |
-| ⑧ | 三日验证 | 连续三日观察与主人反馈 | `confirmed` / `rejected` 或下一候选 | `GET /adjustments/tomorrow` | 仅提示性依据，不作因果断言 |
 
 ### 三条纪律
 
 1. **推荐在前**：先给出 2–3 个任务选项，再由主人决定是否执行；推荐接口绝不打开摄像头。
-2. **单一变量**：每次收口只改一个变量，任一时刻只保留一个 `status: observing` 的假设；第三日后由主人裁定，不成立时更换 `next_candidate`。
 3. **画面留在本机**：接口只接收行为码、分档、置信度、依据文本与来源；仅 `alert` 档事件触发推送，且须主人主动开启。
 
 ### 明确舍弃

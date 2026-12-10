@@ -5,7 +5,6 @@
 
 ## 1 产品定位
 
-面向「主人白天外出、宠物独自在家」的场景。系统接收摄像头来源产生的行为事件，将事件翻译为可执行的照护任务，任务完成结果反馈到宠物的虚拟形象（好感度、积分、装扮）与一个三日验证假设。虚拟形象是照护闭环的反馈界面，而非独立的养成游戏：每个形象状态变化都必须能回溯到具体事件、任务与验证记录。
 
 明确边界：
 
@@ -151,26 +150,10 @@
 | `checkable` | boolean | 是否可由画面判定完成 |
 | `tags` | string[] | 标签 |
 
-固定动作库是可回溯与三日验证的前提：动作不由模型现场生成，返回库中不存在的 `action_id` 一律丢弃。
 
 ### 3.8 AnomalyRecord 异常行为记录
 
 `POST /anomalies` 只接收结构化字段：`behavior_code`、`level`、`context`。`context` 含 `scene`（`home` / `night` / `after_meal` / `unknown`）与 `trigger`（`new_food` / `environment_change` / `long_alone` / `unknown`）。主人描述原文不上传。
-
-### 3.9 Hypothesis 三日验证假设
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `hypothesis_id` | string | 假设标识 |
-| `category` | `'behavior' \| 'action' \| 'diet' \| 'time'` | 变量类别 |
-| `variable` | string | 唯一被改动的变量 |
-| `statement` | string | 假设陈述 |
-| `start_date` | string | 起始日期 |
-| `day_index` / `days_total` | number | 当前天数 / 总天数 3 |
-| `status` | `'observing' \| 'confirmed' \| 'rejected'` | 状态 |
-| `next_candidate` | string | 不成立时的下一候选变量 |
-
-三日结果只作提示性依据，不作因果断言。
 
 ## 4 接口清单
 
@@ -278,7 +261,6 @@
 
 返回 `data: DetectedEvent`。证据不足时返回 `code: 4100`，`data: {reason: 'low_confidence', candidates: []}`。
 
-AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与本节字段结构完全一致，下游 `confirm`、证据链、三日验证均无需区分事件来自规则还是模型。
 
 示例：
 
@@ -307,7 +289,6 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 返回 `data: {task: Task, avatar: AvatarState, reused: boolean}`。
 
-**幂等**：同一个 `event_id` 重复确认（双击、弱网重试、页面重放）只产生一条任务。已有任务时返回既有 `task` 并置 `reused=true`，避免同一行为重复入队、完成后重复加分，也让三日验证的计数不被污染。
 
 `GET /events/today` → `data: {date: string, items: DetectedEvent[]}`
 
@@ -325,9 +306,9 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 `GET /care-actions` 查询参数 `category` / `species` / `exclude`。返回 `data: {items: CareAction[], total: number}`。
 
-`GET /anomalies/dictionary` 返回 `data: {behaviors: {code,label}[], levels: {code,label,hint}[], notice}`。
+`GET /anomalies/dictionary` 返回 `data: {behaviors: {code,label}[], levels: {code,label,hint}[], notice}`。`behaviors` 只含 `scratching` / `near_hazard` / `vomiting` 三类；饮水、进食、活动属于日常行为，不进入异常流程，旧记录在统计时会被忽略。
 
-`POST /anomalies` 请求体 `{behavior_code, level, context}`。
+`POST /anomalies` 请求体 `{behavior_code, level, context}`，行为仅支持 `scratching`、`near_hazard`、`vomiting`。
 
 返回 `data: {record_id, matched_actions: CareAction[], reminder: {reminder_id,label,due_at} | null, alert: {type,text,reason} | null, notice}`。
 
@@ -335,15 +316,16 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 ### 4.7 计划与验证
 
-`POST /schedules` 请求体 `{items: {type, title, start, end}[]}`。`type` 取值 `away` / `alone` / `return` / `care` / `sleep` / `other`。返回 `data: {schedule_id, windows, note}`。
+`POST /schedules` 请求体 `{items: {type, title, start, end}[]}`。`type` 取值 `away` / `alone` / `return` / `care` / `sleep` / `other`。返回 `data: {schedule_id, windows, note}`。结束时间早于开始时间时按次日计算，相同时间无效。
 
 `GET /plans/today` → `data: {date, segments: PlanSegment[], care_windows}`。
 
 `PlanSegment`：`{segment_id, start, end, type, title, quiet, observe: {mode: ObserveMode, enabled: boolean, requires_consent: boolean}}`。`ObserveMode = 'none' | 'observe' | 'care'`；后端只下发默认模式，是否开启由前端本机按段记住。`sleep` 段静默且不开启画面采集。
 
-`GET /adjustments/tomorrow` → `data: TomorrowAdjustment`。只给一处调整，保留一个待验证假设。
+`GET /adjustments/tomorrow` → `data: {date, changes: {field, text}[], basis}`。依据当天最近一条异常记录给出次日留意事项，没有记录时 changes 为空。只有 `scratching` / `near_hazard` / `vomiting` 计入异常，饮水、进食、活动等日常行为不参与。
 
-`POST /adjustments/verdict` 请求体 `{verdict: 'confirmed' | 'rejected'}`，主人裁定三日验证。`confirmed` 保留当前假设并置 `status: confirmed`；`rejected` 则以 `next_candidate` 作为下一候选变量新建假设，`day_index` 归 1 重新观察，记录 ID 递增。返回 `data: {hypothesis, verdict}`。没有 `observing` 状态的假设时返回 `4002`；`verdict` 非法返回 `4001`。裁定只改假设状态，不作因果断言、不改结算公式。
+
+
 
 ### 4.8 总览
 
@@ -357,6 +339,7 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
   "avatar": { "state": "idle", "state_label": "安静", "affection": 62, "points": 180, "level": 4 },
   "event_count": 2,
   "pending_tasks": [],
+  "resolved_actions": { "done": ["care_feed"], "skipped": ["care_play"] },
   "alert": null,
   "next_action": { "label": "看看现在适合做什么", "reason": "按今天的事件与异常记录，给 2–3 个能马上做完的照护动作", "entry": "tasks" },
   "privacy": { "tagline": "画面留在本机，事件才上传", "scope": "...", "disclaimer": "..." }
@@ -369,7 +352,7 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 `GET /version` → `data: {status, version, build_time}`
 
-`DELETE /records` → 删除本机产生的结构化记录（事件、任务、异常、提醒），保留宠物档案、形象、积分与假设。返回 `data: {cleared: {events, tasks, anomalies, reminders}}`，各项为删除条数。与 `/demo/reset` 的区别：本接口不重置养成进度，只清记录。
+`DELETE /records` → 删除本机产生的结构化记录（事件、任务、异常、提醒），保留宠物档案、形象与积分。返回 `data: {cleared: {events, tasks, anomalies, reminders}}`，各项为删除条数。与 `/demo/reset` 的区别：本接口不重置养成进度，只清记录。
 
 `POST /demo/reset` → 把进程内的演示数据恢复到初始快照（档案、积分、装扮、事件、任务、异常、计划、假设），返回 `data: {date: string}`。用于答辩现场反复演示，无需重启服务；浏览器本地保存的参考照片与孵化形象由前端同步清除。
 
@@ -381,7 +364,6 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 
 1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途只输出 `headline / advice / note`、`trend / note / advice` 或 `line / mood` 三组字段之一。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
 2. **行为码白名单**。模型输出的行为码不在 3.5 枚举内一律丢弃并降级，防止「发明新行为」污染下游固定映射。
-3. **不作诊断**。prompt 明令禁止推断病因、用药、诊断与因果断言；解析后再做一次敏感词校验，命中即降级。三日验证相关内容只写「继续观察」，不写「已证实」。
 4. **降级不翻车**。未配 Key / 无可用画面 / 超时 / HTTP 错误 / JSON 解析失败 / 字段不合法，全部收敛成规则结果，演示现场行为与接入大模型之前完全一致。
 5. **隐私口径一致**。LLM 只接收结构化事件文本，不接收原始画面；VLM 的本机抓帧作为 dataURL 传入，用完即弃、不落库、不写日志。
 
@@ -438,9 +420,9 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 | `model` | string | `llm`（模型生成）或 `rules`（降级） |
 | `provider` | string | `ark` / `qwen` / `demo` |
 | `degraded` | boolean | 是否降级到固定规则文案 |
-| `notice` | string | 服务状态说明，前端须展示 |
+| `notice` | string | 内部状态说明，不面向用户展示 |
 
-输入由后端组装：宠物档案、今日事件（行为码/分档/依据）、异常记录、任务完成情况、固定动作库标题、当前假设。**只传结构化文本，不传原始画面与用户隐私**。前端在今日页以「今日照护手记」卡片展示，并标注「大模型生成 / 规则文案」。
+输入由后端组装：宠物档案、今日事件（行为码/分档/依据）、异常记录、任务完成情况、固定动作库标题。**只传结构化文本，不传原始画面与用户隐私**。前端在今日页以「今日照护手记」卡片展示；`notice` 只描述记录来源，不放实现层措辞。
 
 `GET /ai/anomaly-note` → `data: AnomalyNote`
 
@@ -452,7 +434,6 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 | `model` | string | `llm` 或 `rules` |
 | `provider` / `degraded` / `notice` | — | 同 `CareAdvice` |
 
-额外约束：除通用诊断词外，还拦截「已证实 / 已确认 / 已经好转 / 已痊愈 / 明显改善 / 病情 / 疗程」等结论性措辞——三日验证尚未完成时，模型不得替主人下结论。仅供异常页「记录走势」卡片展示，**不参与判定、不影响提醒与告警**。
 
 `GET /ai/pet-line` → `data: PetLine`
 
@@ -480,13 +461,12 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 约束与降级：
 - 模型返回的 `action_id` 若不在库内、或与当前物种不匹配，整条丢弃；全部丢弃时退回规则匹配（`source=rules`）。
 - 返回项数上限 4；已在待办中的动作会作为 `pending_actions` 传给模型，减少重复推荐。
-- 无 Key 时按事件分档规则给出同样结构，`degraded=true`，前端展示「模型挑选 / 规则匹配」标签。
+- 无 Key 时按事件分档规则给出同样结构，`degraded=true`；前端不区分展示，只呈现建议本身。
 
 `POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string}`。
 
 返回 `data: {task: Task, reused: boolean}`。**幂等**：同一天、同一 `action_id` 且仍在待办中时，返回既有任务并置 `reused=true`，不重复建单；`action_id` 不在库内或与物种不匹配返回 `4001`。
 
-采纳后的任务与 `confirm` 生成的任务结构完全一致，后续 `complete` / `skip` / 三日验证无需区分来源。
 
 **环境变量**：`AI_PROVIDER=auto|ark|qwen|deepseek|demo`（默认 `auto`，按已配置的 Key 探测，都没有则降级）。
 
@@ -510,7 +490,6 @@ AI 视觉识别入口见 **4.10**：`POST /ai/recognize` 返回的 `event` 与�
 4. **任务幂等**：`complete` 与 `skip` 只接受 `status: pending` 的任务，已结算任务返回 `code: 4002`，防止重复领取积分。推荐接口只返回候选预览（ID 前缀 `tk_preview_`），不入状态、不消耗任务计数器，主人确认时才生成正式任务。
 5. **演示重置**：`POST /demo/reset` 恢复初始快照，前后端行为一致。
 6. **异常提示**：按 4.6 的硬规则触发；连续天数按业务日期（UTC+8）去重计算。
-7. **三日验证**：同一时刻只有一个 `status: observing` 的假设；每次收口只改一个变量；第三天后由主人反馈决定 `confirmed` 或 `rejected`，不成立时取 `next_candidate`。
 8. **大模型边界**：AI 只提供行为判定与文案（见 4.10），不生成任务、不结算积分、不改状态机、不改写动作库；模型输出不合法、越界谈诊断或不可信时，一律降级到规则结果。任务、积分、装扮三块刻意不引入模型，以保证幂等与可回溯。
 
 ## 6 隐私与合规
