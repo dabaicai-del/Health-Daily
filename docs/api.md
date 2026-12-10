@@ -383,7 +383,9 @@
 | `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
 | `notice` | string | 给前端展示的服务状态说明，不含 Key |
 
-`POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode, persist?: boolean}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），可省略；省略或没配 Key 时按规则降级。`persist` 默认 `true`，产品调用会写入事件链；离线评测传 `false` 时只返回预览事件，不写入今日事件、不推进事件编号。返回 `data: AiRecognizeResult`：
+`POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode, persist?: boolean}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），也可用 `frames` 传 1～3 张连续帧。**没有任何画面帧时直接返回 `4100`（`data.reason='no_frame'`），不作判定、不生成事件、不占用事件编号**——「识别这一帧」在没有帧时给不出结论。`persist` 默认 `true`，产品调用会写入事件链；离线评测传 `false` 时不写入今日事件、不推进事件编号。
+
+需要「无设备也能走一遍流程」的演示场景，用 `POST /events/detect` 传 `hint`，那条路径产出的 `simulated=true`，界面上标注为「演示数据」，与真实识别在数据上可区分。返回 `data: AiRecognizeResult`：
 
 ```json
 {
@@ -399,6 +401,7 @@
 
 - `degraded=true` 时 `provider` 为 `demo`、`event.ai_generated=false`，行为与 `POST /events/detect` 一致。
 - 模型判定为 `unknown` 或 `confidence < 0.5` 时返回 `code: 4100`（`data.reason='low_confidence'`），**不生成任务**，复用既有「证据不足」卡片。
+- 有画面但视觉能力不可用（未配 Key、调用失败、输出校验不通过）返回 `code: 4101`。已配置的通道整体降级时，文案会说明「当前没有可用的视觉模型」并给出替代路径，而不会说成「稍后再试」让人反复重试。
 - `species` 不合法返回 `4001`；`frame` 不是合法 dataURL 或超过 8MB 返回 `4001`。
 
 ### 视频多帧与连续观察（2026-12-09）
@@ -409,7 +412,7 @@
 - `persist=false` 返回预览结果。评测请求默认不记录观察；连续观察额外传 `observe=true`，将时间、行为、置信度和来源保存到当前账号的 SQLite 状态。
 - `observe=true` 必须与 `persist=false` 同时使用，原始帧不写入观察记录。连续观察预览结果需要主人另行确认才进入照护流程。
 - `4100` 表示证据不足。连续观察会将其作为不确定采样单列。
-- `4101` 表示真实画面的模型调用或输出校验失败，本次不生成事件。没有画面的原有演示调用继续兼容规则降级。
+- `4101` 表示模型调用或输出校验失败，本次不生成事件；没有画面帧时则返回 `4100(no_frame)`，不走任何降级。
 - 短时画面返回 `low_activity` 时转换为证据不足，活动减少需要长期个人基线；多宠物行为不一致时提示模型拒识。
 
 `GET /insights/activity` 返回 `{hours: [{hour, samples, active, uncertain}], notice}`，按 UTC+8 小时汇总最近 7 天的连续观察。只统计实际采样，采样间隔不推算成活动时长。记录上限 10,000 条，沿用账号隔离。`DELETE /records` 同时删除观察历史。

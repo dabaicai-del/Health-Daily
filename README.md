@@ -83,7 +83,7 @@ npm run dist     # 打成单文件 exe（后端一并打包，目标机器不用
 
 ### 接大模型（可选）
 
-复制 `backend/.env.example` 为 `backend/.env`，填入任意一家 Key 即可自动启用；**不填也能完整演示**，每个能力都有等价的规则降级，界面会标注 `degraded`。
+复制 `backend/.env.example` 为 `backend/.env`，填入任意一家 Key 即可自动启用；**不填也能完整演示**，界面会标注 `degraded`。降级时：照护建议、任务建议与台词由固定规则生成；行为识别不再编造结果——没有画面帧返回「未获取到画面」，有画面但没有视觉通道返回「当前没有可用的视觉模型」，需要演示流程请用「模拟事件」入口。
 
 ```bash
 AI_PROVIDER=auto          # auto 按 方舟 > 百炼 > DeepSeek 顺序探测
@@ -275,9 +275,28 @@ python scripts/make_avatar.py <卡通立绘.png> <输出前缀>
 
 ```bash
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
-cd frontend && npm test          # 7 项单测：业务日任务状态 3 项 + mock 契约 4 项
+cd frontend && npm test          # 8 项单测：业务日任务状态 3 项 + mock 契约 5 项
 cd frontend && npm run build     # 类型检查 + 生产构建
 ```
+
+界面与真实接口的验收脚本需要先启动前后端，再用带调试端口的 Chrome：
+
+```bash
+# 1. 起一个带调试端口的无头浏览器
+chrome --headless=new --remote-debugging-port=9222 --user-data-dir=/tmp/cdp about:blank
+
+# 2. 1440/768/390 三档 × 六页，量横向溢出、底部导航遮挡、控制台错误、失败请求与正文对比度
+node scripts/audit_pages.mjs --base http://127.0.0.1:5173
+node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --theme dark   # 深色再跑一遍
+node scripts/audit_pages.mjs --base http://127.0.0.1:5173 --shots ./shots  # 顺带出图
+
+# 3. 摄像头两种状态：用虚拟设备模拟授权，验证接入后不再残留示例标注或识别框
+chrome ... --use-fake-ui-for-media-stream --use-fake-device-for-media-stream
+node scripts/verify_camera_live.mjs ./shots 390 844
+```
+
+巡检输出里出现 `[限流/未加载]` 表示该页在数据回来前就被测量（多因连续跑满 AI 限流），
+这一行不可作为结论，等一分钟重跑即可。
 
 行为识别这条线另有独立验证（不参与产品验收，产出与指标见
 [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md)）：
