@@ -40,7 +40,7 @@ await send('Page.enable')
 await send('Emulation.setDeviceMetricsOverride', {
   width: Number(width), height: Number(height), deviceScaleFactor: 1, mobile: Number(width) < 500,
 })
-await send('Page.navigate', { url: 'http://127.0.0.1:5173' + path })
+await send('Page.navigate', { url: (process.env.BASE_URL || 'http://127.0.0.1:5173') + path })
 for (let i = 0; i < 25; i += 1) {
   await sleep(220)
   const { result } = await send('Runtime.evaluate', {

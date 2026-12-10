@@ -3,6 +3,9 @@
    实际只拉用到的那几片；立绘则是实打实的整张图。
 
    node scripts/measure_page_weight.mjs [path] [width] [height]
+
+   测生产构建时把地址换成 preview 服务：
+   BASE_URL=http://localhost:4174 node scripts/measure_page_weight.mjs root 1440 900
 */
 const rawPath = process.argv[2] ?? 'root'
 // Git Bash 会把 "/" 改写成 Windows 路径（C:/Program Files/Git/…），
@@ -49,7 +52,7 @@ await send('Page.enable')
 await send('Emulation.setDeviceMetricsOverride', {
   width: Number(width), height: Number(height), deviceScaleFactor: 1, mobile: Number(width) < 500,
 })
-await send('Page.navigate', { url: 'http://127.0.0.1:5173' + path })
+await send('Page.navigate', { url: (process.env.BASE_URL || 'http://127.0.0.1:5173') + path })
 for (let i = 0; i < 30; i += 1) {
   await sleep(250)
   const { result } = await send('Runtime.evaluate', {

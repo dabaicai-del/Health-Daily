@@ -140,7 +140,7 @@ DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支�
 | 计划 | `/schedule` | 照护计划导入、时间段与时间轴 |
 | 宠物 | `/pet` | 档案、形象装扮、照片建档、数据范围、外观 |
 
-## 三个工程要点
+## 四个工程要点
 
 ### 一、首屏先给实景，再给分身
 
@@ -186,6 +186,22 @@ python scripts/optimize_avatar_assets.py
 3. **阴影跟着走**：转身时重心左右微移，地面阴影同步位移。
 
 背面帧必须是**真背视**。拿一张「侧后方」当背面，转到 180° 仍会露出眼睛，转身立刻露馅。
+
+### 四、字体是本地的子集，不是整套分片
+
+中文衬线用 Noto Serif SC，但**不直接用 @fontsource 的分片声明**：3 个字重 × 101 个 `unicode-range` 分片，光 `@font-face` 就 367 KB，而它是主样式表的一部分——浏览器必须下完、解析完才能首次绘制，首屏等于被一份「字体索引」挡住。
+
+改成按实际用字切两个文件：
+
+```bash
+cd frontend && npm run fonts
+# 字符集 = GB2312 一级汉字（3755）+ 项目源码实际用字 + 全角符号/拉丁，去重 4430 字
+# 产物：src/assets/fonts/noto-serif-sc-{400,600}-subset.woff2，各约 700 KB
+```
+
+主样式表 428 KB → **62 KB**（gzip 169 → 13 KB）；字体总量也从首屏 1883 KB（三个字重按需命中 17 个分片）降到 1400 KB（两个字重一次取完，之后强缓存）。字体带内容哈希，`font-display: swap` 让首屏先用兜底字体绘制。
+
+两条边界要记住：字重只留 400 / 600 两档（500 与 700 已归并，中文衬线这两档的差别小于一档字距）；子集之外的字（生僻人名用字等）走 `Songti SC` / `SimSun` 兜底，不会缺字。**新增文案用到一级字以外的字时，跑一次 `npm run fonts` 补进去。**
 
 ## AI 接入
 
@@ -279,7 +295,7 @@ python scripts/optimize_avatar_assets.py
 
 ```bash
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
-cd frontend && npm test          # 8 项单测：业务日任务状态 3 项 + mock 契约 5 项
+cd frontend && npm test          # 25 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 11
 cd frontend && npm run build     # 类型检查 + 生产构建
 ```
 
