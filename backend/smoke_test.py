@@ -214,17 +214,8 @@ def main() -> int:
     check("台词非空", bool(line.get("line")))
     check("台词标注了降级状态", "degraded" in line and "notice" in line)
 
-    print("== 10. 三日假设裁定 ==")
-    before = call(base, "/adjustments/tomorrow")["data"]["hypothesis"]
-    check("当前有待验证假设", before is not None and before["status"] == "observing", str(before)[:80])
-    rejected = call(base, "/adjustments/verdict", "POST", {"verdict": "rejected"})
-    check("驳回假设成功", rejected.get("code") == 0, str(rejected)[:80])
-    after = rejected["data"]["hypothesis"]
-    check("驳回后进入下一候选且回到第 1 天",
-          after["status"] == "observing" and after["day_index"] == 1 and after["hypothesis_id"] != before["hypothesis_id"],
-          str(after)[:100])
-    bad_verdict = call(base, "/adjustments/verdict", "POST", {"verdict": "maybe"})
-    check("非法裁定返回 4001", bad_verdict.get("code") == 4001, str(bad_verdict)[:80])
+    adjustment = call(base, "/adjustments/tomorrow")["data"]
+    check("次日事项含依据", "changes" in adjustment and "basis" in adjustment)
 
     print("== 11. 画面来源停用 ==")
     rm = call(base, "/media/source", "DELETE", {"source": "video"})

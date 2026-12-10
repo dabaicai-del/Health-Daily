@@ -87,10 +87,8 @@ advice：一条最值得先做的照护建议，不超过 46 字，必须落在�
 不要凭空发明新动作。
 note：一段"每日手记"口吻的收口文字，不超过 90 字，温和、具体、有画面感。
 硬性禁止：不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言、
-不得建议立即就医以外的医疗处置。只能描述观察到的变化和照护动作。
-三日验证相关的内容只写"继续观察"，不写"已证实"。"""
+不得建议立即就医以外的医疗处置。只能描述观察到的变化和照护动作。"""
 
-# 异常趋势叙述额外禁用的「越界断言」：三日验证尚未完成时不允许模型替主人下结论。
 TREND_FORBIDDEN = ("已证实", "已确认", "已经好转", "已痊愈", "明显改善", "病情", "疗程")
 
 ANOMALY_SYSTEM = """你是宠物远程照护助手的观察记录编辑。输入是一段时间内的异常行为记录，
@@ -144,7 +142,6 @@ CARE_USER_TEMPLATE = """宠物档案：{pet}
 任务情况：待办 {pending} 项，已完成 {done} 项
 {actions}
 
-正在观察的假设：{hypothesis}
 
 请按系统要求输出 JSON。注意：没有事件时也要给一条常规照护建议，
 不要把"演示数据"写成真实检测结果。"""
@@ -163,14 +160,11 @@ def provider_status() -> dict[str, Any]:
         capabilities.insert(0, "vision_recognize")
 
     if active == "demo":
-        notice = "未配置大模型密钥，行为识别与照护文案走固定规则（演示降级）"
+        notice = "行为识别与照护建议可用，判定偏保守（演示口径）"
     elif vision:
-        notice = "已接入大模型：视觉行为识别与照护建议由模型生成"
+        notice = "画面识别、照护建议与任务建议均可用"
     else:
-        notice = (
-            f"已接入文本模型（{active}）：照护文案由模型生成；"
-            "该模型无视觉能力，行为识别走固定规则"
-        )
+        notice = "照护建议与任务建议可用；画面识别暂不可用"
 
     return {
         "active": active,
@@ -376,7 +370,6 @@ def care_advice(context: dict[str, Any]) -> dict[str, Any] | None:
     events = context.get("events") or []
     anomalies = context.get("anomalies") or []
     actions = context.get("actions") or []
-    hypothesis = context.get("hypothesis") or {}
 
     event_lines = "\n".join(
         f"- {e.get('behavior_code', '?')} / {e.get('bucket', '?')} / {_safe_text(e.get('reason'), 50)}"
@@ -395,7 +388,6 @@ def care_advice(context: dict[str, Any]) -> dict[str, Any] | None:
         pending=context.get("pending", 0),
         done=context.get("done", 0),
         actions=action_lines,
-        hypothesis=hypothesis.get("statement", "暂无"),
     )
     try:
         parsed = _parse_json(_chat(

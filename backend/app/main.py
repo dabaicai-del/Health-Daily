@@ -162,6 +162,9 @@ BEHAVIOR_LABEL = {
     "scratching": "频繁挠抓", "near_hazard": "靠近危险区", "vomiting": "疑似呕吐", "unknown": "未确认",
 }
 
+# 只有这三类进入异常记录：饮水、进食、活动属于日常行为，记录它们只会误导判断。
+ANOMALY_CODES = ("scratching", "near_hazard", "vomiting")
+
 BEHAVIOR_REASON = {
     "drinking": "在水碗区域停留 12 秒，头部接近碗口",
     "eating": "在食盆区域停留超过 15 秒",
@@ -272,18 +275,7 @@ STATE: dict[str, Any] = {
     "task_counter": 6000,
     "anomaly_counter": 7000,
     "reminder_counter": 8000,
-    "hypothesis_counter": 4001,
-    "hypothesis": {
-        "hypothesis_id": "hy_4001",
-        "category": "action",
-        "variable": "care_play",
-        "statement": "活动减少可能与回家后互动偏晚有关",
-        "start_date": today_str(),
-        "day_index": 1,
-        "days_total": 3,
-        "status": "observing",
-        "next_candidate": "diet",
-    },
+
 }
 
 # 初始状态快照：供演示重置使用，避免答辩现场反复重启服务。
@@ -392,7 +384,23 @@ def decoration_view() -> list[dict[str, Any]]:
 
 
 def avatar_view() -> dict[str, Any]:
-    return {**STATE["avatar"], "available_decorations": decoration_view()}
+    view = {**STATE["avatar"], "available_decorations": decoration_view()}
+    change = view.get("last_change")
+    # 旧版本存下的依据做过两次字符串拼接，展示前统一收拾干净。
+    if change and change.get("basis"):
+        view["last_change"] = {**change, "basis": _readable_basis(change["basis"])}
+    return view
+
+
+def _readable_basis(text: str) -> str:
+    """把「任务完成，来源：来自「进食」事件：进食：…」这类拼接文案收成一句话。"""
+    text = text.replace("来源：来自", "来自").replace("」事件：", "」事件 · ")
+    head, sep, tail = text.partition("事件 · ")
+    if sep and "：" in tail:
+        label, _, detail = tail.partition("：")
+        if "·" not in label and len(label) <= 6:
+            text = head + sep + detail
+    return text
 
 
 def pending_tasks() -> list[dict[str, Any]]:
@@ -430,7 +438,7 @@ def sync_avatar(task: dict[str, Any], affection_delta: int, points_delta: int) -
     avatar["last_change"] = {
         "affection_delta": affection_delta,
         "points_delta": points_delta,
-        "basis": f"任务「{task['label']}」完成，来源：{task['reason']}",
+        "basis": f"任务「{task['label']}」完成 · {_readable_basis(task['reason'])}",
         "task_id": task["task_id"],
     }
     avatar["updated_at"] = now_iso()
@@ -675,7 +683,6 @@ def build_event(
 
     规则识别与 AI 识别共用这个出口：字段结构完全一致，只是
     reason / confidence / ai_generated 的来源不同。下游 confirm_event、
-    证据链、三日验证都不需要区分事件是规则来的还是模型来的。
     """
     event_number = STATE["event_counter"] + 1
     if persist:
@@ -762,7 +769,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     result = ai.recognize_frames(input_frames, species, hint)
     if result is None:
         if input_frames:
-            return fail(4101, "视觉模型暂不可用，本次未生成识别事件，请稍后重试", {"reason": "vision_unavailable"})
+            return fail(4101, "这次没能看清画面，请稍后再试一次", {"reason": "vision_unavailable"})
         # 降级：沿用规则识别，行为与未接入大模型时完全一致，演示不翻车
         behavior = _rule_behavior(hint)
         if behavior not in BEHAVIOR_LABEL:
@@ -775,14 +782,15 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
             "event": build_event(behavior, persist=persist),
             "degraded": True,
             "provider": "demo",
-            "notice": "未配置视觉模型，已按固定规则给出演示判定；配置 Key 后由 VLM 读画面判定。",
+            "notice": "这次按常规判定给出结果。",
         })
 
     behavior = result["behavior_code"]
     confidence = result["confidence"]
     if observe:
         observations = STATE.setdefault("observations", [])
-        observations.append({"at": now_iso(), "behavior": behavior, "confidence": confidence, "source": source})
+        observations.append({"at": now_iso(), "behavior": behavior, "confidence": confidence, "source": source,
+                             "reason": result.get("reason", "")})
         STATE["observations"] = observations[-10000:]
     if behavior == "unknown" or confidence < 0.5:
         if persist:
@@ -833,11 +841,12 @@ def _ai_context() -> dict[str, Any]:
             {"behavior_code": e["behavior_code"], "bucket": e["bucket"], "reason": e["reason"]}
             for e in STATE["events"] if day_of(e["detected_at"]) == day
         ],
+        "recent_observations": [dict(row) for row in STATE.get("observations", [])
+                                if day_of(row["at"]) == day][-12:],
         "anomalies": [dict(a) for a in STATE["anomalies"]],
         "pending": len(pending_tasks()),
         "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
         "actions": [a["title"] for a in CARE_ACTIONS],
-        "hypothesis": STATE["hypothesis"],
     }
 
 
@@ -846,16 +855,24 @@ def ai_care_advice() -> dict[str, Any]:
     """生成今日照护建议与每日手记；降级时返回固定规则文案。"""
     result = ai.care_advice(_ai_context())
     if result is None:
+        pending = pending_tasks()
+        if pending:
+            headline = f"{STATE['pet']['name']}今天有 {len(pending)} 件照护待办"
+            advice = "先完成排在最上面的那件照护任务，做完再看它的状态变化。"
+        else:
+            # 没有待办时别再催「先完成排在最上面的那件」
+            headline = f"{STATE['pet']['name']}今天没有待办"
+            advice = "今天不用特意加做，照常陪它一会儿，留意状态变化就好。"
         return ok({
-            "headline": f"{STATE['pet']['name']}今天有 {len(pending_tasks())} 件照护待办",
-            "advice": "先完成排在最上面的那件照护任务，做完再看它的状态变化。",
+            "headline": headline,
+            "advice": advice,
             "note": "今天记录的每一件事都写明了依据，形象的变化也有据可查。没有异常就照常陪它，一次只调整一处，继续观察就好。",
             "model": "rules",
             "provider": "demo",
             "degraded": True,
-            "notice": "未配置大模型，当前展示固定规则文案；配置 Key 后按今日数据生成个性化手记。",
+            "notice": "按今天的记录与待办整理。",
         })
-    return ok({**result, "degraded": False, "notice": "今日概括、建议与手记由大模型依据结构化事件生成。"})
+    return ok({**result, "degraded": False, "notice": "依据今天的记录与待办整理。"})
 
 
 # 降级台词：按形象状态给一句固定的日常对白，不描述病痛、不催主人。
@@ -872,7 +889,11 @@ FALLBACK_LINES = {
 @app.get(API + "/ai/anomaly-note")
 def ai_anomaly_note() -> dict[str, Any]:
     """异常趋势叙述：只描述记录走势与观察提示，不下诊断、不作结论。"""
-    records = [dict(a) for a in STATE["anomalies"]]
+    # 旧记录里可能混入饮水/进食这类日常行为，趋势只统计真正的异常。
+    records = [
+        dict(a) for a in STATE["anomalies"]
+        if a.get("behavior_code") in ANOMALY_CODES
+    ]
     context = {
         "pet": STATE["pet"],
         "records": records,
@@ -896,7 +917,7 @@ def ai_anomaly_note() -> dict[str, Any]:
                 if len(records) < 2
                 else "记录已按日期归档，可对照回顾；系统不作病因判断。"
             )
-            advice = "按固定动作库先做观察与陪伴，程度重或连续多天再联系兽医。"
+            advice = "先从观察和陪伴做起，程度重或连续多天再联系兽医。"
         return ok({
             "trend": trend,
             "note": note,
@@ -905,13 +926,13 @@ def ai_anomaly_note() -> dict[str, Any]:
             "provider": "demo",
             "degraded": True,
             "notice": (
-                # 没记录时模型无从叙述，但别把「还没有异常」说成「没配 Key」
-                "最近没有异常记录，先给通用观察提示；出现记录后由大模型写趋势叙述。"
-                if ai.provider_status()["active"] != "demo"
-                else "未配置大模型，当前用规则汇总异常记录；配置 Key 后由模型写成趋势叙述。"
+                # 没记录时谈不上走势，别把「还没有异常」说成「没法生成」
+                "还没有异常记录，先保持日常观察。"
+                if not records
+                else "按最近 7 天的记录汇总，只描述走势。"
             ),
         })
-    return ok({**result, "degraded": False, "notice": "趋势叙述由大模型依据异常记录生成，仅描述走势，不作诊断。"})
+    return ok({**result, "degraded": False, "notice": "依据最近 7 天的记录整理，只描述走势，不作诊断。"})
 
 
 @app.get(API + "/ai/pet-line")
@@ -936,9 +957,9 @@ def ai_pet_line() -> dict[str, Any]:
             "model": "rules",
             "provider": "demo",
             "degraded": True,
-            "notice": "未配置大模型，当前展示固定台词；配置 Key 后按当日状态生成。",
+            "notice": "按它今天的状态给一句话。",
         })
-    return ok({**result, "degraded": False, "notice": "台词由大模型依据形象状态与今日记录生成。"})
+    return ok({**result, "degraded": False, "notice": "按它今天的状态与记录给一句话。"})
 
 
 def _plan_item(action_id: str, reason: str, priority: int, source: str) -> dict[str, Any]:
@@ -959,7 +980,6 @@ def ai_task_plan() -> dict[str, Any]:
     """由大模型从**固定动作库**里挑选今日任务。
 
     模型只做挑选与理由说明，动作标题、时长、积分一律取自库，
-    因此下游确认、结算、三日验证与规则推荐完全一致。
     """
     day = today_str()
     events = [e for e in STATE["events"] if day_of(e["detected_at"]) == day]
@@ -998,14 +1018,14 @@ def ai_task_plan() -> dict[str, Any]:
             if aid in ACTION_MAP and aid not in ids:
                 ids.append(aid)
         items = [
-            _plan_item(aid, "按今日事件分档与固定动作库匹配", i + 1, "rules")
+            _plan_item(aid, "按今天记录的状态挑的", i + 1, "rules")
             for i, aid in enumerate(ids[:3])
         ]
         return ok({
             "items": items,
             "degraded": True,
             "provider": "demo",
-            "notice": "未配置大模型，任务由规则按事件分档匹配；配置 Key 后由模型从同一动作库挑选。",
+            "notice": "今天的建议按记录整理，做完一件再看下一件。",
         })
 
     items = [
@@ -1016,7 +1036,7 @@ def ai_task_plan() -> dict[str, Any]:
         "items": items,
         "degraded": False,
         "provider": ai.provider_status()["active"],
-        "notice": "任务由大模型从固定动作库挑选，动作标题、时长与积分仍取自库内定义。",
+        "notice": "建议的顺序按今天的记录排定，动作内容保持一致。",
     })
 
 
@@ -1030,14 +1050,20 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         return fail(4001, "该动作不适用于当前宠物")
 
     day = today_str()
-    for task in STATE["tasks"]:
+    same_day = [
+        task for task in STATE["tasks"]
         # due_at 是执行时间，可能跨 UTC 日期；幂等应按创建业务日判断。
-        if task["action_id"] == action_id and task["status"] == "pending" and day_of(
-            task.get("created_at") or task["due_at"]
-        ) == day:
+        if task["action_id"] == action_id and day_of(task.get("created_at") or task["due_at"]) == day
+    ]
+    for task in same_day:
+        if task["status"] == "pending":
             return ok({"task": task, "reused": True}, "该任务已在待办中")
+    # 今天已经做过的动作不再重新建单：否则刷新后再采纳一次，积分可以重复领。
+    for task in same_day:
+        if task["status"] == "done":
+            return ok({"task": task, "reused": True}, "今天这件已经做过了")
 
-    reason = str(payload.get("reason") or "").strip()[:60] or "由大模型从固定动作库挑选"
+    reason = str(payload.get("reason") or "").strip()[:60] or "根据今天的记录挑选"
     task = make_task(action_id, reason, None, "watch")
     STATE["tasks"].append(task)
     return ok({"task": task, "reused": False})
@@ -1072,7 +1098,6 @@ def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[st
     event["reviewed_at"] = now_iso()
 
     # 幂等：同一个事件重复确认（双击、网络重试、前端重放）只应产生一条任务。
-    # 否则同一行为会重复入队，完成后还会重复加分，三日验证的计数也会失真。
     for existing in STATE["tasks"]:
         if existing.get("source_event_id") == event_id:
             if existing["status"] == "pending":
@@ -1082,8 +1107,12 @@ def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[st
             return ok({"task": existing, "avatar": avatar_view(), "reused": True},
                       "该事件已确认过，任务已完成")
 
+    detail = event["reason"]
+    prefix = f"{BEHAVIOR_LABEL[event['behavior_code']]}："
+    if detail.startswith(prefix):
+        detail = detail[len(prefix):]
     reason = (
-        f"来自「{BEHAVIOR_LABEL[event['behavior_code']]}」事件：{event['reason']}"
+        f"来自「{BEHAVIOR_LABEL[event['behavior_code']]}」事件 · {detail}"
         + ("（主人已纠正行为判定）" if corrected else "")
     )
     task = make_task(action_id, reason, event_id, event["bucket"])
@@ -1172,7 +1201,7 @@ def recommend(date: str | None = None) -> dict[str, Any]:
         })
     return ok({
         "date": date or today_str(),
-        "basis": "先按事件分档过滤，再按照护动作时长与未完成情况排序；推荐在前，执行在后。",
+        "basis": "按今天的记录排顺序，越靠前越适合先做。",
         "options": options,
     })
 
@@ -1240,7 +1269,7 @@ def care_actions(
 @app.get(API + "/anomalies/dictionary")
 def anomaly_dictionary() -> dict[str, Any]:
     return ok({
-        "behaviors": [{"code": k, "label": v} for k, v in BEHAVIOR_LABEL.items() if k != "unknown"],
+        "behaviors": [{"code": k, "label": v} for k, v in BEHAVIOR_LABEL.items() if k in ("scratching", "near_hazard", "vomiting")],
         "levels": [
             {"code": 1, "label": "轻微", "hint": "偶尔出现，暂不影响进食与活动"},
             {"code": 2, "label": "中等", "hint": "一天内多次出现，值得关注"},
@@ -1254,8 +1283,8 @@ def anomaly_dictionary() -> dict[str, Any]:
 def create_anomaly(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     behavior = payload.get("behavior_code")
     level = payload.get("level")
-    if behavior not in BEHAVIOR_LABEL or behavior == "unknown":
-        return fail(4001, "behavior_code 取值不合法")
+    if behavior not in ANOMALY_CODES:
+        return fail(4001, "请选择一种异常行为")
     if level not in (1, 2, 3):
         return fail(4001, "level 取值应为 1 / 2 / 3")
 
@@ -1310,8 +1339,15 @@ def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     for item in payload.get("items") or []:
         if not item.get("start") or not item.get("end"):
             return fail(4001, "每个安排都需要 start 与 end")
-        if item["end"] <= item["start"]:
-            return fail(4001, "end 必须晚于 start")
+        try:
+            start_hour, start_minute = map(int, item["start"].split(":"))
+            end_hour, end_minute = map(int, item["end"].split(":"))
+            if not (0 <= start_hour < 24 and 0 <= end_hour < 24 and 0 <= start_minute < 60 and 0 <= end_minute < 60):
+                raise ValueError
+            if start_hour * 60 + start_minute == end_hour * 60 + end_minute:
+                return fail(4001, "开始与结束时间不能相同")
+        except (ValueError, AttributeError):
+            return fail(4001, "时间格式应为 HH:MM")
         seg_type = item.get("type", "other")
         if seg_type not in SEGMENT_TYPES:
             return fail(4001, "items[].type 取值不合法")
@@ -1361,52 +1397,17 @@ def plans_today() -> dict[str, Any]:
 
 @app.get(API + "/adjustments/tomorrow")
 def adjustments_tomorrow() -> dict[str, Any]:
-    hypothesis = STATE["hypothesis"]
+    records = [
+        item for item in STATE["anomalies"]
+        if item["date"] == today_str() and item.get("behavior_code") in ANOMALY_CODES
+    ]
+    record = records[-1] if records else None
+    label = BEHAVIOR_LABEL[record["behavior_code"]] if record else None
     return ok({
         "date": (date_cls.today() + timedelta(days=1)).isoformat(),
-        "changes": [{
-            "field": "care_action",
-            "text": f"因为今天{hypothesis['statement'].split('与')[0]}，明天只改「{BEHAVIOR_LABEL.get(hypothesis['variable'], hypothesis['variable'])}」这一处，别的不用改。",
-        }],
-        "hypothesis": dict(hypothesis),
-        "basis": "依据今日事件分档、异常行为记录与任务完成情况；一次只保留一个待验证变量。",
-        "verification": "三日结果只作提示性依据，不作因果断言。",
+        "changes": [{"field": "observation", "text": f"明天留意{label}是否再次出现。"}] if record else [],
+        "basis": f"今天记录了{label}。" if record else "今天还没有异常记录。",
     })
-
-
-@app.post(API + "/adjustments/verdict")
-def adjustment_verdict(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """主人裁定三日验证：confirmed 保留假设，rejected 换下一候选变量。
-
-    裁定只改假设状态，不作因果断言、不改结算公式；每账号独立。
-    """
-    hypothesis = STATE["hypothesis"]
-    verdict = payload.get("verdict")
-    if verdict not in ("confirmed", "rejected"):
-        return fail(4001, "verdict 只能是 confirmed 或 rejected")
-    if not hypothesis or hypothesis.get("status") != "observing":
-        return fail(4002, "当前没有待验证的假设")
-
-    hypothesis["status"] = verdict
-    hypothesis["verdict_at"] = now_iso()
-
-    if verdict == "rejected":
-        # 不成立则启用下一候选变量，重新进入三日观察；statement 只陈述观察对象，不作因果断言
-        candidate = hypothesis.get("next_candidate") or "behavior"
-        STATE["hypothesis_counter"] += 1
-        STATE["hypothesis"] = {
-            "hypothesis_id": f"hy_{STATE['hypothesis_counter']}",
-            "category": candidate if candidate in ("behavior", "action", "diet", "time") else "behavior",
-            "variable": candidate,
-            "statement": f"继续观察「{BEHAVIOR_LABEL.get(candidate, candidate)}」这一处，暂不作结论",
-            "start_date": today_str(),
-            "day_index": 1,
-            "days_total": 3,
-            "status": "observing",
-            "next_candidate": "action" if candidate != "action" else "time",
-        }
-
-    return ok({"hypothesis": dict(STATE["hypothesis"]), "verdict": verdict}, "裁定已记录")
 
 
 # ---------------------------------------------------------------- 总览
@@ -1426,6 +1427,17 @@ def today(date: str | None = None) -> dict[str, Any]:
         "avatar": avatar_view(),
         "event_count": len([e for e in STATE["events"] if day_of(e["detected_at"]) == day]),
         "pending_tasks": pending_tasks(),
+        # 今天已经做过/略过的动作：刷新页面后建议卡仍能显示正确状态。
+        "resolved_actions": {
+            "done": sorted({
+                t["action_id"] for t in STATE["tasks"]
+                if t["status"] == "done" and day_of(t.get("created_at") or t["due_at"]) == day
+            }),
+            "skipped": sorted({
+                t["action_id"] for t in STATE["tasks"]
+                if t["status"] == "skipped" and day_of(t.get("created_at") or t["due_at"]) == day
+            }),
+        },
         "alert": None,
         "next_action": {
             "label": "看看现在适合做什么",
