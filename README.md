@@ -29,7 +29,7 @@
 四条自我约束：
 
 - **推荐在前**：先给 2–3 个任务选项，由主人决定；推荐接口绝不打开摄像头。
-- **单一变量**：每次收口只改一个变量，同一时刻只保留一个待验证假设。
+- **单一变量**：每次收口只改一个变量，同一时刻只保留一个待验证假设。当前版本不启用多日验证流程，完成照护时保存的是动作级验证线索（`verification_link`）。
 - **可回溯**：形象的好感度变化必须能指回具体事件与任务，不做无来源的养成数值。
 - **画面留在本机**：接口只收行为码、分档、置信度与依据文本，不收视频流。
 
@@ -46,6 +46,8 @@ npm run dev
 ```
 
 打开 <http://localhost:5173>，六个页面均可点击走通主线，数据为内置演示数据并在界面标注「演示数据」。
+
+数据源默认值按构建模式区分：开发默认演示数据，生产构建（`npm run build`）默认连真实接口。`frontend/.env.production` 显式声明了 `VITE_USE_MOCK=false`，`vite.config.ts` 会在打包时断言它存在——忘设环境变量会直接报错，不会静默打包出一份演示数据的产物。
 
 ### 前后端一起跑
 
@@ -96,6 +98,26 @@ DEEPSEEK_VLM_MODEL=       # 留空 = 无视觉，识别走规则；填真正支�
 ```
 
 > **DeepSeek 通道支持两个模型名**：`DEEPSEEK_MODEL` 跑文案与任务编排，`DEEPSEEK_VLM_MODEL` 跑看图识别。官方端点填 `deepseek-flash` 即可（它同时支持文本与图片）；用第三方兼容站时，视觉必须填该站支持的视觉模型，否则会返回 `is not a multimodal model` 并静默降级。`/ai/status` 的 `vision` 字段会如实反映当前是否真的能看图。
+
+### 只用本机基线跑通识别（可选，无需 Key）
+
+不想配任何云端 Key，又想让「观察」页真的由画面产生判定，可以单独起训练好的本地基线：
+
+```bash
+# 终端 1：实验性推理服务，只监听本机，不进安装包
+python scripts/serve_behavior_model.py --model models/behavior-prs3-native/model.pt --port 8010
+```
+
+```bash
+# 终端 2：后端显式打开这条通道
+PAWNEWS_LOCAL_VISION_URL=http://127.0.0.1:8010 uvicorn app.main:app --reload --port 8000
+```
+
+`/ai/status` 会如实标为 `vision_kind=local_baseline`。**能力边界要讲清**：该服务只输出
+`active` / `resting` / `eating_drinking` 三分类概率，只有 `active` 且置信度达到
+`PAWNEWS_LOCAL_VISION_MIN`（默认 0.8）才映射为「活动中」；其余一律返回 `4100` 证据不足，
+不会把休息猜成「活动减少」、也不会把合并类猜成「进食」或「饮水」。服务没起则返回 `4101`。
+独立自测：`cd backend && python test_local_vision.py`（13 项，不需要 torch）。
 
 ### 演示重置
 
@@ -268,7 +290,7 @@ cd frontend && npm run fonts
 ## 已知限制
 
 - 后端使用本机 SQLite 持久化并按账号隔离；当前仍是单机原型，不提供云端多设备同步。
-- 行为识别依赖外部 VLM；未配置 Key 时是规则序列 + 手动 hint，不是真实检测。
+- 行为识别默认依赖外部 VLM；未配置 Key 时是规则序列 + 手动 hint，不是真实检测。可选开启本机基线通道（`PAWNEWS_LOCAL_VISION_URL`），但它只做三分类粗判、仅「活动中」达到阈值才判定，不等于产品级识别能力。
 - 摄像头实景的默认机位是一张静态底图加动效，**只有点「接入本机摄像头」才是真实画面**。
 - 转圈是 4 帧序列帧插值，不是自由视角 3D，快速拖动时能看出帧间过渡。
 - 未做多宠物、家庭组、排行榜与中断惩罚（产品上刻意舍弃，见 [`docs/product.md`](docs/product.md)）。
@@ -280,7 +302,8 @@ cd frontend && npm run fonts
 | [`docs/api.md`](docs/api.md) | 唯一字段契约：接口、枚举、错误码 |
 | [`docs/capture.md`](docs/capture.md) | 取帧层契约：本机摄像头 / RTSP / 大疆的接入方式与降级纪律 |
 | [`docs/desktop.md`](docs/desktop.md) | 桌面壳：为什么加壳、RTSP 配置、ffmpeg 安装、打包与排错 |
-| [`docs/deploy.md`](docs/deploy.md) | 密钥放哪、为何不能进客户端、部署拓扑与上线前的四个洞 |
+| [`docs/deploy.md`](docs/deploy.md) | 密钥放哪、为何不能进客户端、部署拓扑与上线前的洞 |
+| [`docs/deploy-runbook.md`](docs/deploy-runbook.md) | 手机访问为什么需要常开服务器、HTTPS 安全上下文、单进程约束、服务器部署步骤与验收清单 |
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
@@ -295,8 +318,9 @@ cd frontend && npm run fonts
 
 ```bash
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
-cd frontend && npm test          # 25 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 11
-cd frontend && npm run build     # 类型检查 + 生产构建
+cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
+cd frontend && npm test          # 26 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12
+cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```
 
 界面与真实接口的验收脚本需要先启动前后端，再用带调试端口的 Chrome：

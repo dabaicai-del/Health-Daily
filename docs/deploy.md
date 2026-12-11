@@ -99,7 +99,8 @@ PAWNEWS_API_BASE=https://api.你的域名.com npm start
 
 ## 七、上线前必须补的洞
 
-按严重程度排，前四条已经补完：
+按严重程度排，前四条已经补完，后两条已有可执行配置（需在服务器上执行，
+步骤与验收见 [`deploy-runbook.md`](deploy-runbook.md)）：
 
 | 洞 | 状态 | 说明 |
 |---|---|---|
@@ -107,7 +108,7 @@ PAWNEWS_API_BASE=https://api.你的域名.com npm start
 | **`/demo/reset` 无保护** | ✅ 已补 | 需登录，且只重置调用者自己的数据 |
 | **数据不落库** | ✅ 已补 | SQLite（`pawnews.db`），按账号隔离，重启不丢 |
 | **无限流** | ✅ 已补 | `app/ratelimit.py`：进程内固定窗口，登录口按 IP 12 次/分，烧钱接口按用户 40 次/分，其余 300 次/分，超限返回 `4290` + `Retry-After` |
-| **明文 HTTP** | ❌ 上线必须 | 用 Caddy 自动签发，两行配置，见第五节 |
+| **明文 HTTP** | ✅ 配置就绪 | `deploy/Caddyfile` 自动签发 HTTPS，`setup_server.sh` 会 reload Caddy；**必须有一台常开服务器 + 域名才能执行** |
 
 限流阈值都能用环境变量调，演示现场要放宽就临时关掉：
 
@@ -121,10 +122,14 @@ PAWNEWS_API_BASE=https://api.你的域名.com npm start
 
 计入的是「用户」而不是「IP」（未登录才退化为 IP），否则同一出口 NAT 下所有人共用一个桶，课上几十个人一起用会互相挤掉。
 
-另外两个上线前要一起处理的：
+另外两个上线前要一起处理的（已写进 `deploy/env.production.example`，脚本会校验非空；
+本机 `.env.example` 保持演示可用，不动它）：
 
 1. **打开 `PAWNEWS_DISABLE_DEMO_LOGIN=1`**，否则任何人都能一键拿到一个有效账号；
 2. **用环境变量 `PAWNEWS_SECRET` 指定签名密钥**，不要依赖自动生成的 `secret.key`——容器重建后文件会丢，所有旧 token 立即失效。
+
+第五个洞是**单进程**：SQLite + 进程内字典/锁决定了 `uvicorn --workers 1`，
+`deploy/pawnews-api.service` 写死了它，脚本最后会数进程数做断言。
 
 ## 八、几个容易忽略的细节
 

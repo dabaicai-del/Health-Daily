@@ -1,0 +1,31 @@
+# systemd 单元：单进程常驻，崩溃自动拉起。
+# 安装位置 /etc/systemd/system/pawnews-api.service，由 deploy/setup_server.sh 复制。
+#
+# 硬约束：--workers 1。后端是 SQLite + 进程内字典 + 进程内锁，
+# 多进程会让事件序号、限流桶、演示状态各自一份，出现串号与重复结算。
+# 需要扩容时先把状态搬到共享存储，再来谈多 worker。
+
+[Unit]
+Description=PawNews API (single process)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pawnews
+Group=pawnews
+WorkingDirectory=/srv/pawnews/backend
+EnvironmentFile=/etc/pawnews/api.env
+ExecStart=/srv/pawnews/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=3
+
+# 最小权限：只读系统，只放行项目目录（SQLite、secret.key、孵化立绘都落在这里）
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/pawnews
+
+[Install]
+WantedBy=multi-user.target

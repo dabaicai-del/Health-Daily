@@ -302,6 +302,8 @@
 
 `GET /tasks/recommend` → `data: {date, basis, options: Task[]}`。`options` 长度为 2–3，先过滤再排序；本接口绝不打开摄像头。
 
+**口径说明**：页面主线的「今日建议」走 `GET /ai/task-plan` + `POST /ai/task-plan/adopt`（模型从动作库里挑 2–4 件并说明理由，`action_id` 白名单校验，越界整条丢弃）。`/tasks/recommend` 是**确定性预览入口**：不调用模型、不产生副作用，供契约冒烟与离线核对选项顺序使用。前端 `api.recommend()` 保留但不在页面主链调用。两者都遵守「推荐在前、监督在后」，不打开摄像头、不生成动作库以外的 `action_id`，因此不是"文档写了却没做"的死接口。
+
 `POST /tasks/{task_id}/complete` 请求体 `{duration_sec?: number, simulated?: boolean}`。
 
 返回 `data: {task_id, status, affection_delta, points_delta, avatar: AvatarState, verification_link: {category, variable} | null}`。
@@ -379,8 +381,11 @@
 |---|---|---|
 | `active` | string | 当前服务：`ark` / `qwen` / `deepseek` / `demo` |
 | `ark` / `qwen` / `deepseek` | boolean | 对应 Key 是否已配置 |
+| `vision` | boolean | 是否具备任意视觉判定能力（云端 VLM 或本机基线） |
+| `vision_kind` | string | `vlm` / `local_baseline` / `none`，区分「完整画面识别」与「三分类粗判」 |
+| `local_vision` | boolean | 是否已配置本机基线推理服务（`PAWNEWS_LOCAL_VISION_URL`） |
 | `degraded` | boolean | 是否处于规则降级（未配 Key） |
-| `capabilities` | string[] | 已开放能力：`vision_recognize` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
+| `capabilities` | string[] | 已开放能力：`vision_recognize` / `vision_coarse` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
 | `notice` | string | 给前端展示的服务状态说明，不含 Key |
 
 `POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode, persist?: boolean}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），也可用 `frames` 传 1～3 张连续帧。**没有任何画面帧时直接返回 `4100`（`data.reason='no_frame'`），不作判定、不生成事件、不占用事件编号**——「识别这一帧」在没有帧时给不出结论。`persist` 默认 `true`，产品调用会写入事件链；离线评测传 `false` 时不写入今日事件、不推进事件编号。
@@ -394,10 +399,19 @@
     "event": { "...": "与 4.5 DetectedEvent 字段完全一致，ai_generated=true" },
     "degraded": false,
     "provider": "ark",
+    "vision_kind": "vlm",
     "notice": "行为码、置信度与依据文本由视觉语言模型生成，已落入证据链。"
   }
 }
 ```
+
+未配置任何云端 Key、但显式配置了 `PAWNEWS_LOCAL_VISION_URL` 时，改由本机
+`scripts/serve_behavior_model.py` 提供三分类粗判（`vision_kind='local_baseline'`）。
+该服务只输出 `active` / `resting` / `eating_drinking` 及概率，与产品行为码并不对齐：
+**只有 `active` 且置信度达到 `PAWNEWS_LOCAL_VISION_MIN`（默认 0.8）才映射为「活动中」**，
+其余一律 `unknown` → `4100` 证据不足，绝不把休息猜成「活动减少」、把合并类猜成「进食」或「饮水」。
+服务不可达时仍返回 `4101`（`data.vision_kind` 可用于诊断），不会退回规则编造事件。
+画面 dataURL 只在本机环路内传一次，用完即弃、不落库、不写日志。
 
 - `degraded=true` 时 `provider` 为 `demo`、`event.ai_generated=false`，行为与 `POST /events/detect` 一致。
 - 模型判定为 `unknown` 或 `confidence < 0.5` 时返回 `code: 4100`（`data.reason='low_confidence'`），**不生成任务**，复用既有「证据不足」卡片。

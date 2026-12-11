@@ -87,12 +87,14 @@
 | 输入 | 已确认事件、主人手动选择的动作，或异常记录的 `context`（`scene` / `trigger`） |
 | 处理 | 从固定动作库过滤后排序，给出 2–3 个候选项，每项附生成原因与预计时长 |
 | 输出 | `data: {date, basis, options: Task[]}`，`options` 长度为 2–3 |
-| 涉及接口 | `GET /tasks/recommend`、`GET /care-actions`、`GET /anomalies/dictionary` |
+| 涉及接口 | 页面主线 `GET /ai/task-plan` + `POST /ai/task-plan/adopt`；确定性预览 `GET /tasks/recommend`；另有 `GET /care-actions`、`GET /anomalies/dictionary` |
 | 隐私边界 | 推荐接口绝不打开摄像头，也不读取本机画面；不消费主人自述原文，异常输入只接收结构化 `context` |
 
 推荐遵循「推荐在前、监督在后」：先给出可选项，再由主人决定是否执行。每个任务标明 `visibility`（`checkable` 可由画面判定 / `timer_only` 仅计时），使主人预先知道执行结果如何被确认。手动任务 `source_event_id` 为 `null`。
 
 动作来自 `CareAction` 固定库（`category` 为 `hydrate` / `feed` / `play` / `groom` / `litter` / `safety` / `rest`）。库中不存在的 `action_id` 一律丢弃，推荐与确认链路均不得生成新动作。
+
+上表「输出」的 `{date, basis, options}` 是确定性预览入口 `/tasks/recommend` 的结构；页面主线 `/ai/task-plan` 返回 `{items, provider, degraded, notice}`，由主人采纳后经 `/ai/task-plan/adopt` 落成 `Task`。两条链路最终都落到同一个固定动作库，不产生库外动作。
 
 ### ⑥ 任务执行与虚拟形象反馈
 

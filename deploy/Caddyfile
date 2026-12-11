@@ -1,0 +1,26 @@
+# 一个域名同时托管前端静态产物与后端 API，Caddy 自动签发并续期 HTTPS 证书。
+# 上线前把 __PAWNEWS_DOMAIN__ 换成真实域名（deploy/setup_server.sh 会自动替换）。
+# 前端产物由 `cd frontend && npm run build` 生成到 frontend/dist。
+#
+# 为什么前端也走这个域名：getUserMedia 只在 localhost 或「受信任的 HTTPS」下可用，
+# 手机用 http://192.168.x.x:5173 打开时拿不到摄像头权限，不是代码问题。
+
+__PAWNEWS_DOMAIN__ {
+	encode zstd gzip
+
+	# 后端只监听 127.0.0.1:8000，不直接暴露到公网
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle /health {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# 单页应用：刷新 /tasks 等子路径时回落到 index.html
+	handle {
+		root * /srv/pawnews/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
