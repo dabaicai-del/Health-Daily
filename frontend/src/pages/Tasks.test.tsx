@@ -135,6 +135,24 @@ describe('照护页的采纳与处理', () => {
     expect(await screen.findByText('今天已完成')).toBeTruthy()
   })
 
+  it('完成后把验证线索连到具体照护动作', async () => {
+    today.mockResolvedValue(todayData([TASK]))
+    completeTask.mockResolvedValue({
+      task_id: 't-1',
+      status: 'done',
+      affection_delta: 3,
+      points_delta: 10,
+      avatar: {} as never,
+      verification_link: { category: 'action', variable: 'care_feed' },
+    })
+    const user = userEvent.setup()
+    render(<Tasks />)
+
+    await user.click(await screen.findByRole('button', { name: '完成' }))
+
+    expect(await screen.findByText('好感度 +3，积分 +10 · 已记录「按量喂食」的验证线索')).toBeTruthy()
+  })
+
   it('略过一件后显示明天会怎么变，且卡片不再留在待办里', async () => {
     today.mockResolvedValue(todayData([TASK]))
     skipTask.mockResolvedValue({ task_id: 't-1', status: 'skipped', tomorrow_change: '明天仍会提醒' })

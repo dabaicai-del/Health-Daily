@@ -57,14 +57,17 @@ export default function Today() {
   async function handleTask(taskId: string, action: 'complete' | 'skip') {
     setBusyId(taskId)
     try {
+      const task = data?.pending_tasks.find(item => item.task_id === taskId)
       if (action === 'complete') {
         const result = await api.completeTask(taskId)
-        setToast(`好感度 +${result.affection_delta}，积分 +${result.points_delta}`)
+        const clue = result.verification_link && task
+          ? ` · 已记录「${task.label}」的验证线索`
+          : ''
+        setToast(`好感度 +${result.affection_delta}，积分 +${result.points_delta}${clue}`)
       } else {
         const result = await api.skipTask(taskId)
         setToast(result.tomorrow_change)
       }
-      const task = data?.pending_tasks.find(item => item.task_id === taskId)
       if (task) markAction(task.action_id, action === 'complete' ? 'done' : 'skipped')
       await load()
     } catch (error) {

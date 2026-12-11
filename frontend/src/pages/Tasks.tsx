@@ -109,14 +109,19 @@ export default function Tasks() {
     inFlight.current.add(id)
     setBusyId(id)
     try {
+      const task = options.find(item => item.task_id === id)
       if (action === 'complete') {
         const result = await api.completeTask(id)
-        setToast(`好感度 +${result.affection_delta}，积分 +${result.points_delta}`)
+        // 后端返回 verification_link，把「完成」和「这条照护验证了什么」连起来（评审第 5 条）。
+        // 只展示动作库里已有的名称，不生成新结论、不冒充多日验证。
+        const clue = result.verification_link && task
+          ? ` · 已记录「${task.label}」的验证线索`
+          : ''
+        setToast(`好感度 +${result.affection_delta}，积分 +${result.points_delta}${clue}`)
       } else {
         const result = await api.skipTask(id)
         setToast(result.tomorrow_change)
       }
-      const task = options.find(item => item.task_id === id)
       if (task) {
         markAction(task.action_id, action === 'complete' ? 'done' : 'skipped')
         setPlanned(prev => prev.filter(actionId => actionId !== task.action_id))
