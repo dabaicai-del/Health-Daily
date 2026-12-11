@@ -37,10 +37,13 @@ import { MockApiError, mockApi } from './mock'
 
 /* 数据层唯一入口。页面只 import 这里，不直接碰 fetch 或 mock。
 
-   默认走本地演示数据，单跑前端就能走完整条主线；
-   要连真后端，在 frontend/.env.local 写 VITE_USE_MOCK=false。 */
+   数据源默认值按构建模式区分，避免"打包忘设环境变量就静默演示"：
+   · 开发模式（npm run dev）默认本地演示数据，单跑前端也能走完整条主线；
+   · 生产构建默认连真实接口，且 vite.config.ts 会断言必须显式声明；
+   · 任何模式都可用 VITE_USE_MOCK 显式覆盖，dev:api 走已提交的 .env.api。 */
 
-const USE_MOCK = (import.meta.env.VITE_USE_MOCK ?? 'true') !== 'false'
+const RAW_USE_MOCK = import.meta.env.VITE_USE_MOCK as string | undefined
+const USE_MOCK = RAW_USE_MOCK === undefined ? import.meta.env.DEV : RAW_USE_MOCK !== 'false'
 const BASE = '/api/v1'
 
 export class ApiError extends Error {
