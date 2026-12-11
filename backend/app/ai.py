@@ -49,6 +49,15 @@ BEHAVIOR_CODES = (
 )
 ALERT_BEHAVIORS = {"near_hazard", "vomiting"}
 
+# 可选的本机基线视觉通道：scripts/serve_behavior_model.py 只做三分类粗判
+# （active / resting / eating_drinking），与产品的八个行为码并不对齐。
+# 因此只把「活动中」映射为产品行为码，其余两类一律拒识（unknown）：
+# 绝不把 resting 猜成 low_activity、也不把 eating_drinking 猜成 eating 或 drinking，
+# 那等于用模型替主人编造一条不存在的记录。详见 docs/behavior-baseline-2026-12-10.md。
+LOCAL_VISION_ENV = "PAWNEWS_LOCAL_VISION_URL"
+LOCAL_VISION_MIN_ENV = "PAWNEWS_LOCAL_VISION_MIN"
+LOCAL_CLASS_MAP = {"active": "active"}
+
 # 触发降级的诊断类措辞：模型一旦越界谈病因/用药，就不采信它的输出。
 FORBIDDEN_TERMS = ("确诊", "诊断为", "病因是", "处方", "服用", "喂药", "打针", "静脉", "手术")
 
@@ -149,19 +158,39 @@ CARE_USER_TEMPLATE = """宠物档案：{pet}
 
 # ---------------------------------------------------------------- provider 探测
 
+def local_vision_url() -> str:
+    """本机基线推理服务地址；未配置表示这条通道关闭。"""
+    return (os.getenv(LOCAL_VISION_ENV) or "").strip().rstrip("/")
+
+
+def _local_vision_min() -> float:
+    try:
+        value = float(os.getenv(LOCAL_VISION_MIN_ENV, "0.8"))
+    except ValueError:
+        return 0.8
+    return max(0.0, min(1.0, value))
+
+
 def provider_status() -> dict[str, Any]:
     """给前端展示当前 AI 服务状态（不泄露 Key）。"""
     active = _detect_provider()
-    # 视觉能力必须如实反映：DeepSeek 是纯文本端点，配了它也不代表能看图。
-    # 状态接口撒谎，答辩现场一测就穿。
-    vision = bool(_endpoint()[2])
+    # 视觉能力必须如实反映：DeepSeek 是纯文本端点，配了它也不代表能看图；
+    # 本机基线是三分类粗判，也不能冒充完整画面识别。状态接口撒谎，答辩现场一测就穿。
+    vlm_vision = bool(_endpoint()[2])
+    local = bool(local_vision_url())
+    vision = vlm_vision or local
+    vision_kind = "vlm" if vlm_vision else ("local_baseline" if local else "none")
     capabilities = ["care_advice", "anomaly_note", "pet_line", "task_plan"]
-    if vision:
+    if vlm_vision:
         capabilities.insert(0, "vision_recognize")
+    elif local:
+        capabilities.insert(0, "vision_coarse")
 
-    if active == "demo":
+    if active == "demo" and local:
+        notice = "画面识别由本机基线提供三分类粗判，其余能力按演示口径可用"
+    elif active == "demo":
         notice = "行为识别与照护建议可用，判定偏保守（演示口径）"
-    elif vision:
+    elif vlm_vision:
         notice = "画面识别、照护建议与任务建议均可用"
     else:
         notice = "照护建议与任务建议可用；画面识别暂不可用"
@@ -169,6 +198,8 @@ def provider_status() -> dict[str, Any]:
     return {
         "active": active,
         "vision": vision,
+        "vision_kind": vision_kind,
+        "local_vision": local,
         "ark": bool(os.getenv("ARK_API_KEY")),
         "qwen": bool(os.getenv("DASHSCOPE_API_KEY")),
         "deepseek": bool(os.getenv("DEEPSEEK_API_KEY")),
@@ -280,8 +311,63 @@ def _safe_text(value: Any, limit: int) -> str:
 
 # ---------------------------------------------------------------- 能力一：视觉行为识别
 
+def _recognize_local(frames: list[str], species: str, hint: str | None) -> dict[str, Any] | None:
+    """调用本机 serve_behavior_model.py 的三分类粗判，保守映射到产品行为码。
+
+    只取最后一帧（该服务是单帧分类器），dataURL 只在本机环路内传一次，
+    用完即弃、不落库、不写日志，与 VLM 通道的隐私口径一致。
+    返回 None 表示服务不可用，业务层应按 4101 如实告知能力缺失。
+    """
+    url = local_vision_url()
+    if not url or not frames:
+        return None
+    payload = json.dumps({"frame": frames[-1]}).encode("utf-8")
+    request = urllib.request.Request(
+        url + "/predict", data=payload,
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError,
+            ValueError, OSError):
+        return None
+    if not isinstance(body, dict) or body.get("code") != 0:
+        return None
+    data = body.get("data")
+    if not isinstance(data, dict):
+        return None
+    code = str(data.get("behavior_code", ""))
+    try:
+        confidence = float(data.get("confidence", 0))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(confidence):
+        return None
+
+    mapped = LOCAL_CLASS_MAP.get(code)
+    if mapped is None or confidence < _local_vision_min():
+        # 拒识也是结果：让业务层走 4100「证据不足」，而不是给一条编造的行为。
+        return {
+            "behavior_code": "unknown",
+            "confidence": 0.0,
+            "bucket": "watch",
+            "reason": "本地基线只做三分类粗判，本次结果未达到可判定条件",
+            "model": "local_baseline",
+            "hint": hint,
+        }
+    return {
+        "behavior_code": mapped,
+        "confidence": round(min(1.0, confidence), 2),
+        "bucket": "alert" if mapped in ALERT_BEHAVIORS else "watch",
+        "reason": "本地基线对整幅画面给出三分类粗判，判定为活动状态",
+        "model": "local_baseline",
+        "hint": hint,
+    }
+
+
 def recognize_frames(frames: list[str], species: str, hint: str | None = None) -> dict[str, Any] | None:
-    """用 VLM 判定一帧画面里的宠物行为。
+    """用视觉通道判定一帧画面里的宠物行为。
 
     frame: 本机抓帧产生的 dataURL（可为 None，表示本次没有可用画面）。
     返回结构化结果，或 None 表示降级（业务层应回退到固定规则）。
@@ -289,11 +375,12 @@ def recognize_frames(frames: list[str], species: str, hint: str | None = None) -
     None 的触发条件：未配 Key / 无画面 / 调用异常 / 输出不合法 / 命中诊断措辞。
     """
     frames = [frame for frame in frames[:3] if isinstance(frame, str) and frame]
-    if _detect_provider() == "demo" or not frames:
+    if not frames:
         return None
-    if not _endpoint()[2]:
-        # 当前 provider 没有视觉模型（如 DeepSeek 文本端点），直接交给规则识别
-        return None
+    if _detect_provider() == "demo" or not _endpoint()[2]:
+        # 仅在「没有云端视觉能力」时尝试本机基线。云端调用超时/解析失败不会
+        # 悄悄降级成本地粗判，否则一次失败会被包装成"识别成功"。
+        return _recognize_local(frames, species, hint)
 
     image_parts: list[dict[str, Any]] = []
     for index, frame in enumerate(frames, 1):

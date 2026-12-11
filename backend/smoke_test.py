@@ -118,7 +118,7 @@ def main() -> int:
           f"{preview_before} → {preview_after}")
 
     ai_status = call(base, "/ai/status")["data"]
-    if ai_status.get("degraded"):
+    if ai_status.get("degraded") and not ai_status.get("local_vision"):
         # 有画面但没有可用模型，要明确说能力缺失，不能让人对着「稍后再试」一直重试
         one_px = (
             "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsL"
@@ -132,7 +132,7 @@ def main() -> int:
         check("能力缺失时不写入事件",
               len(call(base, "/events/today")["data"]["items"]) == preview_before)
     else:
-        print("  （已配置视觉模型，跳过无模型分支的断言）")
+        print("  （已配置视觉模型或本机基线，跳过无模型分支的断言）")
 
     print("== 2. 业务日期按 UTC+8 归日 ==")
     today = call(base, "/events/today")

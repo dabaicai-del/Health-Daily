@@ -781,9 +781,11 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
             return fail(
                 4101,
                 "当前没有可用的视觉模型，暂时无法识别画面；可以先在「观察」页用模拟事件走一遍流程，或在「记录」页手动记一条。",
-                {"reason": "vision_unavailable", "degraded": True},
+                {"reason": "vision_unavailable", "degraded": True,
+                 "vision_kind": status.get("vision_kind", "none")},
             )
-        return fail(4101, "当前无法完成画面识别，请稍后重试", {"reason": "vision_unavailable"})
+        return fail(4101, "当前无法完成画面识别，请稍后重试",
+                    {"reason": "vision_unavailable", "vision_kind": status.get("vision_kind", "none")})
 
     behavior = result["behavior_code"]
     confidence = result["confidence"]
@@ -807,11 +809,18 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         persist=persist,
         source=source,
     )
+    status = ai.provider_status()
+    local_baseline = result.get("model") == "local_baseline"
     return ok({
         "event": event,
         "degraded": False,
-        "provider": ai.provider_status()["active"],
-        "notice": f"视觉模型已依据 {len(input_frames)} 帧画面给出行为、置信度与依据。" + ("事件已保存。" if persist else "本次为观察预览。"),
+        "provider": status["active"],
+        "vision_kind": status["vision_kind"],
+        "notice": (
+            "本机基线已依据画面给出三分类粗判，仅保留达到判定条件的结果。"
+            if local_baseline else
+            f"视觉模型已依据 {len(input_frames)} 帧画面给出行为、置信度与依据。"
+        ) + ("事件已保存。" if persist else "本次为观察预览。"),
     })
 
 
