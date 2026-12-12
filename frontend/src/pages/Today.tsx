@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { CareAdvice, DetectedEvent, PetLine, TodayData, TomorrowAdjustment } from '../api/types'
 import { AvatarSprite, type AvatarSkin } from '../components/AvatarSprite'
+import { AvatarStage3D } from '../components/AvatarStage3D'
 import { LiveCamera } from '../components/LiveCamera'
 import { Privacy, Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
@@ -147,13 +148,18 @@ export default function Today() {
           )}
         </div>
         <figure className="cover-stage">
-          <AvatarSprite
-            state={avatar.state}
-            species={data.pet.species}
-            decorations={avatar.decorations}
-            skin={customSkin}
-            size={260}
-          />
+          {customSkin || avatar.decorations.length > 0 ? (
+            // 专属皮肤与装扮只存在于骨架贴图上，这时回退，避免"换装扮没反应"
+            <AvatarSprite
+              state={avatar.state}
+              species={data.pet.species}
+              decorations={avatar.decorations}
+              skin={customSkin}
+              size={260}
+            />
+          ) : (
+            <AvatarStage3D state={avatar.state} species={data.pet.species} size={260} />
+          )}
           <figcaption className="fig-caption">FIG. 01 — 它的形象</figcaption>
         </figure>
       </section>

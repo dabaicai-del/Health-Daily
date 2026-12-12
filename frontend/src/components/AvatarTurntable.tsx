@@ -38,6 +38,26 @@ export const TURNTABLE_SKINS: Record<string, TurntableSkin> = {
       '/avatars/rig/turntable-dog-back.webp',
     ],
   },
+  /* 3D 渲染立绘：同一只角色的正/侧/背三视图，毛绒质感与体积感接近实拍玩具。
+     与上面的手绘立绘并存，旧皮肤保留，出问题可直接切回。 */
+  cat3d: {
+    id: 'cat3d',
+    label: '橘猫 · 3D',
+    frames: [
+      '/avatars/rig/stage3d-cat-front.webp',
+      '/avatars/rig/stage3d-cat-side.webp',
+      '/avatars/rig/stage3d-cat-back.webp',
+    ],
+  },
+  dog3d: {
+    id: 'dog3d',
+    label: '柯基 · 3D',
+    frames: [
+      '/avatars/rig/stage3d-dog-front.webp',
+      '/avatars/rig/stage3d-dog-side.webp',
+      '/avatars/rig/stage3d-dog-back.webp',
+    ],
+  },
 }
 
 const FADE = 0.42 // 每个 90° 区间的最后 42% 做交叉淡化

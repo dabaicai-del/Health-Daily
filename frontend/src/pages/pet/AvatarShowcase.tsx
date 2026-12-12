@@ -4,6 +4,7 @@ import { AvatarArt, POSE_LABELS, type Pose } from '../../components/Common'
 import { AvatarRig } from '../../components/AvatarRig'
 import { AvatarSprite, type AvatarSkin } from '../../components/AvatarSprite'
 import { AvatarTurntable } from '../../components/AvatarTurntable'
+import { AvatarStage3D } from '../../components/AvatarStage3D'
 import { COATS, resolveCoat } from '../../components/coats'
 
 /** 动作预览：让主人直接切换六种骨骼状态，验证每个关节独立运动 */
@@ -37,7 +38,7 @@ type Props = {
 export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecoration, onSelectCoat }: Props) {
   const [previewPose, setPreviewPose] = useState<Pose | undefined>(undefined)
   const [previewMotion, setPreviewMotion] = useState<AvatarStateCode | undefined>(undefined)
-  const [renderMode, setRenderMode] = useState<'sprite' | 'turntable' | 'rig' | 'art'>('sprite')
+  const [renderMode, setRenderMode] = useState<'stage3d' | 'sprite' | 'turntable' | 'rig' | 'art'>('stage3d')
 
   /** 花色选中后立刻可见：内置贴图没有的花色切到矢量骨骼，避免“点了没反应”。 */
   function chooseCoat(styleId: string) {
@@ -53,16 +54,22 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
       <div className="card avatar-card">
         <div className="chips" style={{ marginBottom: 10 }}>
           <button
+            className={`chip${renderMode === 'stage3d' ? ' active' : ''}`}
+            onClick={() => { setRenderMode('stage3d'); setPreviewPose(undefined) }}
+          >
+            3D 立绘（推荐）
+          </button>
+          <button
             className={`chip${renderMode === 'sprite' ? ' active' : ''}`}
             onClick={() => { setRenderMode('sprite'); setPreviewPose(undefined) }}
           >
-            卡通立绘（推荐）
+            卡通立绘
           </button>
           <button
             className={`chip${renderMode === 'turntable' ? ' active' : ''}`}
             onClick={() => { setRenderMode('turntable'); setPreviewPose(undefined) }}
           >
-            可转圈
+            3D 转圈
           </button>
           <button
             className={`chip${renderMode === 'rig' ? ' active' : ''}`}
@@ -94,7 +101,13 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             )}
           </div>
         )}
-        {renderMode === 'sprite' ? (
+        {renderMode === 'stage3d' ? (
+          <AvatarStage3D
+            state={previewMotion ?? avatar.state}
+            species={pet.species}
+            size={272}
+          />
+        ) : renderMode === 'sprite' ? (
           <AvatarSprite
             state={previewMotion ?? avatar.state}
             species={pet.species}
@@ -103,7 +116,7 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
             size={240}
           />
         ) : renderMode === 'turntable' ? (
-          <AvatarTurntable size={240} skin={pet.species === 'dog' ? 'dog' : 'cat'} />
+          <AvatarTurntable size={252} skin={pet.species === 'dog' ? 'dog3d' : 'cat3d'} />
         ) : renderMode === 'rig' ? (
           <AvatarRig
             state={previewMotion ?? avatar.state}
@@ -122,16 +135,20 @@ export function AvatarShowcase({ pet, avatar, customSkin, hatched, onToggleDecor
           />
         )}
         <div className="avatar-meta">
-          <div className="avatar-state">{avatar.state_label}</div>
+          <div className="avatar-state">
+            {previewMotion ? MOTIONS.find((m) => m.value === previewMotion)?.label + '中' : avatar.state_label}
+          </div>
           <div className="avatar-numbers">
             <span>好感度 {avatar.affection}</span>
             <span>积分 {avatar.points}</span>
           </div>
           <div className="hint">
-            {renderMode === 'sprite'
+            {renderMode === 'stage3d'
+              ? '3D 渲染立绘：六种状态各一张离线渲染图（安静 / 进食 / 休息 / 玩耍 / 警觉 / 需要关注），切换时淡入。想看转身请切「3D 转圈」；装扮叠加仍请切到「卡通立绘」。'
+              : renderMode === 'sprite'
               ? '查看宠物的不同姿态。'
               : renderMode === 'turntable'
-                ? '可转圈形象：正面 / 侧身 / 背面三张同源立绘做序列帧，拖拽或自动旋转可 360° 环视。换帧处做了压窄与淡化衔接，读起来是同一只在转身，而不是几张图轮播。'
+                ? '3D 转圈：正面 / 侧身 / 背面是同一只角色的三视图，按 15° 插值转身，拖拽或自动旋转可 360° 环视。'
                 : renderMode === 'rig'
                 ? '矢量骨骼：头、尾、耳、眼、舌各自独立运动。可用下方的花色品种切换配色。'
                 : previewPose
