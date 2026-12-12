@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>avatar3d render stage</title>
+<style>
+  html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; overflow: hidden; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+// 渲染失败时把原因留在 window.__error，供 build.mjs 读出来，避免只看到"页面没就绪"
+window.addEventListener('error', (e) => { window.__error = String(e.message || e.error || 'error') })
+window.addEventListener('unhandledrejection', (e) => { window.__error = String(e.reason || 'rejection') })
+import * as THREE from 'three'
+
+/* 离线 3D 形象渲染舞台。
+   一次加载，按 window.__avatar3d.pose(species, state, angleDeg) 切换姿态，
+   由 scripts/avatar3d/build.mjs 通过 CDP 逐帧截图，再压成 WebP 给前端播放。
+
+   为什么不用运行时 Three.js：包体与首次渲染成本都不划算；离线渲染成序列帧后，
+   前端只要换图，旧浏览器与低端手机也不会掉帧。 */
+
+const SIZE = 1024
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(1)
+renderer.setSize(SIZE, SIZE)
+renderer.setClearAlpha(0)
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.06
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+document.body.appendChild(renderer.domElement)
+
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60)
+camera.position.set(0, 1.66, 6.35)
+camera.lookAt(0, 1.14, 0)
+
+/* ---------------- 灯光：暖主光 + 冷补光 + 背后轮廓光 ----------------
+   轮廓光是"3D 感"的关键：没有它，圆润曲面会在背景里糊成一片。
+   地面不投实体阴影（透明背景 + ShadowMaterial 会在边缘出彩噪），
+   接触感交给下面那张径向渐变贴片。 */
+const key = new THREE.DirectionalLight(0xfff2e2, 2.1)
+key.position.set(2.4, 4.2, 3.4)
+scene.add(key)
+
+const fill = new THREE.DirectionalLight(0xd6e6ff, 0.68)
+fill.position.set(-3.4, 2.0, 2.6)
+scene.add(fill)
+
+const rim = new THREE.DirectionalLight(0xffd6a8, 1.9)
+rim.position.set(-1.0, 2.8, -4.4)
+scene.add(rim)
+
+const hemi = new THREE.HemisphereLight(0xfff6ec, 0xc2b3a0, 0.7)
+scene.add(hemi)
+
+/* ---------------- 柔和接触阴影：三层同心椭圆叠出渐隐，不用纹理 ----------------
+   早期用 CanvasTexture 做径向渐变，在透明背景 + ACES 色调映射下边缘会出现彩色噪点；
+   纯色多层叠加没有这个问题，体积也更小。 */
+/* 地面阴影交给前端 CSS：渲染帧保持纯净，缩放/换背景时不会带一块黑色椭圆。 */
+
+/* ---------------- 材质 ---------------- */
+function furBump() {
+  const s = 128
+  const c = document.createElement('canvas')
+  c.width = c.height = s
+  const ctx = c.getContext('2d')
+  const img = ctx.createImageData(s, s)
+  for (let i = 0; i < s * s; i += 1) {
+    const v = 96 + Math.random() * 112
+    img.data[i * 4] = v
+    img.data[i * 4 + 1] = v
+    img.data[i * 4 + 2] = v
+    img.data[i * 4 + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(4, 4)
+  return tex
+}
+const BUMP = furBump()
+
+function furMat(color, sheenColor = '#fff2dd', roughness = 0.94) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness,
+    metalness: 0,
+    sheen: 0.9,
+    sheenColor: new THREE.Color(sheenColor),
+    sheenRoughness: 0.42,
+    bumpMap: BUMP,
+    bumpScale: 0.055,
+  })
+}
+
+function eyeMat(color, roughness = 0.16) {
+  return new THREE.MeshPhysicalMaterial({
+    color, roughness, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05,
+  })
+}
+
+/* ---------------- 构造工具 ---------------- */
+function ellipsoid(mat, sx, sy, sz, x, y, z, seg = 56) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg, Math.max(24, Math.round(seg * 0.7))), mat)
+  m.scale.set(sx, sy, sz)
+  m.position.set(x, y, z)
+  return m
+}
+
+function capsule(mat, radius, len, x, y, z, rot = [0, 0, 0]) {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, len, 10, 24), mat)
+  m.position.set(x, y, z)
+  m.rotation.set(...rot)
+  return m
+}
+
+function tube(mat, points, radius, tubular = 48, radialSeg = 12) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, radius, radialSeg, false), mat)
+}
+
+/** 圆角三角耳：平面形状挤出厚度，带倒角，避免侧看只剩一片纸 */
+function earGeometry(width, height, depth = 0.07, round = 0.35) {
+  const s = new THREE.Shape()
+  s.moveTo(0, height)
+  s.quadraticCurveTo(width * 0.72, height * round, width, 0)
+  s.quadraticCurveTo(0, -height * 0.1, -width, 0)
+  s.quadraticCurveTo(-width * 0.72, height * round, 0, height)
+  return new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelSize: 0.028,
+    bevelThickness: 0.028,
+    bevelSegments: 3,
+    curveSegments: 20,
+  })
+}
+
+function shadeAll(group) {
+  group.traverse((o) => {
+    if (o.isMesh) { o.castShadow = false; o.receiveShadow = false }
+  })
+  return group
+}
+
+const COLORS = {
+  cat: {
+    fur: '#f0a862', furDeep: '#dc9146', belly: '#fff6e8', mark: '#c9782f',
+    ear: '#f2b6ae', iris: '#cf9830', pupil: '#231a12', nose: '#e0928c', paw: '#f7e0d2',
+  },
+  dog: {
+    fur: '#e0a463', furDeep: '#c78948', belly: '#fff7ea', mark: '#b87936',
+    ear: '#c98d55', iris: '#b57f38', pupil: '#231a12', nose: '#332a28', paw: '#f8e7d4',
+  },
+}
+
+/* ---------------- 五官（猫狗共用，尺寸随物种微调） ---------------- */
+function addFace(head, mats, opts) {
+  const { eyeR = 1, muzzle = 1, snoutZ = 0.5, eyeZ = 0.5, noseY = 0, iris } = opts
+  // 嘴套：小、扁，只占脸下半部中间，不能盖住鼻子
+  head.add(ellipsoid(mats.belly, 0.2 * muzzle, 0.125 * muzzle, 0.115 * muzzle, 0, -0.155, snoutZ * 0.94))
+
+  // 眼：眼球压扁贴脸，虹膜占比大、瞳孔小、两点高光
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Group()
+    eye.position.set(sx * 0.245 * eyeR, 0.045, eyeZ)
+    head.add(eye)
+    eye.add(ellipsoid(mats.eyeWhite, 0.108, 0.118, 0.045, 0, 0, 0))
+    eye.add(ellipsoid(eyeMat(iris), 0.098, 0.106, 0.04, 0, -0.004, 0.02, 40))
+    eye.add(ellipsoid(mats.pupil, 0.04, 0.05, 0.028, 0, -0.004, 0.042, 32))
+    eye.add(ellipsoid(mats.glint, 0.024, 0.026, 0.012, sx * -0.031, 0.04, 0.058, 20))
+    eye.add(ellipsoid(mats.glint, 0.011, 0.012, 0.008, sx * 0.023, -0.03, 0.058, 18))
+  }
+
+  // 鼻：向下的粉色小三角，压在嘴套上缘；下面接 ω 形嘴
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.055, 3), mats.nose)
+  nose.position.set(0, -0.085 + noseY, snoutZ * 1.17)
+  nose.rotation.set(Math.PI, 0, Math.PI)
+  head.add(nose)
+
+  const mouthZ = snoutZ * 1.12
+  head.add(tube(mats.mouth, [[0, -0.1 + noseY, mouthZ], [0, -0.132 + noseY, mouthZ - 0.012]], 0.006, 8, 8))
+  head.add(tube(mats.mouth, [[0, -0.132 + noseY, mouthZ - 0.012], [-0.07, -0.118 + noseY, mouthZ - 0.03]], 0.0055, 8, 8))
+  head.add(tube(mats.mouth, [[0, -0.132 + noseY, mouthZ - 0.012], [0.07, -0.118 + noseY, mouthZ - 0.03]], 0.0055, 8, 8))
+}
+
+/* ---------------- 猫：坐姿、圆角尖耳、长尾上卷 ---------------- */
+function buildCat(mats, state) {
+  const g = new THREE.Group()
+  const sleepy = state === 'sleeping'
+  const alert = state === 'alert' || state === 'abnormal'
+  const eating = state === 'eating'
+  const playing = state === 'playing'
+
+  // 梨形身体：臀宽、胸窄，中间用脖子过渡，消除头身台阶
+  const hip = ellipsoid(mats.fur, 0.58, 0.46, 0.52, 0, 0.42, -0.06)
+  const chest = ellipsoid(mats.fur, 0.44, 0.46, 0.43, 0, 0.88, -0.02)
+  g.add(hip, chest)
+  g.add(capsule(mats.fur, 0.29, 0.2, 0, 1.24, -0.02))
+  g.add(ellipsoid(mats.belly, 0.245, 0.3, 0.17, 0, 0.78, 0.27))
+
+  // 后腿：外轮廓 + 脚掌
+  for (const sx of [-1, 1]) {
+    g.add(ellipsoid(mats.fur, 0.25, 0.3, 0.3, sx * 0.4, 0.3, -0.06))
+    g.add(ellipsoid(mats.paw, 0.135, 0.08, 0.2, sx * 0.4, 0.09, 0.2))
+  }
+  // 前腿：细长直立，往前放一点，正面不再被身体吃掉
+  for (const sx of [-1, 1]) {
+    g.add(capsule(mats.fur, 0.092, 0.22, sx * 0.27, 0.36, 0.34, [0.07, 0, 0]))
+    g.add(ellipsoid(mats.paw, 0.115, 0.07, 0.165, sx * 0.27, 0.085, 0.5))
+  }
+
+  // 头
+  const head = new THREE.Group()
+  head.position.set(0, eating ? 1.5 : sleepy ? 1.5 : 1.74, eating ? 0.2 : 0.03)
+  head.rotation.x = eating ? 0.45 : sleepy ? 0.2 : 0
+  head.rotation.z = playing ? -0.12 : 0
+  g.add(head)
+  head.add(ellipsoid(mats.fur, 0.62, 0.56, 0.58, 0, 0, 0))
+  // 腮：两团软肉，让脸变宽变圆
+  head.add(ellipsoid(mats.fur, 0.19, 0.15, 0.17, -0.35, -0.03, 0.32))
+  head.add(ellipsoid(mats.fur, 0.19, 0.15, 0.17, 0.35, -0.03, 0.32))
+
+  // 耳：外耳毛色 + 内耳粉色，侧面有厚度；再往头顶内侧收一点
+  const earTilt = alert ? 0.02 : sleepy ? 0.3 : 0.12
+  for (const sx of [-1, 1]) {
+    const outer = new THREE.Mesh(earGeometry(0.195, 0.42, 0.075), mats.fur)
+    outer.position.set(sx * 0.27, 0.39, -0.04)
+    outer.rotation.set(0.12, sx * 0.26, sx * (0.22 + earTilt))
+    head.add(outer)
+    const inner = new THREE.Mesh(earGeometry(0.142, 0.325, 0.03), mats.ear)
+    inner.position.set(sx * 0.272, 0.395, 0.02)
+    inner.rotation.copy(outer.rotation)
+    head.add(inner)
+  }
+
+  addFace(head, mats, { iris: mats.iris, eyeZ: 0.5, snoutZ: 0.48, noseY: 0, eyeR: 1 })
+  // 胡须：三根，细、半透
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i += 1) {
+      head.add(tube(mats.whisker, [
+        [sx * 0.17, -0.16 - i * 0.028, 0.47],
+        [sx * 0.34, -0.15 - i * 0.04, 0.42],
+        [sx * 0.5, -0.12 - i * 0.045, 0.32],
+      ], 0.0042, 8, 6))
+    }
+  }
+
+  // 尾巴：从臀后向上翘、尖端向前卷，侧面看是尾巴不是手臂
+  const tailPts = sleepy
+    ? [[0, 0.4, -0.5], [0.3, 0.26, -0.52], [0.52, 0.2, -0.12], [0.46, 0.16, 0.3]]
+    : playing
+      ? [[0, 0.5, -0.5], [0.32, 0.9, -0.62], [0.56, 1.34, -0.5], [0.5, 1.56, -0.16]]
+      : [[0, 0.46, -0.5], [0.28, 0.78, -0.62], [0.5, 1.12, -0.56], [0.55, 1.36, -0.32], [0.46, 1.42, -0.06]]
+  g.add(tube(mats.fur, tailPts, 0.082, 56, 14))
+  const tip = tailPts[tailPts.length - 1]
+  const tailTip = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.2, 20), mats.furDeep)
+  tailTip.position.set(tip[0], tip[1] + 0.02, tip[2])
+  tailTip.rotation.set(0.5, 0, 0.2)
+  g.add(tailTip)
+
+  return shadeAll(g)
+}
+
+/* ---------------- 狗：柯基，立耳、长身、短腿、圆臀短尾 ---------------- */
+function buildDog(mats, state) {
+  const g = new THREE.Group()
+  const sleepy = state === 'sleeping'
+  const alert = state === 'alert' || state === 'abnormal'
+  const eating = state === 'eating'
+  const playing = state === 'playing'
+
+  const body = ellipsoid(mats.fur, 0.62, 0.5, 0.54, 0, 0.6, -0.1)
+  const rump = ellipsoid(mats.fur, 0.46, 0.42, 0.42, 0, 0.5, -0.44)
+  const chest = ellipsoid(mats.fur, 0.5, 0.46, 0.46, 0, 0.94, 0.08)
+  g.add(body, rump, chest)
+  g.add(capsule(mats.fur, 0.28, 0.16, 0, 1.22, 0.04))
+  g.add(ellipsoid(mats.belly, 0.3, 0.32, 0.2, 0, 0.78, 0.36))
+
+  // 短腿
+  for (const sx of [-1, 1]) {
+    g.add(capsule(mats.fur, 0.125, 0.12, sx * 0.3, 0.28, 0.3, [0.04, 0, 0]))
+    g.add(ellipsoid(mats.paw, 0.14, 0.08, 0.17, sx * 0.3, 0.1, 0.42))
+    g.add(capsule(mats.fur, 0.135, 0.12, sx * 0.34, 0.28, -0.34, [0.04, 0, 0]))
+    g.add(ellipsoid(mats.paw, 0.14, 0.08, 0.16, sx * 0.34, 0.1, -0.2))
+  }
+
+  const head = new THREE.Group()
+  head.position.set(0, eating ? 1.38 : sleepy ? 1.4 : 1.62, eating ? 0.22 : 0.06)
+  head.rotation.x = eating ? 0.5 : sleepy ? 0.2 : 0
+  head.rotation.z = playing ? -0.13 : 0
+  g.add(head)
+  head.add(ellipsoid(mats.fur, 0.56, 0.5, 0.52, 0, 0, 0))
+  // 柯基的宽腮
+  head.add(ellipsoid(mats.fur, 0.18, 0.15, 0.17, -0.34, -0.11, 0.3))
+  head.add(ellipsoid(mats.fur, 0.18, 0.15, 0.17, 0.34, -0.11, 0.3))
+
+  // 立耳：大三角，耳尖略外翻
+  const earTilt = alert ? 0.02 : sleepy ? 0.42 : 0.16
+  for (const sx of [-1, 1]) {
+    const outer = new THREE.Mesh(earGeometry(0.235, 0.5, 0.08), mats.fur)
+    outer.position.set(sx * 0.3, 0.36, -0.1)
+    outer.rotation.set(0.1, sx * 0.36, sx * (0.22 + earTilt))
+    head.add(outer)
+    const inner = new THREE.Mesh(earGeometry(0.17, 0.38, 0.03), mats.ear)
+    inner.position.set(sx * 0.302, 0.365, -0.03)
+    inner.rotation.copy(outer.rotation)
+    head.add(inner)
+  }
+
+  addFace(head, mats, { iris: mats.iris, eyeZ: 0.46, snoutZ: 0.5, noseY: -0.02, eyeR: 0.94, muzzle: 1.25 })
+  // 狗鼻比猫更方更大
+  head.add(ellipsoid(mats.mark, 0.075, 0.055, 0.05, 0, -0.05, 0.6, 28))
+
+  // 短尾：小圆球，贴近臀部
+  g.add(ellipsoid(mats.fur, 0.16, 0.15, 0.13, 0, 0.58, -0.82, 32))
+  g.add(ellipsoid(mats.belly, 0.1, 0.095, 0.08, 0, 0.64, -0.9, 24))
+
+  return shadeAll(g)
+}
+
+/* ---------------- 姿态切换 ---------------- */
+const MATS = {}
+for (const [species, c] of Object.entries(COLORS)) {
+  MATS[species] = {
+    fur: furMat(c.fur, '#fff0d6'),
+    furDeep: furMat(c.furDeep, '#ffe0b8'),
+    belly: furMat(c.belly, '#ffffff', 0.96),
+    mark: furMat(c.mark, '#ffdcae'),
+    ear: furMat(c.ear, '#ffd9d4', 0.95),
+    iris: eyeMat(c.iris, 0.2),
+    pupil: eyeMat(c.pupil, 0.1),
+    eyeWhite: eyeMat('#fdf7ee', 0.42),
+    glint: eyeMat('#ffffff', 0.06),
+    nose: eyeMat(c.nose, 0.28),
+    paw: furMat(c.paw, '#ffffff', 0.96),
+    mouth: new THREE.MeshBasicMaterial({ color: '#7d4a2b' }),
+    whisker: new THREE.MeshBasicMaterial({ color: '#fffaf2', transparent: true, opacity: 0.75 }),
+  }
+}
+
+const root = new THREE.Group()
+scene.add(root)
+let current = null
+
+function pose(species, state, angleDeg) {
+  if (current) {
+    root.remove(current)
+    current.traverse((o) => { if (o.geometry) o.geometry.dispose() })
+  }
+  current = species === 'dog' ? buildDog(MATS.dog, state) : buildCat(MATS.cat, state)
+  root.add(current)
+  root.rotation.y = THREE.MathUtils.degToRad(angleDeg)
+  root.position.y = state === 'sleeping' ? -0.1 : 0
+  renderer.render(scene, camera)
+}
+
+window.__avatar3d = { pose, ready: true }
+window.__ready = true
+pose('cat', 'idle', 0)
+</script>
+</body>
+</html>

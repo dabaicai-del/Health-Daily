@@ -101,7 +101,7 @@ def remove_bg(img: Image.Image, tol: float = 26.0, fringe: int = 3) -> Image.Ima
     return out
 
 
-def align(img: Image.Image, target_h: int = TARGET_H, scale: float = 1.0) -> Image.Image:
+def align(img: Image.Image, target_h: int = TARGET_H, scale: float = 1.0, baseline: int = BASELINE) -> Image.Image:
     """按 alpha 包围盒缩放并钉住「底边 + 水平中心」。"""
     bbox = img.getbbox()
     if not bbox:
@@ -110,7 +110,7 @@ def align(img: Image.Image, target_h: int = TARGET_H, scale: float = 1.0) -> Ima
     s = (target_h / body.height) * scale
     body = body.resize((max(1, int(body.width * s)), max(1, int(body.height * s))), Image.LANCZOS)
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    canvas.alpha_composite(body, (CENTER_X - body.width // 2, BASELINE - body.height))
+    canvas.alpha_composite(body, (CENTER_X - body.width // 2, baseline - body.height))
     return canvas
 
 
@@ -124,6 +124,8 @@ def main() -> int:
     ap.add_argument("--scale-side", type=float, default=1.0, help="侧视缩放微调")
     ap.add_argument("--scale-back", type=float, default=1.0, help="背视缩放微调")
     ap.add_argument("--tol", type=float, default=26.0, help="背景色容差")
+    ap.add_argument("--target-h", type=int, default=TARGET_H, help="主体目标高度（像素）")
+    ap.add_argument("--baseline", type=int, default=BASELINE, help="底边对齐的 y 坐标")
     args = ap.parse_args()
 
     prefix = args.out_prefix or f"turntable-{args.name}"
@@ -137,14 +139,14 @@ def main() -> int:
         if not src.exists():
             print(f"错误：找不到 {src}", file=sys.stderr)
             return 1
-        frame = align(remove_bg(Image.open(src), tol=args.tol), scale=scale)
+        frame = align(remove_bg(Image.open(src), tol=args.tol), target_h=args.target_h, scale=scale, baseline=args.baseline)
         path = RIG_DIR / f"{prefix}-{label}.png"
         frame.save(path)
         box = frame.getbbox()
         print(f"已生成 {path.name}  bbox={box}")
 
     # 自检：三帧叠到棋盘格上看是否有残底（有底会显示为整片方框）
-    print("对齐检查：三帧主体高度均为 %dpx，底边 y=%d，中心 x=%d" % (TARGET_H, BASELINE, CENTER_X))
+    print("对齐检查：三帧主体高度均为 %dpx，底边 y=%d，中心 x=%d" % (args.target_h, args.baseline, CENTER_X))
     return 0
 
 
