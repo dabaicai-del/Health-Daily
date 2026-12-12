@@ -10,7 +10,7 @@ const path = ['today', 'home', 'root', ''].includes(lastSegment) ? '/' : '/' + l
 const [out = 'shot.png', width = '390', height = '844'] = process.argv.slice(3)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const targets = await (await fetch('http://127.0.0.1:9222/json/list')).json()
+const targets = await (await fetch('http://127.0.0.1:8811/json/list')).json()
 const page = targets.find((t) => t.type === 'page')
 if (!page) throw new Error('没有可用的页面目标')
 

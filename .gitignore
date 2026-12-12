@@ -25,6 +25,7 @@ data/behavior/processed/
 data/behavior/splits*/
 models/
 runs/behavior/
+runs/avatar3d/
 venv/
 *.egg-info/
 .pytest_cache/

@@ -15,7 +15,7 @@ const path = ['root', 'home', 'today', ''].includes(lastSegment) ? '/' : '/' + l
 const [width = '1440', height = '900'] = process.argv.slice(3)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const targets = await (await fetch('http://127.0.0.1:9222/json/list')).json()
+const targets = await (await fetch('http://127.0.0.1:8811/json/list')).json()
 const page = targets.find((t) => t.type === 'page')
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 await new Promise((resolve, reject) => {

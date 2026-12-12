@@ -31,7 +31,7 @@ const VIEWPORTS = [
   { name: 'phone', width: 390, height: 844 },
 ]
 
-const CDP_PORT = 9222
+const CDP_PORT = 8811
 
 async function listTargets() {
   const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)

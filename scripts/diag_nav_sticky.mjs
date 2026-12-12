@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 const [out = 'runs/behavior/diag/nav-stuck.png', width = '1440', height = '900', theme = ''] = process.argv.slice(2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const targets = await (await fetch('http://127.0.0.1:9222/json/list')).json()
+const targets = await (await fetch('http://127.0.0.1:8811/json/list')).json()
 const page = targets.find((t) => t.type === 'page')
 if (!page) throw new Error('没有可用的页面目标')
 

@@ -2,7 +2,7 @@
    用法：node scripts/measure_camera_frame.mjs
 */
 
-const CDP_PORT = 9222
+const CDP_PORT = 8811
 const BASE = 'http://127.0.0.1:5173'
 
 const VIEWPORTS = [

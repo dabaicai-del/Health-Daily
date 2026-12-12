@@ -133,7 +133,7 @@ PAWNEWS_LOCAL_VISION_URL=http://127.0.0.1:8010 uvicorn app.main:app --reload --p
 │   ├── src/pages/pet/            宠物页拆出的四个区块组件
 │   ├── src/components/           形象、监控、公共组件
 │   ├── src/styles/theme.css      设计变量与全局样式
-│   └── public/avatars/           立绘、三层切片、转圈帧
+│   └── public/avatars/           立绘、三层切片、转圈帧、stage3d/ 六态 3D 图
 ├── backend/                      Python + FastAPI（SQLite 持久化 + JWT 鉴权）
 │   ├── app/main.py               全部接口
 │   ├── app/ai.py                 统一 AI 网关：方舟 / 百炼 / DeepSeek / 演示降级
@@ -145,8 +145,9 @@ PAWNEWS_LOCAL_VISION_URL=http://127.0.0.1:8010 uvicorn app.main:app --reload --p
 │   └── lib/ffmpeg.js             RTSP 拉流、切帧、自动重连
 ├── scripts/
 │   ├── make_avatar.py            立绘 → 去背 → 三层骨骼切片
-│   ├── make_turntable.py         三角度对齐 → 转圈序列帧
-│   └── preview_rig.py            尾巴根部自检三连帧
+│   ├── make_turntable.py         三角度/六态对齐 → 统一比例尺画布
+│   ├── preview_rig.py            尾巴根部自检三连帧
+│   └── avatar3d/                 离线 3D 渲染：Chrome + Three.js 逐帧出图 → WebP
 ├── docs/                         接口契约、产品、流程、设计规范、命名、协作手册
 └── CONTRIBUTING.md               协作规范与验收标准
 ```
@@ -197,17 +198,38 @@ python scripts/optimize_avatar_assets.py
 
 自检：`python scripts/preview_rig.py pokemon-cat --origin 72,62 --angles=-18,0,18` 输出尾巴摆动三连帧，肉眼看根部有没有断。
 
-### 三、转圈是序列帧，不是 3D
+### 三、形象是预渲染的 3D 图，不是运行时 3D
 
-宠物页有「可转圈」模式：正面 / 侧身 / 背面三张同源立绘做序列帧，按住拖动转身、松手带惯性继续转。
+宠物页有两套展示：**3D 立绘**（六态：安静 / 进食 / 休息 / 玩耍 / 警觉 / 需要关注）与 **3D 转圈**（正 / 侧 / 背三视图，15° 插值）。内置猫狗各一套，走同一条管线：透明底渲染图 → 按 alpha 包围盒对齐 → WebP → 前端播放。
 
-这不是真 3D。真 3D 要 image-to-3D 出 glTF 再上 Three.js，画风会从手绘立绘掉到塑料模型；序列帧复用同一角色的多角度立绘，画风与骨架形象完全一致，零渲染开销。让眼睛相信「是同一个物体在转」，靠三点：
+资产有两条来源，前端只认文件、不关心出处：
+
+1. **图像生成的 3D 渲染立绘**（当前内置的橘猫与柯基）：三视图与六态分别生成，靠同一张正面图做参考保持角色一致，再统一比例尺。
+2. **几何体离线渲染**（`scripts/avatar3d/`）：Chrome headless + Three.js 摆出球/胶囊/挤出的耳朵，逐角度截图。它可复现、无素材版权问题，任意角度都成立，作为兜底与后续迭代基础。
+
+**为什么不做运行时 Three.js**：包体要多 600KB 引擎与模型，低端机首次渲染会掉帧，而序列帧只是换图。让眼睛相信「是同一个物体在转」，靠三点：
 
 1. **重心一致**：三帧按 alpha 包围盒统一高度、底边对齐、水平居中。不统一就会忽大忽小、上下跳。
 2. **换帧不硬切**：每个 90° 区间最后 42% 交叉淡化，换帧瞬间再做 3% 横向压窄——真实物体转到接近侧棱时投影会变窄，这一下压窄刚好掩盖两帧轮廓差。
 3. **阴影跟着走**：转身时重心左右微移，地面阴影同步位移。
 
 背面帧必须是**真背视**。拿一张「侧后方」当背面，转到 180° 仍会露出眼睛，转身立刻露馅。
+
+**六态要共用一把尺子**：AI 生成时每张构图不同，躺下的猫在画面里可能和坐着的一样高；只按包围盒统一高度会把「趴着」放大成「站着」。`scripts/avatar3d/pack_states.py` 以 idle 高度为基准，按状态给缩放系数，切换时不会突然变大变小。
+
+重新生成内置形象：
+
+```bash
+# A. 几何体版：逐角度/逐状态出 PNG（需要本机 Chrome，默认端口 8811）
+node scripts/avatar3d/build.mjs --species all --angles 24
+
+# B. 把任意来源的立绘对齐成转圈三帧或六态，再压成 WebP
+python scripts/make_turntable.py cat --front f.png --side s.png --back b.png \
+    --out-prefix stage3d-cat --target-h 900 --baseline 1012
+python scripts/avatar3d/pack_states.py
+```
+
+注意：本机 Windows 把 9160–9859 整段保留给 Hyper-V，Chrome 绑不上 9222，脚本统一改用 **8811**；换机器时可用 `AVATAR_CDP_PORT` 覆盖。
 
 ### 四、字体是本地的子集，不是整套分片
 
@@ -292,7 +314,7 @@ cd frontend && npm run fonts
 - 后端使用本机 SQLite 持久化并按账号隔离；当前仍是单机原型，不提供云端多设备同步。
 - 行为识别默认依赖外部 VLM；未配置 Key 时是规则序列 + 手动 hint，不是真实检测。可选开启本机基线通道（`PAWNEWS_LOCAL_VISION_URL`），但它只做三分类粗判、仅「活动中」达到阈值才判定，不等于产品级识别能力。
 - 摄像头实景的默认机位是一张静态底图加动效，**只有点「接入本机摄像头」才是真实画面**。
-- 转圈是 4 帧序列帧插值，不是自由视角 3D，快速拖动时能看出帧间过渡。
+- 形象是预渲染序列帧：转圈为 3 张三视图按 15° 插值，快速拖动时能看出帧间过渡；六态是静态图 + 轻微呼吸/弹跳，不是骨骼动画。装扮只在「卡通立绘」模式叠加，3D 立绘暂不支持装扮。
 - 未做多宠物、家庭组、排行榜与中断惩罚（产品上刻意舍弃，见 [`docs/product.md`](docs/product.md)）。
 
 ## 文档
@@ -327,7 +349,7 @@ cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_
 
 ```bash
 # 1. 起一个带调试端口的无头浏览器
-chrome --headless=new --remote-debugging-port=9222 --user-data-dir=/tmp/cdp about:blank
+chrome --headless=new --remote-debugging-port=8811 --user-data-dir=/tmp/cdp about:blank
 
 # 2. 1440/768/390 三档 × 六页，量横向溢出、导航遮挡（含首屏是否被横切）、控制台错误、失败请求与正文对比度
 node scripts/audit_pages.mjs --base http://127.0.0.1:5173
