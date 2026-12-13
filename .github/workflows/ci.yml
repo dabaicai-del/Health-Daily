@@ -76,3 +76,6 @@ jobs:
           node-version: "20"
       # 真实拉流那一段依赖 ffmpeg，runner 没有时会自动跳过（见 test_probe.mjs 注释）
       - run: node desktop/test_probe.mjs
+      # 预览鉴权：token 签发/过期/篡改 + 真实 HTTP 打预览口（不需要 ffmpeg）
+      - run: node desktop/test_media_auth.mjs
+      - run: node desktop/test_preview_auth.mjs

@@ -66,6 +66,12 @@ cp sources.example.json sources.json
 
 编辑 `sources.json`（已在 `.gitignore` 里，含密码不会入库）：
 
+> **凭据是明文存的，这一点必须说清楚。** `sources.json` 里的 RTSP 密码（以及 URL 里的
+> 账号密码）以明文保存。代码在 `lib/sources.js` 里试过 `chmod 0600`，但**这是空操作**——
+> Windows 上 chmod 不改变 ACL，文件仍然只有当前用户可读（因为它在 `%APPDATA%` 下），
+> 但没有真正的加密。威胁模型是"同一台电脑上的其他账号"和"文件被误传"，不是"磁盘被拿走"。
+> 不要把它放进版本库，不要截图时带上完整 URL（界面显示的是 `maskUrl()` 掩码后的地址）。
+
 ```json
 {
   "sources": [

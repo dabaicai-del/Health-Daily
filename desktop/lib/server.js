@@ -117,8 +117,16 @@ function proxyApi(req, res, apiBase) {
  * @param {string} options.distDir 前端构建产物目录
  * @param {string} options.apiBase 后端地址，默认 http://127.0.0.1:8000
  * @param {{ open(id: string, res: import('node:http').ServerResponse): boolean }} options.previews MJPEG 预览注册表
+ * @param {string} [options.host] 绑定地址，默认只绑回环
+ * @param {{ verify(id: string, token: string): boolean } | null} [options.mediaAuth] 预览鉴权
  */
-function createAppServer({ distDir, apiBase = 'http://127.0.0.1:8000', previews }) {
+function createAppServer({
+  distDir,
+  apiBase = 'http://127.0.0.1:8000',
+  previews,
+  host = '127.0.0.1',
+  mediaAuth = null,
+}) {
   const root = path.resolve(distDir)
   const indexPath = path.join(root, 'index.html')
 
@@ -132,6 +140,19 @@ function createAppServer({ distDir, apiBase = 'http://127.0.0.1:8000', previews 
     const previewMatch = /^\/preview\/([^/?#]+)/.exec(url)
     if (previewMatch) {
       const id = decodeURIComponent(previewMatch[1])
+      /* 预览通道等于"把摄像头画面交给请求方"。绑回环时只有本机能连，
+         一旦绑到局域网就必须验签 —— 否则同一个 Wi-Fi 下谁都能看。 */
+      if (mediaAuth) {
+        const parsed = new URL(url, 'http://127.0.0.1')
+        const token = parsed.searchParams.get('token') || req.headers['x-media-token'] || ''
+        if (!mediaAuth.verify(id, token)) {
+          return sendJson(res, 403, {
+            code: 4030,
+            message: '预览地址已失效，请回到应用里重新打开画面',
+            data: null,
+          })
+        }
+      }
       if (previews && previews.open(id, res)) return
       return sendJson(res, 404, { code: 4040, message: '预览通道未打开', data: null })
     }
@@ -150,11 +171,12 @@ function createAppServer({ distDir, apiBase = 'http://127.0.0.1:8000', previews 
 
   return new Promise((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(0, host, () => {
       const { port } = server.address()
       resolve({
         port,
-        url: `http://127.0.0.1:${port}/`,
+        host,
+        url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/`,
         server,
         close: () => new Promise((done) => server.close(() => done())),
       })

@@ -16,6 +16,8 @@ const http = require('node:http')
 const { spawn } = require('node:child_process')
 
 const { createAppServer } = require('./lib/server')
+const { createMediaAuth } = require('./lib/media_auth')
+const os = require('node:os')
 const { RtspPool } = require('./lib/ffmpeg')
 const { SourceRegistry } = require('./lib/sources')
 const { probeUrl } = require('./lib/probe')
@@ -40,6 +42,41 @@ const PACKAGED_BACKEND = app.isPackaged
     )
   : ''
 const API_BASE = process.env.PAWNEWS_API_BASE || 'http://127.0.0.1:8000'
+
+/* ---------------------------------------------------------------- 预览服务的可见范围
+
+   默认只绑回环：`/preview/:id` 会把摄像头画面交给请求方，绑到局域网等于对同网段公开。
+   手机要看的场景必须显式设 `PAWNEWS_MEDIA_HOST`，此时预览地址一律带 10 分钟有效的
+   签名 token（见 lib/media_auth.js）。找不到局域网地址时**仍退回只绑本机**，
+   而不是绑了 0.0.0.0 却给前端一个连不上的地址。
+*/
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
+
+function firstLanAddress() {
+  const faces = os.networkInterfaces()
+  for (const name of Object.keys(faces)) {
+    for (const item of faces[name] || []) {
+      if (item.family === 'IPv4' && !item.internal) return item.address
+    }
+  }
+  return null
+}
+
+function resolveMediaHost(raw) {
+  const wanted = String(raw || '').trim()
+  if (!wanted || LOOPBACK_HOSTS.has(wanted)) return { host: '127.0.0.1', lan: false }
+  if (wanted === '0.0.0.0' || wanted === 'lan') {
+    const address = firstLanAddress()
+    if (!address) return { host: '127.0.0.1', lan: false, note: '没找到局域网地址，仍只绑定本机' }
+    return { host: '0.0.0.0', lan: true, address }
+  }
+  return { host: wanted, lan: !LOOPBACK_HOSTS.has(wanted), address: wanted }
+}
+
+const MEDIA = resolveMediaHost(process.env.PAWNEWS_MEDIA_HOST)
+const MEDIA_HOST = MEDIA.host
+// 进程级密钥：重启后旧预览地址全部失效，不需要额外的吊销表
+const MEDIA_AUTH = createMediaAuth()
 // 调试壳本身时用它指向 npm run dev，改前端仍享受热更新
 const DEV_URL = process.env.PAWNEWS_DEV_URL || ''
 
@@ -245,7 +282,7 @@ function registerIpc() {
       if (options && options.preview) {
         return ok({
           type: 'url',
-          url: `http://127.0.0.1:${appServer.port}/preview/${encodeURIComponent(id)}`,
+          url: previewUrl(id),
           deviceLabel: source.label || id,
         })
       }
@@ -394,6 +431,13 @@ function createWindow() {
   })
 }
 
+/** 预览地址：局域网模式下用本机局域网 IP，并带上 10 分钟有效的签名 token。 */
+function previewUrl(id) {
+  const host = MEDIA.lan && MEDIA.address ? MEDIA.address : '127.0.0.1'
+  const token = MEDIA_AUTH.sign(id)
+  return `http://${host}:${appServer.port}/preview/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`
+}
+
 /** 把窗口拉到前台。托盘点击、通知点击、第二个实例都走这里，行为必须一致。 */
 function focusWindow() {
   if (!win) {
@@ -472,8 +516,17 @@ async function bootstrap() {
   registry.ensureFile()
   log(`[ffmpeg] ${pool.available ? pool.ffmpegPath : '未找到（网络摄像头不可用）'}`)
 
-  appServer = await createAppServer({ distDir: DIST_DIR, apiBase: API_BASE, previews: pool })
+  appServer = await createAppServer({
+    distDir: DIST_DIR,
+    apiBase: API_BASE,
+    previews: pool,
+    host: MEDIA_HOST,
+    mediaAuth: MEDIA_AUTH,
+  })
   log(`[server] http://127.0.0.1:${appServer.port} → ${DIST_DIR}`)
+  log(MEDIA.lan
+    ? `[media] 局域网 http://${MEDIA.address}:${appServer.port}（预览需 token，10 分钟有效）`
+    : '[media] 只绑定 127.0.0.1，仅本机可预览')
 
   registerIpc()
   // 首启动给用户一份可编辑的配置模板（含各家 Key 的填法），不然装完不知道去哪配

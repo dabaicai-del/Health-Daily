@@ -215,11 +215,51 @@ interface NativeCaptureBridge {
 3. **编码交给 URL**：密码里的 `@ : / #` 必须百分号编码，手拼必错，而错了只会报
    "连接失败"。实现在 `frontend/src/capture/rtsp.ts`，有 10 项单测。
 
-### 10.4 自己验一遍
+### 10.4 手机能不能看（默认不能，是刻意的）
+
+预览接口 `/preview/:id` 会把摄像头画面交给请求方，所以桌面版**默认只绑 `127.0.0.1`**：
+同一 Wi-Fi 下的手机访问这个地址，访问到的是手机自己。
+
+要开也可以，两步：
 
 ```powershell
-cd frontend && npm test          # 44 项，含 LiveCamera 8 项与 rtsp 地址 10 项
-node desktop/test_probe.mjs      # 8 组：stderr 归类 + 真实拉流失败路径
+$env:PAWNEWS_MEDIA_HOST='lan'   # 也可以写 0.0.0.0 或具体网卡 IP
+npm start
 ```
 
-真机验证仍需一台支持 RTSP 的摄像头（或旧手机推流），链路见第六节。
+启动日志会打印 `[media] 局域网 http://<你的IP>:<端口>（预览需 token，10 分钟有效）`。
+
+- 预览地址带 `exp.mac` 形式的签名 token（`lib/media_auth.js`，HMAC，进程级密钥）：
+  过期后返回 `403 / 4030`，回应用里重开画面即可。**不靠"地址猜不到"**。
+- token 绑定预览 id：拿 A 摄像头的 token 访问 B 会 403。
+- 找不到局域网地址时**退回只绑本机**，不会绑了 `0.0.0.0` 却给前端一个连不上的地址。
+
+三条必须说清的限制：
+
+1. **同网段、无加密**。这是 HTTP，仅限同一 Wi-Fi 下演示，不要在公司网络或公网开。
+2. **HTTPS 页面配 HTTP 预览会被当混合内容拦掉**。所以"公网域名 HTTPS 页面 + 本机 HTTP
+   预览"这条路不通；要么整页走局域网 HTTP，要么给预览也配 TLS（本版没做）。
+3. **手机自己拍画面仍需要 HTTPS 安全上下文**（见 [`deploy-runbook.md`](deploy-runbook.md)）；
+   但看 MJPEG 预览是 `<img>` 拉流，不需要摄像头权限。
+
+### 10.5 自己验一遍
+
+```powershell
+cd frontend && npm test              # 59 项
+node desktop/test_probe.mjs          # 9 组：stderr 归类 + 真实拉流失败路径
+node desktop/test_media_auth.mjs     # 9 组：签发 / 过期边界 / 篡改 / 跨进程密钥
+node desktop/test_preview_auth.mjs   # 5 组：起真实 HTTP 服务打预览口，验证 403/404 分流
+```
+
+本轮实测记录（本机 `172.16.63.163`，绑 `0.0.0.0` 后从局域网 IP 访问）：
+
+| 请求 | 结果 |
+|---|---|
+| `GET /preview/cam1`（无 token） | `403` + `4030` |
+| `GET /preview/cam1?token=…`（有效） | `404` + `4040`（鉴权已过，只是没有开的预览） |
+| `GET /index.html` | `200` |
+
+**未验证**：从另一台手机上打开整页。本机到本机走局域网 IP 只能证明"绑定与鉴权是对的"，
+证明不了手机浏览器行为。真机验证仍需一台手机 + 同网段。
+
+真机验证还需一台支持 RTSP 的摄像头（或旧手机推流），链路见第六节。
