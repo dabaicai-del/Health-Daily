@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta id="theme-color" name="theme-color" content="#f2ede2" />
     <link id="app-icon" rel="icon" href="data:," />
+    <!-- 移动端「添加到主屏幕」：不需要应用商店，也不需要 Android SDK。
+         注意必须 HTTPS（或 localhost）才有安装入口；HTTP 下浏览器只当普通网页。 -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/pwa-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="爪讯" />
     <title>照护手记 · 宠物远程照护助手</title>
     <script>
       // 首屏上色：在样式加载前定好深浅，避免刷新时闪一下白

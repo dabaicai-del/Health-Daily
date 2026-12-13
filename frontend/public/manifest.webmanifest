@@ -1,0 +1,17 @@
+{
+  "name": "爪讯 · 照护手记",
+  "short_name": "爪讯",
+  "description": "宠物远程照护助手：看画面、读事件、做照护任务",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2ede2",
+  "theme_color": "#1c332b",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/pwa-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
