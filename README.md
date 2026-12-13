@@ -329,6 +329,7 @@ cd frontend && npm run fonts
 | [`docs/product.md`](docs/product.md) | 问题来源、产品主张、闭环、差异化、舍弃项 |
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
+| [`docs/eval-protocol.md`](docs/eval-protocol.md) | 行为评测规程：指标口径、半小时复现命令、八类覆盖表与当前实测数字 |
 | [`docs/behavior-resolution-and-crop-2026-12-10.md`](docs/behavior-resolution-and-crop-2026-12-10.md) | 分辨率与主体裁剪对照：五组实验，以及「先检测再分类」为何被否掉 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
@@ -385,6 +386,25 @@ python scripts/prepare_behavior_frames.py data/behavior/splits-prs/train.csv dat
 python scripts/crop_behavior_frames.py --source data/behavior/processed/prs3-native \
   --output data/behavior/processed/prs3-native-crop --size 224 --margin 0.12
 ```
+
+行为评测（统一口径，产出逐类 P/R/F1、拒识率、覆盖表；数字全部来自 `metrics.json`）：
+
+```powershell
+python scripts/test_eval_core.py     # 29 项口径单测，不需要 torch
+
+python scripts/evaluate_behaviors.py edge `
+  --data data/behavior/processed/prs3-native/test `
+  --model models/behavior-prs3-native/model.pt `
+  --out runs/behavior/eval/pred-edge-prs3.csv
+
+python scripts/evaluate_behaviors.py report `
+  --series "端侧本机模型=runs/behavior/eval/pred-edge-prs3.csv" `
+  --labels active eating_drinking resting --sweep 0.5 0.6 0.7 0.8 `
+  --out-dir runs/behavior/eval/prs3-3class
+```
+
+口径与结果见 [`docs/eval-protocol.md`](docs/eval-protocol.md)。**八类里只有 `active` 与 `eating` 有实测数字，
+其余五类在覆盖表里明确写「未覆盖」，不写 0。**
 
 ## License
 
