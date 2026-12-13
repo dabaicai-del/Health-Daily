@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS events (
     reviewed     INTEGER DEFAULT 0,
     corrected_behavior TEXT,
     payload      TEXT NOT NULL,
+    position     INTEGER DEFAULT 0,
     PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_events_time ON events(user_id, detected_at DESC);
@@ -75,6 +76,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TEXT,
     source_event_id TEXT,
     payload    TEXT NOT NULL,
+    position   INTEGER DEFAULT 0,
     PRIMARY KEY (user_id, task_id)
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(user_id, status);
@@ -135,6 +137,15 @@ def connection() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with _LOCK, connection() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """老库补列。SQLite 的 CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段。"""
+    for table in ("events", "tasks"):
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if "position" not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN position INTEGER DEFAULT 0")
 
 
 def _now() -> str:
@@ -185,6 +196,10 @@ def ensure_user(user_name: str, nickname: str) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- 状态
 
+#: 这三样的事实存在表里，不再进 JSON 大字段。JSON 只留 UI 状态（形象、宠物、计数、设置）。
+DERIVED_KEYS = ("events", "tasks", "observations")
+
+
 def get_state(user_id: str) -> dict[str, Any] | None:
     with _LOCK, connection() as conn:
         row = conn.execute(
@@ -196,11 +211,35 @@ def get_state(user_id: str) -> dict[str, Any] | None:
         value = json.loads(row["payload"])
     except json.JSONDecodeError:
         return None
-    return value if isinstance(value, dict) else None
+    if not isinstance(value, dict):
+        return None
+    return _with_derived(user_id, value)
 
 
-def put_state(user_id: str, payload: dict[str, Any]) -> None:
-    blob = json.dumps(payload, ensure_ascii=False)
+def _with_derived(user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """把表里的事实合并回内存状态。
+
+    新版 JSON 里**没有** `events`/`tasks`/`observations` 这三个键；老库的 JSON 里还带着。
+    所以"键不存在"才是"该从表里读"，而不是"数组为空" —— 空数组是合法的业务状态
+    （新账号、刚重置），拿它去猜会读到上一次的残留。
+    """
+    if "events" not in payload:
+        payload["events"] = load_events(user_id)
+    if "tasks" not in payload:
+        payload["tasks"] = load_tasks(user_id)
+    if "observations" not in payload:
+        payload["observations"] = load_observations(user_id)
+    return payload
+
+
+def put_state(user_id: str, payload: dict[str, Any], *, strip_derived: bool = True) -> None:
+    """写 JSON。默认剥掉三个大字段 —— 它们已经进表了。
+
+    `strip_derived=False` 是**保险**：表写入失败时仍把全量写进 JSON，
+    宁可暂时冗余，也不能因为一次磁盘抖动把用户的事件丢掉。
+    """
+    data = {k: v for k, v in payload.items() if k not in DERIVED_KEYS} if strip_derived else payload
+    blob = json.dumps(data, ensure_ascii=False)
     with _LOCK, connection() as conn:
         conn.execute(
             "INSERT INTO user_state (user_id, payload, updated_at) VALUES (?, ?, ?)"
@@ -210,19 +249,66 @@ def put_state(user_id: str, payload: dict[str, Any]) -> None:
         )
 
 
+def load_events(user_id: str) -> list[dict[str, Any]]:
+    """按内存里的顺序还原事件（position 就是同步时的列表下标）。"""
+    return _load_positions(user_id, "events")
+
+
+def load_tasks(user_id: str) -> list[dict[str, Any]]:
+    return _load_positions(user_id, "tasks")
+
+
+def _load_positions(user_id: str, table: str) -> list[dict[str, Any]]:
+    with _LOCK, connection() as conn:
+        rows = conn.execute(
+            f"SELECT payload FROM {table} WHERE user_id = ? ORDER BY position ASC, rowid ASC",
+            (user_id,),
+        ).fetchall()
+    return [_maybe_json(row["payload"]) for row in rows]
+
+
+def load_observations(user_id: str) -> list[dict[str, Any]]:
+    with _LOCK, connection() as conn:
+        rows = conn.execute(
+            "SELECT at, behavior, confidence, source, reason FROM observations"
+            " WHERE user_id = ? ORDER BY at ASC",
+            (user_id,),
+        ).fetchall()
+    return [
+        {
+            "at": row["at"],
+            "behavior": row["behavior"],
+            "confidence": row["confidence"],
+            "source": row["source"],
+            "reason": row["reason"],
+        }
+        for row in rows
+    ]
+
+
+def _maybe_json(value: str) -> dict[str, Any]:
+    try:
+        parsed = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 # ---------------------------------------------------------------- 查询镜像
 
 def _blob(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def sync_derived(user_id: str, state: dict[str, Any]) -> None:
-    """把事件 / 任务 / 观测镜像进查询表。
+def sync_derived(user_id: str, state: dict[str, Any]) -> bool:
+    """把事件 / 任务 / 观测**落成事实**（JSON 里已经不再保存它们）。
 
-    事件与任务**整表替换**（数量小、幂等、不用维护更新钩子）；观测只补新行，
-    以 `MAX(at)` 为水位，兼容"状态里只留最近 10000 条"的裁剪。
+    事件与任务**整表替换**（数量小、幂等、不用维护更新钩子），`position` 保留内存里的顺序
+    —— 事件是新的在前、任务是插入序，重启后必须一致。观测只补新行，以 `MAX(at)` 为水位，
+    兼容"状态里只留最近 10000 条"的裁剪。
 
-    这里出问题不能把请求打挂：镜像失败最多是报表少一行，接口挂了才是事故。
+    返回值表示"是否完整写成功"：调用方据此决定要不要从 JSON 里剥掉这三个字段。
+    失败时**不能剥**，否则数据就真丢了。
     """
     try:
         with _LOCK, connection() as conn:
@@ -230,16 +316,16 @@ def sync_derived(user_id: str, state: dict[str, Any]) -> None:
             conn.execute("DELETE FROM events WHERE user_id = ?", (user_id,))
             conn.executemany(
                 "INSERT INTO events (user_id, event_id, behavior_code, bucket, confidence, source,"
-                " ai_generated, simulated, detected_at, reviewed, corrected_behavior, payload)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " ai_generated, simulated, detected_at, reviewed, corrected_behavior, payload, position)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 [
                     (
                         user_id, e["event_id"], e.get("behavior_code") or "unknown", e.get("bucket"),
                         e.get("confidence"), e.get("source"), int(bool(e.get("ai_generated"))),
                         int(bool(e.get("simulated"))), e.get("detected_at") or "", int(bool(e.get("reviewed"))),
-                        e.get("corrected_behavior"), _blob(e),
+                        e.get("corrected_behavior"), _blob(e), index,
                     )
-                    for e in events
+                    for index, e in enumerate(events)
                 ],
             )
 
@@ -247,13 +333,13 @@ def sync_derived(user_id: str, state: dict[str, Any]) -> None:
             conn.execute("DELETE FROM tasks WHERE user_id = ?", (user_id,))
             conn.executemany(
                 "INSERT INTO tasks (user_id, task_id, action_id, status, due_at, created_at,"
-                " source_event_id, payload) VALUES (?,?,?,?,?,?,?,?)",
+                " source_event_id, payload, position) VALUES (?,?,?,?,?,?,?,?,?)",
                 [
                     (
                         user_id, t["task_id"], t.get("action_id") or "", t.get("status") or "pending",
-                        t.get("due_at"), t.get("created_at"), t.get("source_event_id"), _blob(t),
+                        t.get("due_at"), t.get("created_at"), t.get("source_event_id"), _blob(t), index,
                     )
-                    for t in tasks
+                    for index, t in enumerate(tasks)
                 ],
             )
 
@@ -275,8 +361,10 @@ def sync_derived(user_id: str, state: dict[str, Any]) -> None:
                             for o in fresh
                         ],
                     )
+        return True
     except sqlite3.Error as error:  # pragma: no cover - 只在磁盘异常时触发
-        print(f"[store] 镜像同步失败（{error}），业务状态不受影响")
+        print(f"[store] 事实表写入失败（{error}），本次退回把全量写进 JSON")
+        return False
 
 
 def record_product_event(user_id: str, name: str, detail: dict[str, Any] | None = None,
@@ -361,6 +449,7 @@ class StateBinder:
             payload = get_state(user_id)
             if payload is None:
                 payload = self._factory()
+                # 新用户：表里还没有事实，JSON 里保留空数组即可（_with_derived 只在缺键时读表）
                 put_state(user_id, payload)
             self._state.clear()
             self._state.update(payload)
@@ -368,10 +457,12 @@ class StateBinder:
 
     def persist(self) -> None:
         with _LOCK:
-            if self._user:
-                # 先写 JSON（唯一事实），再刷查询镜像；镜像失败不回滚业务数据
-                put_state(self._user, self._state)
-                sync_derived(self._user, self._state)
+            if not self._user:
+                return
+            # 顺序很重要：先把事实写进表，写成功了才允许从 JSON 里剥掉那三个字段。
+            # 反过来一旦表写失败，用户的事件就只剩内存里一份。
+            synced = sync_derived(self._user, self._state)
+            put_state(self._user, self._state, strip_derived=synced)
 
     def reset(self) -> None:
         """把当前用户恢复到初始状态（答辩现场的「重置演示数据」）。"""
@@ -381,5 +472,6 @@ class StateBinder:
             fresh = self._factory()
             self._state.clear()
             self._state.update(fresh)
-            put_state(self._user, fresh)
-            sync_derived(self._user, fresh)
+            # 重置要把表里的事实一起清掉，否则下次读取会把"上一场"的事件捞回来
+            synced = sync_derived(self._user, fresh)
+            put_state(self._user, fresh, strip_derived=synced)

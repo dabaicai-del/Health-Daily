@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -156,7 +157,90 @@ class ProductEvents(MirrorBase):
         self.assertEqual(store.count_product_events("u_a", ["app_open"])["app_open"], 1)
 
 
-class BinderPersist(unittest.TestCase):
+class JsonSlim(unittest.TestCase):
+    """JSON 只剩 UI 状态：事件/任务/观测搬进表，且重启后能原样读回来。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._original = store.db_path
+        store.db_path = lambda: Path(self._tmp.name) / "slim.db"
+        store.init_db()
+        self.user = "u_slim"
+
+    def tearDown(self):
+        store.db_path = self._original
+        self._tmp.cleanup()
+
+    def _payload(self) -> dict:
+        with store.connection() as conn:
+            row = conn.execute(
+                "SELECT payload FROM user_state WHERE user_id = ?", (self.user,)
+            ).fetchone()
+        return json.loads(row["payload"])
+
+    def _bind(self, data: dict) -> store.StateBinder:
+        """注意顺序：activate 会用 factory 重置字典内容，所以要**先绑再写**。"""
+        binder = store.StateBinder(data, lambda: make_state())
+        binder.activate(self.user)
+        return binder
+
+    def test_persist_strips_heavy_arrays_from_json(self):
+        data: dict = {}
+        binder = self._bind(data)
+        data["events"].append({"event_id": "ev_1", "behavior_code": "eating",
+                               "detected_at": "2026-12-13T10:00:00Z"})
+        data["tasks"].append({"task_id": "tk_1", "action_id": "care_feed", "status": "pending"})
+        data["observations"].append({"at": "2026-12-13T10:00:00Z", "behavior": "eating", "confidence": 0.9})
+        data["avatar"] = {"state": "idle"}
+        binder.persist()
+
+        payload = self._payload()
+        for key in ("events", "tasks", "observations"):
+            self.assertNotIn(key, payload)
+        # UI 状态还在
+        self.assertEqual(payload["avatar"]["state"], "idle")
+        with store.connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) c FROM events").fetchone()["c"], 1)
+
+    def test_reload_restores_same_order(self):
+        data: dict = {}
+        binder = self._bind(data)
+        for event_id, at in (("ev_3", "10:02"), ("ev_2", "10:01"), ("ev_1", "10:00")):
+            data["events"].append({"event_id": event_id, "detected_at": f"2026-12-13T{at}:00Z"})
+        data["tasks"].extend([{"task_id": "tk_a"}, {"task_id": "tk_b"}])
+        binder.persist()
+
+        reloaded: dict = {}
+        store.StateBinder(reloaded, lambda: make_state()).activate(self.user)
+        self.assertEqual([e["event_id"] for e in reloaded["events"]], ["ev_3", "ev_2", "ev_1"])
+        self.assertEqual([t["task_id"] for t in reloaded["tasks"]], ["tk_a", "tk_b"])
+
+    def test_legacy_json_with_arrays_is_read_then_migrated(self):
+        """老库：JSON 里还带着数组、表是空的。第一次读以 JSON 为准，写回后搬进表。"""
+        legacy = {
+            "events": [{"event_id": "ev_old", "detected_at": "2026-12-12T10:00:00Z"}],
+            "tasks": [],
+            "observations": [],
+            "avatar": {"state": "idle"},
+        }
+        store.put_state(self.user, legacy, strip_derived=False)
+
+        loaded = store.get_state(self.user)
+        self.assertEqual([e["event_id"] for e in loaded["events"]], ["ev_old"])
+
+        binder = store.StateBinder({}, lambda: make_state())
+        binder.activate(self.user)
+        binder.persist()
+
+        self.assertNotIn("events", self._payload())
+        with store.connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) c FROM events").fetchone()["c"], 1)
+
+    def test_failed_sync_keeps_full_json(self):
+        """表写失败时必须退回全量 JSON，否则用户的事件就真丢了。"""
+        state = make_state(events=[{"event_id": "ev_1", "detected_at": "2026-12-13T10:00:00Z"}])
+        store.put_state(self.user, state, strip_derived=False)
+        self.assertIn("events", self._payload())
     def test_persist_writes_both_layers(self):
         with tempfile.TemporaryDirectory() as tmp:
             original = store.db_path
