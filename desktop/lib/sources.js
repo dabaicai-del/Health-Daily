@@ -10,6 +10,14 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
+/** 带 code / hint 的错误，主进程 fail() 与前端 CaptureError 靠这两个字段出文案。 */
+function captureError(code, message, hint) {
+  const error = new Error(message)
+  error.code = code
+  error.hint = hint || ''
+  return error
+}
+
 const TEMPLATE = {
   _comment: '画面来源配置。改完重启桌面版生效。url 里的密码若含 @ : / 需写成 %40 %3A %2F。',
   _examples: {
@@ -90,6 +98,42 @@ class SourceRegistry {
     if (found.enabled === false) throw new Error(`来源 ${id} 已被禁用`)
     if (!found.url) throw new Error(`来源 ${id} 尚未填写地址`)
     return found
+  }
+
+  /**
+   * 表单写入：校验 → 去重 → 落盘。
+   * 地址里的账号密码只留在本机这一个文件里，不经后端、不进安装包、不进日志。
+   */
+  add({ id, label, url }) {
+    const cleanId = String(id || '').trim()
+    const cleanUrl = String(url || '').trim()
+    const cleanLabel = String(label || '').trim() || '网络摄像头'
+    if (!cleanId) throw captureError('unknown', '缺少来源标识', '重开表单再试一次')
+    if (cleanId === 'webcam') throw captureError('unknown', '该标识被本机摄像头占用', '换一个名称')
+    if (!/^rtsps?:\/\//i.test(cleanUrl)) {
+      throw captureError('unknown', '地址必须是 rtsp:// 或 rtsps://', '从摄像头后台复制完整地址')
+    }
+
+    this.ensureFile()
+    let parsed
+    try {
+      parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'))
+    } catch {
+      throw captureError('unknown', 'sources.json 不是合法 JSON', '先把该文件改回合法 JSON 再添加')
+    }
+    const list = Array.isArray(parsed) ? parsed : parsed.sources
+    if (!Array.isArray(list)) {
+      throw captureError('unknown', 'sources.json 结构不认识', '检查 sources 字段是否为数组')
+    }
+    if (list.some((item) => item && item.id === cleanId)) {
+      throw captureError('unknown', `来源 ${cleanId} 已存在`, '换一个名称')
+    }
+
+    list.push({ id: cleanId, kind: 'rtsp', label: cleanLabel, url: cleanUrl, enabled: true })
+    const payload = Array.isArray(parsed) ? list : { ...parsed, sources: list }
+    fs.writeFileSync(this.filePath, JSON.stringify(payload, null, 2), 'utf8')
+
+    return { id: cleanId, kind: 'rtsp', label: cleanLabel, available: true }
   }
 }
 

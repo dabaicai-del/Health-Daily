@@ -2657,3 +2657,128 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .live-cam-date { display: none; }
   .live-cam-dev { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ============================================================
+   画面来源选择与「添加摄像头」表单
+   深色底上的原生控件要压扁、去掉圆角，否则和编辑风格的细规则线冲突
+   ============================================================ */
+.live-cam-select {
+  height: 24px;
+  max-width: 9.5em;
+  padding: 0 4px;
+  border: 0.5px solid rgba(243, 237, 225, 0.28);
+  border-radius: 2px;
+  background: transparent;
+  color: rgba(243, 237, 225, 0.86);
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.live-cam-select option { color: #1c2b25; background: #faf7f0; }
+.live-cam-select:disabled { opacity: 0.5; cursor: default; }
+
+.live-cam-add {
+  margin-top: 10px;
+  padding: 14px 16px 12px;
+  border: 0.5px solid var(--line);
+  border-radius: 2px;
+  background: var(--card);
+  display: grid;
+  gap: 8px;
+}
+
+.live-cam-add-title {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+
+.live-cam-add-note,
+.live-cam-add-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-sub);
+}
+
+.live-cam-add-note code,
+.live-cam-add-hint code { font-size: 10px; }
+
+.live-cam-add-row {
+  display: grid;
+  grid-template-columns: 5.2em 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.live-cam-add-row input {
+  height: 30px;
+  padding: 0 8px;
+  border: 0.5px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+}
+.live-cam-add-row input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.live-cam-add-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.live-cam-add-preview {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-sub);
+  word-break: break-all;
+}
+
+.live-cam-add-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.live-cam-add-status.is-failed { color: var(--warn); }
+.live-cam-add-status.is-reached { color: var(--accent); }
+
+.live-cam-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.live-cam-add-actions button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.live-cam-add-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #faf7f0;
+}
+.live-cam-add-actions button:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 560px) {
+  .live-cam-add-pair { grid-template-columns: 1fr; }
+  .live-cam-add-row { grid-template-columns: 4.4em 1fr; }
+}

@@ -18,6 +18,7 @@ const { spawn } = require('node:child_process')
 const { createAppServer } = require('./lib/server')
 const { RtspPool } = require('./lib/ffmpeg')
 const { SourceRegistry } = require('./lib/sources')
+const { probeUrl } = require('./lib/probe')
 
 const PROJECT_ROOT = path.resolve(__dirname, '..')
 
@@ -274,6 +275,27 @@ function registerIpc() {
       if (rtsp) rtsp.stop()
       pool.sessions.delete(id)
       return ok({ closed: Boolean(rtsp) })
+    } catch (e) {
+      return fail(e)
+    }
+  })
+
+  // 保存前的连通性测试。**永不抛异常**：失败也是一种结果，表单要就地显示原因。
+  ipcMain.handle('capture:probe', async (_event, url) => {
+    try {
+      const result = await probeUrl({ ffmpegPath: pool.ffmpegPath, url })
+      log(`[probe] ${result.ok ? 'ok' : result.code} ${result.message}`)
+      return ok(result)
+    } catch (e) {
+      return ok({ ok: false, code: 'unknown', message: '连通性测试异常', hint: String(e && e.message ? e.message : e), stderr: '' })
+    }
+  })
+
+  ipcMain.handle('capture:add-source', async (_event, draft) => {
+    try {
+      const descriptor = registry.add(draft || {})
+      log(`[sources] 已添加 ${descriptor.id}`)
+      return ok(descriptor)
     } catch (e) {
       return fail(e)
     }

@@ -165,3 +165,61 @@ interface NativeCaptureBridge {
 2. **接口只收结构化事件**：行为码、分档、置信度、依据文本、来源。
 3. **失败即降级**：取流失败回落到固定机位，不弹错误、不中断演示。
 4. **页面不出现 `getUserMedia`**：只允许出现在 `src/capture/webcam.ts` 一处。
+5. **MJPEG 不能用 `<video>` 播**：`{type:'url'}` 必须走 `<img src>`。见第十节的踩坑记录。
+
+---
+
+## 十、播放形态与「添加摄像头」（2026-12-13）
+
+### 10.1 两种播放形态，两个元素
+
+`PreviewHandle` 的三种形态里，只有 `stream` 能喂 `<video>`：
+
+| 形态 | 元素 | 说明 |
+|---|---|---|
+| `{type:'stream'}` | `<video>` + `srcObject` | 本机摄像头 |
+| `{type:'url'}` | `<img src>` | 原生侧转好的 MJPEG |
+| `{type:'none'}` | 不渲染 | 只抽帧 |
+
+**踩过的坑**：早期版本把 `url` 赋给 `video.src`，页面一直是黑的，而设备条已经打了 `LIVE`
+—— 那比不显示更糟，等于告诉用户"画面在，只是你看不见"。`<video>` 不解
+`multipart/x-mixed-replace`，必须用 `<img>`。这条现在有测试盯着
+（`frontend/src/components/LiveCamera.test.tsx`「选中来源后接入，用 img 播 MJPEG」）。
+
+### 10.2 来源选择
+
+设备条上出现来源下拉框的条件是**原生侧登记了摄像头**（`nativeBridge()` 存在且
+`listSources()` 返回非空）。浏览器里没有下拉框，也没有「添加摄像头」按钮 —— 不做一个
+永远失败的入口。
+
+选项里不可用的来源**仍然可选**：选中时当场显示 `reason`（例如"尚未填写 rtsp 地址"），
+比一个灰掉的选项更能说清问题。
+
+### 10.3 添加摄像头
+
+表单在 `frontend/src/components/AddCameraForm.tsx`，写入路径：
+
+```
+表单 → window.pawnews.capture.addSource(draft)
+     → 主进程 ipcMain 'capture:add-source'
+     → SourceRegistry.add() 校验 + 去重 + 写 desktop/sources.json
+```
+
+三条纪律：
+
+1. **保存前必须测通**：`测试连接` 走 `capture:probe` → `desktop/lib/probe.js` 用
+   ffmpeg 试拉 3 秒，把 stderr 归成一句话 + 一条处置建议（认证失败 / 网络不通 /
+   路径不对 / 编码是 H.265 / 拉到的不是视频流）。
+2. **密码不回显**：界面只显示 `maskUrl()` 掩码后的地址；账密只随 URL 交给主进程，
+   不写日志、不发后端、不入库。
+3. **编码交给 URL**：密码里的 `@ : / #` 必须百分号编码，手拼必错，而错了只会报
+   "连接失败"。实现在 `frontend/src/capture/rtsp.ts`，有 10 项单测。
+
+### 10.4 自己验一遍
+
+```powershell
+cd frontend && npm test          # 44 项，含 LiveCamera 8 项与 rtsp 地址 10 项
+node desktop/test_probe.mjs      # 8 组：stderr 归类 + 真实拉流失败路径
+```
+
+真机验证仍需一台支持 RTSP 的摄像头（或旧手机推流），链路见第六节。

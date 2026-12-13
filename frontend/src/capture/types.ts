@@ -70,15 +70,38 @@ export interface NativeSourceDescriptor {
   reason?: string
 }
 
+/** 「添加摄像头」表单提交的内容。密码在 url 里，不会离开本机。 */
+export interface CameraDraft {
+  id: string
+  label: string
+  url: string
+}
+
+/** 连通性测试结果。**不抛异常**：失败也是一种结果，表单要能就地显示原因。 */
+export interface ProbeResult {
+  ok: boolean
+  code: CaptureErrorCode
+  /** 给用户看的一句话，例如「认证失败」 */
+  message: string
+  /** 该怎么处置，例如「检查账号密码」 */
+  hint: string
+}
+
 /**
  * Electron preload 或 Tauri command 注入到 window.pawnews.capture。
  * 浏览器里为 undefined —— 这就是"是否桌面版"的判据，不需要读 UA。
+ *
+ * `probe` 与 `addSource` 是后来加的，声明成可选：旧版桌面壳没有这两个方法时，
+ * 页面要降级成「只能手改 sources.json」而不是崩掉。
  */
 export interface NativeCaptureBridge {
   listSources(): Promise<NativeSourceDescriptor[]>
   open(id: string, options?: { preview?: boolean }): Promise<PreviewHandle & { deviceLabel?: string }>
   grab(id: string): Promise<Frame>
   close(id: string): Promise<void>
+  probe?(url: string): Promise<ProbeResult>
+  addSource?(draft: CameraDraft): Promise<NativeSourceDescriptor>
+  removeSource?(id: string): Promise<{ removed: boolean }>
 }
 
 declare global {

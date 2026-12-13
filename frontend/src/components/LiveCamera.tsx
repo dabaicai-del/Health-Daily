@@ -2,14 +2,34 @@ import { BEHAVIOR_LABEL } from '../behaviors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AvatarStateCode, DetectedEvent, Species } from '../api/types'
-import { CaptureError, createFrameSource, type FrameSource, type PreviewHandle } from '../capture'
+import {
+  CaptureError,
+  createFrameSource,
+  listCameras,
+  nativeBridge,
+  type FrameSource,
+  type NativeSourceDescriptor,
+  type PreviewHandle,
+} from '../capture'
+import { AddCameraForm } from './AddCameraForm'
 import { AvatarSprite, type AvatarSkin } from './AvatarSprite'
 
 /** 固定机位底图：16:10 客厅俯视，已裁去生成水印 */
 const STILL = '/media/live-room.jpg'
 
+/** 来源选择里代表本机摄像头的那一项；其余项的值是 sources.json 里的来源 id */
+const WEBCAM = '__webcam__'
+
 /** 手机前后置。桌面只有一个镜头时 ideal 约束会回落到默认设备，不会报错。 */
 type Facing = 'user' | 'environment'
+
+/** 当前接入的画面。`preview` 的形态决定用 <video> 还是 <img> 播放。 */
+interface Live {
+  kind: 'webcam' | 'rtsp'
+  /** 设备条上显示的来源描述，实时态必须能看出画面从哪来 */
+  label: string
+  preview: PreviewHandle
+}
 
 function pad(n: number) {
   return n < 10 ? `0${n}` : String(n)
@@ -36,21 +56,20 @@ interface Props {
   avatar?: AvatarPip
 }
 
-/** 把取帧层的预览句柄贴到指定 video。全屏与普通视图共用同一个流，不重复 getUserMedia。 */
-function paintVideo(video: HTMLVideoElement | null, preview: PreviewHandle | null) {
+/**
+ * 把 MediaStream 贴到 <video>。**只处理 stream 形态**。
+ *
+ * 这里踩过一次坑：MJPEG 预览给的是 `{type:'url'}`，早期版本把它赋给 `video.src`，
+ * 结果页面一直是黑的 —— <video> 不解 multipart/x-mixed-replace。URL 形态必须用 <img>，
+ * 所以下面按 preview.type 决定渲染哪个元素，而不是都塞进 <video>。
+ */
+function paintStream(video: HTMLVideoElement | null, preview: PreviewHandle | null) {
   if (!video) return
-  if (!preview || preview.type === 'none') {
+  if (!preview || preview.type !== 'stream') {
     video.srcObject = null
-    video.removeAttribute('src')
     return
   }
-  if (preview.type === 'stream') {
-    video.srcObject = preview.stream
-    video.removeAttribute('src')
-  } else {
-    video.srcObject = null
-    video.src = preview.url
-  }
+  video.srcObject = preview.stream
   void video.play().catch(() => undefined)
 }
 
@@ -65,28 +84,44 @@ function clearVideo(video: HTMLVideoElement | null) {
 
 export function LiveCamera({ petName, events, avatar }: Props) {
   const [now, setNow] = useState(() => new Date())
-  const [live, setLive] = useState(false)
+  const [live, setLive] = useState<Live | null>(null)
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [facing, setFacing] = useState<Facing>('environment')
+  const [cameras, setCameras] = useState<NativeSourceDescriptor[]>([])
+  const [choice, setChoice] = useState<string>(WEBCAM)
+  const [adding, setAdding] = useState(false)
+  const [refreshToken, setRefreshToken] = useState(0)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const fsVideoRef = useRef<HTMLVideoElement | null>(null)
   const sourceRef = useRef<FrameSource | null>(null)
-  const previewRef = useRef<PreviewHandle | null>(null)
+
+  const bridge = nativeBridge()
+  const canAddCamera = Boolean(bridge?.addSource)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(timer)
   }, [])
 
+  /** 桌面壳里登记的网络摄像头。浏览器里 listCameras() 返回空数组，不报错。 */
+  useEffect(() => {
+    let cancelled = false
+    void listCameras().then((items) => {
+      if (!cancelled) setCameras(items)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [refreshToken])
+
   /** 离开页面时释放设备，避免指示灯常亮。 */
   useEffect(() => {
     return () => {
       sourceRef.current?.close()
       sourceRef.current = null
-      previewRef.current = null
       clearVideo(videoRef.current)
       clearVideo(fsVideoRef.current)
     }
@@ -102,11 +137,18 @@ export function LiveCamera({ petName, events, avatar }: Props) {
 
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
   const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+  const facingLabel = facing === 'user' ? '前置' : '后置'
+  const cameraById = useMemo(
+    () => new Map(cameras.map((camera) => [camera.id, camera])),
+    [cameras],
+  )
 
-  /** 切换全屏时把同一个流贴到新的 video 上，不重新申请权限。 */
+  /** 切换全屏时把同一路流贴到新的 video 上，不重新申请权限。 */
   useEffect(() => {
     const target = fullscreen ? fsVideoRef.current : videoRef.current
-    if (live && previewRef.current) paintVideo(target, previewRef.current)
+    paintStream(target, live?.preview ?? null)
+    const other = fullscreen ? videoRef.current : fsVideoRef.current
+    if (other) clearVideo(other)
   }, [fullscreen, live])
 
   /** 全屏期间锁滚动、支持 Esc 退出；退出后恢复原滚动位置。 */
@@ -124,78 +166,94 @@ export function LiveCamera({ petName, events, avatar }: Props) {
     }
   }, [fullscreen])
 
-  /** 打开或重新打开摄像头。切换前后置时先释放旧流，避免两个镜头同时占用。 */
-  async function openCamera(targetFacing: Facing) {
+  /** 打开选定的来源。切换来源时先释放旧流，避免两路同时占设备。 */
+  async function openSource(id: string) {
     if (pending) return
+    const camera = cameraById.get(id)
+    if (camera && !camera.available) {
+      setFailed(true)
+      setNotice(`${camera.label} 当前不可用：${camera.reason || '原因未知'}`)
+      return
+    }
     setPending(true)
     try {
       sourceRef.current?.close()
       sourceRef.current = null
-      const source = createFrameSource('webcam', { facingMode: targetFacing })
+      const isWebcam = id === WEBCAM
+      const source = isWebcam
+        ? createFrameSource('webcam', { facingMode: facing })
+        : createFrameSource('rtsp', { sourceId: id })
       const preview = await source.open()
       sourceRef.current = source
-      previewRef.current = preview
-      // 切换镜头会换流：先清掉另一个 video 上可能残留的旧流引用，再贴新流
-      clearVideo(fullscreen ? videoRef.current : fsVideoRef.current)
-      paintVideo(fullscreen ? fsVideoRef.current : videoRef.current, preview)
-      setFacing(targetFacing)
-      setLive(true)
+      setLive({
+        kind: isWebcam ? 'webcam' : 'rtsp',
+        label: isWebcam
+          ? `本机 · ${facingLabel}镜头`
+          : `网络摄像头 · ${camera?.label ?? id}`,
+        preview,
+      })
       setFailed(false)
       setNotice('')
     } catch (error) {
       // open() 中途失败也要释放，避免流泄漏导致摄像头指示灯常亮
       sourceRef.current?.close()
       sourceRef.current = null
-      previewRef.current = null
-      setLive(false)
+      setLive(null)
       setFailed(true)
       setNotice(
         error instanceof CaptureError && error.hint
-          ? `${error.hint}，可以先看示例画面`
-          : '没有可用的摄像头，可以先看示例画面',
+          ? `${error.message}，${error.hint}`
+          : '没有可用的画面来源，可以先看示例画面',
       )
     } finally {
       setPending(false)
     }
   }
 
-  function disconnectCamera() {
+  function disconnectSource() {
     sourceRef.current?.close()
     sourceRef.current = null
-    previewRef.current = null
     clearVideo(videoRef.current)
     clearVideo(fsVideoRef.current)
-    setLive(false)
+    setLive(null)
     setFailed(false)
     setNotice('')
   }
 
-  function toggleCamera() {
+  function toggleSource() {
     if (live) {
-      disconnectCamera()
+      disconnectSource()
       return
     }
-    void openCamera(facing)
+    void openSource(choice)
   }
 
   /** 前后置切换：已接入时立刻换流；未接入时只记住选择，下次接入生效。 */
   function flipFacing() {
     const next: Facing = facing === 'user' ? 'environment' : 'user'
     setFacing(next)
-    if (live) {
-      void openCamera(next)
+    if (live?.kind === 'webcam') {
+      setLive(null)
+      void openSource(WEBCAM)
     } else {
       setNotice(`已选择${next === 'user' ? '前置' : '后置'}镜头，接入时生效`)
     }
   }
 
-  const facingLabel = facing === 'user' ? '前置' : '后置'
-  const overlay = fullscreen
+  const previewKind: PreviewHandle['type'] = live?.preview.type ?? 'none'
+  const liveLabel = live?.label ?? ''
+
+  const fullscreenOverlay = fullscreen
     ? createPortal(
         <div className="cam-fs" role="dialog" aria-modal="true" aria-label="摄像头全屏画面">
           <div className={`cam-fs-frame${live ? ' is-live' : ''}`}>
             <img className="cam-fs-still" src={STILL} alt={`${petName}所在房间的示例画面`} />
-            <video ref={fsVideoRef} className="cam-fs-video" muted playsInline autoPlay />
+            {previewKind === 'stream' && (
+              <video ref={fsVideoRef} className="cam-fs-video" muted playsInline autoPlay />
+            )}
+            {previewKind === 'url' && (
+              <img className="cam-fs-video" src={(live?.preview as { url: string }).url} alt="网络摄像头实时画面" />
+            )}
 
             <div className="cam-fs-grid" />
             <div className="cam-fs-scan" />
@@ -204,7 +262,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
             <div className="cam-fs-top">
               <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
               <span className="cam-fs-tag">{live ? 'LIVE' : '示例画面'}</span>
-              <span className="cam-fs-device">{live ? `本机 · ${facingLabel}镜头` : '未接入摄像头'}</span>
+              <span className="cam-fs-device">{live ? liveLabel : '未接入摄像头'}</span>
               <span className="cam-fs-clock">{clock}</span>
               <button
                 type="button"
@@ -236,12 +294,12 @@ export function LiveCamera({ petName, events, avatar }: Props) {
             {notice && <div className="cam-fs-notice">{notice}</div>}
             {!live && <p className="cam-fs-hint">接入摄像头后，这里显示房间的实时画面</p>}
             <div className="cam-fs-controls">
-              {live && (
+              {live?.kind === 'webcam' && (
                 <button type="button" className="cam-fs-btn" onClick={flipFacing} disabled={pending} aria-label={`切换到${facing === 'user' ? '后置' : '前置'}镜头`}>
                   {pending ? '切换中…' : `⇄ ${facingLabel}镜头`}
                 </button>
               )}
-              <button type="button" className="cam-fs-btn primary" onClick={toggleCamera} disabled={pending} aria-label={live ? '断开本机摄像头' : '接入本机摄像头'}>
+              <button type="button" className="cam-fs-btn primary" onClick={toggleSource} disabled={pending} aria-label={live ? '断开摄像头' : '接入摄像头'}>
                 {pending ? '连接中…' : live ? '断开摄像头' : '接入摄像头'}
               </button>
             </div>
@@ -257,9 +315,37 @@ export function LiveCamera({ petName, events, avatar }: Props) {
         <div className={`live-cam-bar${live ? ' is-live' : ''}`}>
           <span className={`live-cam-dot${live ? ' is-live' : ''}`} />
           {live && <span className="live-cam-tag">LIVE</span>}
-          <span className="live-cam-dev">{live ? `本机 · ${facingLabel}镜头` : '未接入摄像头'}</span>
+          <span className="live-cam-dev">{live ? liveLabel : '未接入摄像头'}</span>
           <div className="live-cam-actions">
-            {live && (
+            {!live && cameras.length > 0 && (
+              <select
+                className="live-cam-select"
+                aria-label="画面来源"
+                value={choice}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setChoice(value)
+                  // 选到不可用的来源时当场说明原因，而不是等用户点了接入才失败
+                  const picked = cameraById.get(value)
+                  setFailed(Boolean(picked && !picked.available))
+                  setNotice(
+                    picked && !picked.available
+                      ? `${picked.label} 当前不可用：${picked.reason || '原因未知'}`
+                      : '',
+                  )
+                }}
+                disabled={pending}
+              >
+                <option value={WEBCAM}>本机摄像头</option>
+                {cameras.map((camera) => (
+                  <option key={camera.id} value={camera.id}>
+                    {camera.label}
+                    {camera.available ? '' : '（不可用）'}
+                  </option>
+                ))}
+              </select>
+            )}
+            {live?.kind === 'webcam' && (
               <button
                 type="button"
                 className="live-cam-action"
@@ -280,18 +366,26 @@ export function LiveCamera({ petName, events, avatar }: Props) {
             >
               全屏
             </button>
-            {live && (
+            {canAddCamera && !live && (
               <button
                 type="button"
                 className="live-cam-action"
-                onClick={toggleCamera}
-                disabled={pending}
-                title="断开后停止取画面，示例画面不受影响"
-                aria-label="断开本机摄像头"
+                onClick={() => setAdding((open) => !open)}
+                aria-expanded={adding}
+                title="添加网络摄像头：填写 RTSP 地址，测通后保存到本机配置"
               >
-                {pending ? '处理中…' : '断开本机摄像头'}
+                {adding ? '收起添加' : '添加摄像头'}
               </button>
             )}
+            <button
+              type="button"
+              className="live-cam-action"
+              onClick={toggleSource}
+              disabled={pending}
+              aria-label={live ? '断开摄像头' : '接入摄像头'}
+            >
+              {pending ? '处理中…' : live ? '断开摄像头' : '接入摄像头'}
+            </button>
           </div>
           <span className="live-cam-clock">
             <span className="live-cam-date">{date}</span> {clock}
@@ -300,7 +394,16 @@ export function LiveCamera({ petName, events, avatar }: Props) {
 
         <div className={`live-cam-frame${live ? ' is-live' : ''}`}>
           <img className="live-cam-still" src={STILL} alt={`${petName}所在房间的示例画面`} />
-          <video ref={videoRef} className="live-cam-video" muted playsInline autoPlay />
+          {previewKind === 'stream' && (
+            <video ref={videoRef} className="live-cam-video" muted playsInline autoPlay />
+          )}
+          {previewKind === 'url' && (
+            <img
+              className="live-cam-video"
+              src={(live?.preview as { url: string }).url}
+              alt={`${liveLabel}的实时画面`}
+            />
+          )}
 
           <div className="live-cam-grid" />
           <div className="live-cam-scan" />
@@ -313,7 +416,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
               <button
                 type="button"
                 className="live-cam-cta"
-                onClick={toggleCamera}
+                onClick={toggleSource}
                 disabled={pending}
               >
                 {pending ? '正在打开…' : failed ? '重试接入摄像头' : '接入摄像头看实时画面'}
@@ -342,10 +445,23 @@ export function LiveCamera({ petName, events, avatar }: Props) {
           <span className="live-cam-caption-no">FIG. 00</span>
           {notice
             ? <em className="live-cam-notice">{notice}</em>
-            : live ? '镜头已连接 · 画面只在本机解码' : '接入摄像头后，这里显示房间的实时画面'}
+            : live
+              ? (live.kind === 'webcam' ? '镜头已连接 · 画面只在本机解码' : '网络摄像头已连接 · 画面由原生侧拉取，不上传')
+              : '接入摄像头后，这里显示房间的实时画面'}
         </figcaption>
       </figure>
-      {overlay}
+
+      {adding && canAddCamera && (
+        <AddCameraForm
+          onAdded={() => {
+            setAdding(false)
+            setRefreshToken((token) => token + 1)
+            setNotice('摄像头已保存到本机配置，在来源里选择它即可接入')
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {fullscreenOverlay}
     </>
   )
 }

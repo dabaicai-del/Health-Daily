@@ -1,14 +1,18 @@
 import { createWebcamSource } from './webcam'
 import {
   CaptureError,
+  type CameraDraft,
   type CaptureErrorCode,
   type CaptureKind,
   type FrameSource,
   type NativeCaptureBridge,
+  type NativeSourceDescriptor,
+  type ProbeResult,
 } from './types'
 
 export * from './types'
 export { createWebcamSource } from './webcam'
+export { maskUrl, normalizeRtspUrl, withCredentials } from './rtsp'
 
 /** 桌面版原生侧是否注入（Electron preload / Tauri command）。浏览器里为 null。 */
 export function nativeBridge(): NativeCaptureBridge | null {
@@ -16,6 +20,36 @@ export function nativeBridge(): NativeCaptureBridge | null {
 }
 
 export const isDesktop = () => nativeBridge() !== null
+
+/** 桌面侧登记的网络摄像头。浏览器里返回空数组而不是报错 —— 画面来源列表空着是正常状态。 */
+export async function listCameras(): Promise<NativeSourceDescriptor[]> {
+  const bridge = nativeBridge()
+  if (!bridge) return []
+  try {
+    const sources = await bridge.listSources()
+    return sources.filter((source) => source.kind === 'rtsp')
+  } catch {
+    return []
+  }
+}
+
+/** 连通性测试。原生侧没实现该方法时抛 not_supported，由表单提示"只能手改配置"。 */
+export async function probeCamera(url: string): Promise<ProbeResult> {
+  const bridge = nativeBridge()
+  if (!bridge?.probe) {
+    throw new CaptureError('not_supported', '当前桌面版不支持连通性测试', '可先手改 desktop/sources.json 再重启')
+  }
+  return bridge.probe(url)
+}
+
+/** 把摄像头写进本机配置。密码随 url 一起留在本机，不经后端、不入库。 */
+export async function addCamera(draft: CameraDraft): Promise<NativeSourceDescriptor> {
+  const bridge = nativeBridge()
+  if (!bridge?.addSource) {
+    throw new CaptureError('not_supported', '当前桌面版不支持添加摄像头', '可先手改 desktop/sources.json 再重启')
+  }
+  return bridge.addSource(draft)
+}
 
 const KNOWN_CODES: CaptureErrorCode[] = [
   'permission_denied',

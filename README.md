@@ -343,7 +343,9 @@ cd frontend && npm run fonts
 ```bash
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
-cd frontend && npm test          # 26 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12
+cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
+cd frontend && npm test          # 44 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18
+node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类与真实失败路径
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```
 

@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('pawnews', {
     open: (id, options) => invoke('capture:open', id, options),
     grab: (id) => invoke('capture:grab', id),
     close: (id) => invoke('capture:close', id),
+    /** 连通性测试：失败也 resolve，返回 {ok,code,message,hint}，表单就地显示 */
+    probe: (url) => invoke('capture:probe', url),
+    /** 表单保存：地址里的账号密码只落在本机 sources.json */
+    addSource: (draft) => invoke('capture:add-source', draft),
   },
   /** 打开 sources.json 所在文件夹，方便用户改地址后重启 */
   revealSources: () => invoke('app:reveal-sources'),
