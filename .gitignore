@@ -23,6 +23,11 @@ backend/.runtime-deps/
 data/behavior/raw/
 data/behavior/processed/
 data/behavior/splits*/
+# 域内评测集：片段、标注、清单都含真实住家画面，不入库
+data/domain/clips/
+data/domain/labels.jsonl
+data/domain/manifest.csv
+data/domain/processed/
 models/
 runs/behavior/
 runs/avatar3d/

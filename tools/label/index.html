@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>行为标注 · 最小工具</title>
+<style>
+  :root {
+    --bg: #12100e; --panel: #1b1815; --line: #332d27; --text: #ece5d9;
+    --sub: #9c9184; --accent: #d4735c; --ok: #7fa369; --warn: #d8a657;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: grid; grid-template-columns: 280px 1fr; height: 100vh;
+  }
+  aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  aside header h1 { margin: 0 0 4px; font-size: 13px; letter-spacing: .08em; }
+  aside header p { margin: 0; color: var(--sub); font-size: 11px; }
+  #list { overflow: auto; flex: 1; }
+  .row {
+    display: flex; gap: 8px; align-items: center; padding: 7px 14px;
+    border-bottom: 1px solid #241f1a; cursor: pointer; font-size: 12px;
+  }
+  .row:hover { background: #221d18; }
+  .row.active { background: #2b231c; }
+  .row .dot { width: 6px; height: 6px; border-radius: 50%; background: #4a4239; flex: none; }
+  .row.done .dot { background: var(--ok); }
+  .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .tag { color: var(--sub); font-size: 10px; }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  #stage { background: #000; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  #stage video { max-width: 100%; max-height: 100%; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: center; }
+  button {
+    background: #241f1a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 3px; padding: 6px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: #5c5247; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a120f; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .behaviors { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .behaviors button { min-width: 88px; }
+  .behaviors small { color: var(--sub); display: block; font-size: 10px; }
+  .time { font-variant-numeric: tabular-nums; color: var(--sub); }
+  input[type=text] {
+    background: #17130f; color: var(--text); border: 1px solid var(--line);
+    border-radius: 3px; padding: 5px 8px; font: inherit; flex: 1; min-width: 120px;
+  }
+  #hint { padding: 0 14px 10px; color: var(--sub); font-size: 11px; }
+  #toast {
+    position: fixed; right: 16px; bottom: 16px; background: #241f1a;
+    border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px;
+    opacity: 0; transition: opacity .18s ease; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>行为标注</h1>
+    <p><span id="progress">0 / 0</span> · <a href="/export.csv">导出清单</a></p>
+  </header>
+  <div id="list"></div>
+</aside>
+
+<main>
+  <div id="stage"><video id="video" controls preload="metadata"></video></div>
+
+  <div class="bar">
+    <button id="mark-start" title="[ 键">设起点 <span class="time" id="start-time">—</span></button>
+    <button id="mark-end" title="] 键">设终点 <span class="time" id="end-time">—</span></button>
+    <button id="reset-time">清空起止</button>
+    <span class="time" id="playhead">0.00s</span>
+    <input type="text" id="notes" placeholder="备注（可选）：遮挡、双行为、边界情况…" />
+    <button id="save" class="primary" disabled>保存</button>
+  </div>
+
+  <div class="behaviors" id="behaviors"></div>
+  <div id="hint">
+    快捷键：<b>1–8</b> 选行为 · <b>[</b> 设起点 · <b>]</b> 设终点 · <b>空格</b> 播放/暂停 ·
+    <b>S</b> 保存 · <b>J / L</b> 前后 0.2 秒。整段行为就把起点设 0、终点设到结尾。
+  </div>
+
+  <div id="toast"></div>
+</main>
+
+<script>
+const state = { clips: [], behaviors: [], current: null, behavior: null, start: null, end: null, reviewer: "" };
+const video = document.getElementById('video');
+const listEl = document.getElementById('list');
+const toastEl = document.getElementById('toast');
+
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+function mediaUrl(path) {
+  return '/media/' + path.split('/').map(encodeURIComponent).join('/');
+}
+
+function fmt(value) {
+  return value === null || value === undefined ? '—' : Number(value).toFixed(2) + 's';
+}
+
+function renderList() {
+  listEl.innerHTML = '';
+  for (const clip of state.clips) {
+    const row = document.createElement('div');
+    row.className = 'row' + (clip.labeled ? ' done' : '') + (state.current === clip.sample_id ? ' active' : '');
+    row.innerHTML = '<span class="dot"></span><span class="name"></span><span class="tag"></span>';
+    row.querySelector('.name').textContent = clip.sample_id;
+    row.querySelector('.tag').textContent = clip.behavior || '';
+    row.onclick = () => select(clip.sample_id);
+    listEl.appendChild(row);
+  }
+  const done = state.clips.filter((clip) => clip.labeled).length;
+  document.getElementById('progress').textContent = `${done} / ${state.clips.length}`;
+}
+
+function renderBehaviors() {
+  const box = document.getElementById('behaviors');
+  box.innerHTML = '';
+  state.behaviors.forEach((item, index) => {
+    const button = document.createElement('button');
+    button.innerHTML = `${item.label}<small>${index + 1} · ${item.code}</small>`;
+    button.className = state.behavior === item.code ? 'on' : '';
+    button.onclick = () => pickBehavior(item.code);
+    box.appendChild(button);
+  });
+}
+
+function pickBehavior(code) {
+  state.behavior = code;
+  if (code === 'unknown') { state.start = 0; state.end = null; }
+  renderBehaviors();
+  renderTimes();
+  document.getElementById('save').disabled = !state.current;
+}
+
+function renderTimes() {
+  document.getElementById('start-time').textContent = fmt(state.start);
+  document.getElementById('end-time').textContent = fmt(state.end);
+}
+
+function select(sampleId) {
+  const clip = state.clips.find((item) => item.sample_id === sampleId);
+  if (!clip) return;
+  state.current = sampleId;
+  state.behavior = null;
+  state.start = null;
+  state.end = null;
+  video.src = mediaUrl(clip.path);
+  video.load();
+  renderList();
+  renderBehaviors();
+  renderTimes();
+  document.getElementById('notes').value = '';
+  document.getElementById('save').disabled = true;
+}
+
+function nextUnlabeled() {
+  const from = state.clips.findIndex((clip) => clip.sample_id === state.current);
+  const ordered = [...state.clips.slice(from + 1), ...state.clips.slice(0, from + 1)];
+  const target = ordered.find((clip) => !clip.labeled);
+  if (target) select(target.sample_id);
+}
+
+async function save() {
+  if (!state.current || !state.behavior) return;
+  const payload = {
+    sample_id: state.current,
+    behavior: state.behavior,
+    start: state.start,
+    end: state.end,
+    notes: document.getElementById('notes').value,
+    reviewer: state.reviewer,
+  };
+  const response = await fetch('/api/labels', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok) { toast(result.error || '保存失败'); return; }
+  const clip = state.clips.find((item) => item.sample_id === state.current);
+  if (clip) { clip.labeled = true; clip.behavior = state.behavior; }
+  renderList();
+  toast('已保存 ' + state.current);
+  nextUnlabeled();
+}
+
+video.addEventListener('timeupdate', () => {
+  document.getElementById('playhead').textContent = video.currentTime.toFixed(2) + 's';
+});
+video.addEventListener('loadedmetadata', () => {
+  document.getElementById('playhead').textContent = '0.00s';
+});
+
+document.getElementById('mark-start').onclick = () => { state.start = video.currentTime; renderTimes(); };
+document.getElementById('mark-end').onclick = () => { state.end = video.currentTime; renderTimes(); };
+document.getElementById('reset-time').onclick = () => { state.start = null; state.end = null; renderTimes(); };
+document.getElementById('save').onclick = save;
+
+document.addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement) return;
+  if (event.key === ' ') { event.preventDefault(); video.paused ? video.play() : video.pause(); return; }
+  if (event.key === '[') { state.start = video.currentTime; renderTimes(); }
+  if (event.key === ']') { state.end = video.currentTime; renderTimes(); }
+  if (event.key === 's' || event.key === 'S') { save(); }
+  if (event.key === 'j' || event.key === 'J') { video.currentTime = Math.max(0, video.currentTime - 0.2); }
+  if (event.key === 'l' || event.key === 'L') { video.currentTime = video.currentTime + 0.2; }
+  const index = Number(event.key);
+  if (index >= 1 && index <= 8 && state.behaviors[index - 1]) pickBehavior(state.behaviors[index - 1].code);
+});
+
+fetch('/api/state').then((response) => response.json()).then((data) => {
+  state.clips = data.clips;
+  state.behaviors = data.behaviors;
+  state.reviewer = data.reviewer;
+  renderList();
+  renderBehaviors();
+  if (state.clips.length) select(state.clips[0].sample_id);
+});
+</script>
+</body>
+</html>

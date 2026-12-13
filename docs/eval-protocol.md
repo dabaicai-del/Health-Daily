@@ -150,7 +150,8 @@ python scripts/evaluate_behaviors.py report `
 ## 五、域内评测集（下一步，P4）
 
 跨域数字只能说明"换一只宠物、换一个房间掉多少"，不能回答"在我家准不准"。
-域内集的采集网格（对人力做过压缩，见下）：
+**采集、标注、出表的完整流程见 [`domain-dataset.md`](domain-dataset.md)**，配套工具是
+`scripts/label_tool.py`（本地网页，支持拖动与起止标注）。这里只留采集网格：
 
 | 维度 | 取值 | 说明 |
 |---|---|---|

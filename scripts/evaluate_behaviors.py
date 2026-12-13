@@ -167,6 +167,26 @@ def collect_folder(root: Path) -> tuple[dict[str, list[Path]], dict[str, str]]:
     return grouped, truth
 
 
+def read_metadata(path: Path, columns: list[str]) -> dict[str, str]:
+    """从清单里读分组元数据：片段标识 → `lighting/camera` 之类的分组键。
+
+    域内集的元数据（光照、机位）只存在于采集清单里，帧目录里没有。
+    没有这段，`--group-columns lighting camera` 就只是空转。
+    """
+    if not columns:
+        return {}
+    with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
+        mapping: dict[str, str] = {}
+        for row in csv.DictReader(handle):
+            sample = (row.get("sample_id") or row.get("clip_id") or "").strip()
+            if not sample:
+                continue
+            key = group_of(row, columns)
+            if key:
+                mapping[sample] = key
+        return mapping
+
+
 def edge_from_folder(args) -> list[core.Record]:
     root = Path(args.data)
     if not root.is_dir():
@@ -175,13 +195,14 @@ def edge_from_folder(args) -> list[core.Record]:
     if not grouped:
         raise SystemExit(f"{root} 下没有找到 *.jpg")
 
+    metadata = read_metadata(Path(args.metadata), args.group_columns) if args.metadata else {}
     predict = load_predictor(args.model)
     records = []
     for key in sorted(grouped):
         classes, probabilities = predict(grouped[key])
         chosen, confidence = aggregate(probabilities, args.aggregate)
-        records.append(core.Record(key, truth[key], classes[chosen], confidence, "",
-                                   f"{probabilities.shape[0]}帧"))
+        records.append(core.Record(key, truth[key], classes[chosen], confidence,
+                                   metadata.get(key, ""), f"{probabilities.shape[0]}帧"))
     return records
 
 
@@ -332,7 +353,8 @@ def build_report(
             rows = [[group, item["n_total"], f"{item['reject_rate']:.1%}",
                      f"{item['accuracy_answered']:.3f}", f"{item['macro_f1']:.3f}"]
                     for group, item in grouped.items()]
-            sections.append("按 dog_id 分组（同一只犬不跨组；每格样本只有 1–4 段，只作稳定性观察）：\n\n"
+            sections.append("按分组键（由 `--group-columns` 决定；切分与分组都应按宠物，"
+                            "避免同一只宠物跨组；每格样本少时只作稳定性观察）：\n\n"
                             + core.md_table(["分组", "片段", "拒识率", "作答准确率", "宏 F1"], rows) + "\n")
         else:
             sections.append("分组指标：本批数据没有分组元数据，**未产出**（不臆造）。\n")
@@ -405,6 +427,7 @@ def main() -> int:
     edge = sub.add_parser("edge", help="跑本机模型，产出统一预测 CSV")
     edge.add_argument("--model", required=True)
     edge.add_argument("--data", help="ImageFolder 目录（真值=子目录名）")
+    edge.add_argument("--metadata", help="配合 --data：采集清单 csv，用来补 lighting/camera 分组")
     edge.add_argument("--manifest", help="回归清单 csv（真值=project_use）")
     edge.add_argument("--video-dir", help="配合 --manifest，缺帧时现场抽")
     edge.add_argument("--frames-dir", default="data/behavior/processed/prs-regression-24-frames")
