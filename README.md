@@ -356,8 +356,11 @@ node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```
 
-界面与真实接口的验收脚本需要先启动前后端，再用带调试端口的 Chrome：
+上面这些就是 CI 跑的全部内容（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：
+**不需要摄像头、不需要 API Key、不需要模型权重**。CI 绿了只说明干净 clone 能过单测，
+不等于端到端验证过。
 
+界面与真实接口的验收脚本需要先启动前后端，再用带调试端口的 Chrome：
 ```bash
 # 1. 起一个带调试端口的无头浏览器
 chrome --headless=new --remote-debugging-port=8811 --user-data-dir=/tmp/cdp about:blank

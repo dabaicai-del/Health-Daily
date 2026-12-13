@@ -1,0 +1,71 @@
+name: ci
+
+# 只跑不需要摄像头、不需要 Key、不需要权重的检查。
+# 这也是"别人能不能跑起来"的最低标准：CI 绿了，说明干净 clone 至少能过单测。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: 口径与契约单测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装后端依赖
+        run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements.txt
+      # 这些脚本都不需要 torch：指标、状态机、触发策略、标注工具、资产清单都是纯标准库。
+      # 需要 torch 的评测脚本不在这里跑（没有权重，也没有 GPU）。
+      - name: 后端
+        run: |
+          python backend/test_capabilities.py
+          python backend/test_edge.py
+          python backend/test_episodes.py
+          python backend/test_local_vision.py
+      - name: 评测与工具
+        run: |
+          python scripts/test_eval_core.py
+          python scripts/test_label_tool.py
+          python scripts/test_assets.py
+          # 负例契约：静息片段不能产出事件
+          python scripts/test_episodes_pipeline.py
+
+  frontend:
+    name: 前端类型检查、测试与构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: 类型检查
+        run: npx tsc --noEmit
+      - name: 组件测试
+        run: npm test
+      - name: 生产构建
+        run: npm run build
+
+  desktop:
+    name: 桌面壳的连通性归类与脱敏
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # 真实拉流那一段依赖 ffmpeg，runner 没有时会自动跳过（见 test_probe.mjs 注释）
+      - run: node desktop/test_probe.mjs
