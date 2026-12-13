@@ -90,7 +90,7 @@ PAWNEWS_DOMAIN=api.你的域名.com sudo -E bash /srv/pawnews/deploy/setup_serve
 
 1. `https://域名/api/v1/health` 返回 `code=0`；`/api/v1/ai/status` 不泄露 Key。
 2. `https://域名` 打开是前端，刷新 `/tasks` 不会 404（`try_files` 回落 `index.html`）。
-3. 手机浏览器打开，允许摄像头权限，按 [`mobile-observation.md`](mobile-observation.md)
+3. 手机浏览器打开，允许摄像头权限，按 [`mobile-observation-2026-12-09.md`](mobile-observation-2026-12-09.md)
    六条逐条走：相册选图、视频三帧、连续观察、切后台停止、刷新后历史保留、删除本机记录。
 4. `POST /auth/demo-login` 应被拒绝（关演示登录生效），用注册/登录拿 token。
 5. `systemctl status pawnews-api` 只有一个 uvicorn；重启服务后数据仍在（SQLite 落库）。

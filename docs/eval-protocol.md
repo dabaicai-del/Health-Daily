@@ -6,6 +6,7 @@
 
 配套代码：`scripts/eval_core.py`（指标，纯标准库）、`scripts/evaluate_behaviors.py`（驱动）、
 `scripts/test_eval_core.py`（29 项口径单测）。字段契约见 [`api.md`](api.md) 3.5。
+所有数字的汇总与出处见 [`results.md`](results.md)。
 
 ---
 

@@ -322,6 +322,7 @@ cd frontend && npm run fonts
 | 文档 | 内容 |
 |---|---|
 | [`docs/api.md`](docs/api.md) | 唯一字段契约：接口、枚举、错误码 |
+| [`docs/results.md`](docs/results.md) | **能力与证据总表**：每个数字指向一条命令与一个产物，含「不能怎么读」 |
 | [`docs/capture.md`](docs/capture.md) | 取帧层契约：本机摄像头 / RTSP / 大疆的接入方式与降级纪律 |
 | [`docs/desktop.md`](docs/desktop.md) | 桌面壳：为什么加壳、RTSP 配置、ffmpeg 安装、打包与排错 |
 | [`docs/deploy.md`](docs/deploy.md) | 密钥放哪、为何不能进客户端、部署拓扑与上线前的洞 |
