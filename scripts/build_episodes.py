@@ -65,7 +65,13 @@ def main() -> int:
 
     import torch
 
-    bundle = torch.load(Path(args.model), map_location="cpu", weights_only=True)
+    model_file = Path(args.model)
+    if not model_file.exists():
+        raise SystemExit(
+            f"模型不存在：{model_file}\n"
+            "先跑 python scripts/fetch_assets.py --base-url <发布地址>，或自己训练（见 models/README.md）。"
+        )
+    bundle = torch.load(model_file, map_location="cpu", weights_only=True)
     if bundle.get("sequence"):
         raise SystemExit(
             "状态机需要**逐帧**分数，而片段级时序模型（sequence）在内部已经把多帧聚合成一次判定，"

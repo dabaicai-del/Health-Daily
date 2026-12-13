@@ -118,7 +118,13 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from evaluate_behaviors import build_model
 
-    bundle = torch.load(Path(args.model), map_location="cpu", weights_only=True)
+    model_file = Path(args.model)
+    if not model_file.exists():
+        raise SystemExit(
+            f"模型不存在：{model_file}\n"
+            "先跑 python scripts/fetch_assets.py --base-url <发布地址>，或自己训练（见 models/README.md）。"
+        )
+    bundle = torch.load(model_file, map_location="cpu", weights_only=True)
     classes = bundle["classes"]
     size = int(bundle.get("input_size", 224))
     mean = bundle.get("mean", [0.485, 0.456, 0.406])

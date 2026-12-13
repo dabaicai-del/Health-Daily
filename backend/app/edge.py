@@ -306,3 +306,8 @@ def latest() -> dict:
             "notice": "端侧循环还没有上报。启动 scripts/run_edge_loop.py 后这里才会有数字。",
         }
     return dict(LATEST)
+
+
+def reset() -> None:
+    """清空端侧上报。演示重置时要调 —— 否则上一场的数字会挂在新一场的首页上。"""
+    LATEST.clear()

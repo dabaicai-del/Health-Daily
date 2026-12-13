@@ -28,9 +28,13 @@ data/domain/clips/
 data/domain/labels.jsonl
 data/domain/manifest.csv
 data/domain/processed/
-models/
+# 权重不入库，但说明必须入库（否则新 clone 不知道模型从哪来）
+models/*
+!models/README.md
 runs/behavior/
 runs/avatar3d/
+# 复现资产：清单进版本库，压缩包传 Release
+assets/*.zip
 venv/
 *.egg-info/
 .pytest_cache/

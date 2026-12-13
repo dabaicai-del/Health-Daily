@@ -49,7 +49,16 @@ export function EdgeLinkRow() {
     )
   }
 
-  if (!snapshot) return null
+  if (!snapshot) {
+    // 首帧不能 return null：那样"没有上报"和"这一行不存在"在界面上是一回事，
+    // 演示时说不清"我们如实显示缺失"。
+    return (
+      <div className="edge-row" data-state="loading">
+        <span className="edge-row-label">感知链路</span>
+        <span className="edge-row-note">正在读取端侧上报…</span>
+      </div>
+    )
+  }
 
   if (!snapshot.available) {
     return (

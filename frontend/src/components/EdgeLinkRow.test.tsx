@@ -40,6 +40,12 @@ beforeEach(() => {
 })
 
 describe('没有上报时', () => {
+  it('读取过程中有可见的占位，而不是整行消失', async () => {
+    edgeMetrics.mockReturnValue(new Promise(() => {}))
+    render(<EdgeLinkRow />)
+    expect(screen.getByText('正在读取端侧上报…')).toBeTruthy()
+  })
+
   it('显示空态与启动方式，不显示任何数字', async () => {
     edgeMetrics.mockResolvedValue({ available: false, notice: '端侧循环还没有上报。' })
     render(<EdgeLinkRow />)

@@ -132,6 +132,13 @@ class SourceRegistry {
     list.push({ id: cleanId, kind: 'rtsp', label: cleanLabel, url: cleanUrl, enabled: true })
     const payload = Array.isArray(parsed) ? list : { ...parsed, sources: list }
     fs.writeFileSync(this.filePath, JSON.stringify(payload, null, 2), 'utf8')
+    // 文件里有明文账号密码：至少别让同机其它用户读走。
+    // Windows 上 chmod 基本是空操作（ACL 才是真的），所以文档里另写了「本机凭据」的说明。
+    try {
+      fs.chmodSync(this.filePath, 0o600)
+    } catch {
+      /* 权限改不了不影响功能，凭据仍只在本机 */
+    }
 
     return { id: cleanId, kind: 'rtsp', label: cleanLabel, available: true }
   }

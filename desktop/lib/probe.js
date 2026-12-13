@@ -63,6 +63,17 @@ function classifyProbeFailure(stderr) {
 }
 
 /**
+ * 把 stderr 里的 RTSP 账号密码抹掉。
+ *
+ * ffmpeg 会把完整地址打进错误信息：`rtsp://admin:pass@192.168.1.64:554/... failed`。
+ * 目前前端不展示这段，但只要有人把它写进日志或贴进问题反馈，密码就跟着出去了。
+ * **返回前统一脱敏**，别指望调用方记得。
+ */
+function redactCredentials(text) {
+  return String(text || '').replace(/(rtsps?:\/\/)[^@\s]*@/gi, '$1***@')
+}
+
+/**
  * 试拉一段流。永不抛异常：失败是结果，不是异常。
  * @returns {Promise<{ok: boolean, code: string, message: string, hint: string, stderr: string}>}
  */
@@ -91,7 +102,7 @@ function probeUrl({ ffmpegPath, url, seconds = 3, timeoutMs = 15000, socketTimeo
     const finish = (payload) => {
       if (settled) return
       settled = true
-      resolve({ ...payload, stderr: stderr.slice(-1200) })
+      resolve({ ...payload, stderr: redactCredentials(stderr).slice(-1200) })
     }
 
     let proc
@@ -129,4 +140,4 @@ function probeUrl({ ffmpegPath, url, seconds = 3, timeoutMs = 15000, socketTimeo
   })
 }
 
-module.exports = { classifyProbeFailure, probeUrl }
+module.exports = { classifyProbeFailure, probeUrl, redactCredentials }

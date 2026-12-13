@@ -64,6 +64,12 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    # 手机要能用：同一 WiFi 下访问 http://192.168.x.x:5173 属于另一个源，被 CORS 拦住
+    # 时表现为"页面能开、数据全空"，很难查。这里只放行私有网段，不用通配符。
+    allow_origin_regex=(
+        r"^http://(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+        r"|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$"
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -1529,4 +1535,6 @@ def demo_reset(user: dict[str, Any] = Depends(security.require_user)) -> dict[st
     只重置调用者自己的数据；未登录一律拒绝，避免被人远程清库。
     """
     BINDER.reset()
+    # 端侧遥测也要清：否则点完「重置演示数据」，首页「感知链路」还挂着上一场的数字。
+    edge.reset()
     return ok({"date": today_str()}, "演示数据已重置")

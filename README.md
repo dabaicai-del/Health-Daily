@@ -348,7 +348,9 @@ python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm �
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
 cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
 cd backend && python test_edge.py           # 24 项：触发优先级、上云预算、融合判定，不需要 torch
+cd backend && python test_capabilities.py   # 18 项：能力表与阈值口径，不需要 torch
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
+python scripts/test_assets.py               # 7 项：复现资产清单与 sha256
 cd frontend && npm test          # 49 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18 + 感知链路 5
 node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类与真实失败路径
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
@@ -381,7 +383,12 @@ node scripts/diag_nav_sticky.mjs runs/behavior/diag/nav-stuck-light-1440.png 144
 这一行不可作为结论，等一分钟重跑即可。
 
 行为识别这条线另有独立验证（不参与产品验收，产出与指标见
-[`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md)）：
+[`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md)）。
+**模型权重不进版本库**，新 clone 先取一次：
+
+```bash
+python scripts/fetch_assets.py --base-url <发布地址>   # 校验 sha256；离线时用 --from <目录>
+```
 
 ```bash
 python scripts/validate_behavior_dataset.py data/behavior/manifest.prs.csv

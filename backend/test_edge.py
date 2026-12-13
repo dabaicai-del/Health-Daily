@@ -276,6 +276,17 @@ class Ingest(unittest.TestCase):
         self.assertFalse(state["available"])
         self.assertIn("还没有上报", state["notice"])
 
+    def test_reset_clears_previous_run(self):
+        """演示重置后不能还挂着上一场的数字。"""
+        eg.LATEST.clear()
+        eg.ingest({
+            "frames_in": 10, "frames_sent_cloud": 2, "p50_infer_ms": 18.0,
+            "p95_infer_ms": 31.0, "edge_fps": 2.0, "model_version": "m1",
+        })
+        self.assertTrue(eg.latest()["available"])
+        eg.reset()
+        self.assertFalse(eg.latest()["available"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

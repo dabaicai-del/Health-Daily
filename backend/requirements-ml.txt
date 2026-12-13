@@ -1,0 +1,18 @@
+# 复现与训练所需的 Python 依赖（**不属于**产品后端运行依赖）
+#
+# 产品后端（backend/requirements.txt）刻意不含 torch：桌面安装包不该为了一次实验
+# 分类器多塞几百 MB。下面这些只在跑评测脚本、训练、导出时序头时才需要。
+#
+#   python -m pip install -r backend/requirements-ml.txt
+#
+# CPU 版够用：端侧推理 p50 约 50 ms（mobilenet_v3_small @224），2 fps 有大量余量。
+# 想快就自己装 CUDA 版 torch，脚本会自动用 cuda。
+
+torch>=2.3,<3
+torchvision>=0.18,<1
+
+# 说明：
+# - 没有 onnxruntime：当前端侧模型是 torch 直接推理，**没有导出 ONNX**。
+#   谁要加 ONNX 导出，再把 onnx / onnxruntime 加进来，并同步 docs/edge-cloud.md。
+# - 没有 scikit-learn：指标（P/R/F1、ECE、bootstrap 区间）都是自己实现的，
+#   见 scripts/eval_core.py 与 scripts/calibrate_temperature.py，少一个依赖少一处口径分歧。

@@ -1,0 +1,46 @@
+{
+  "version": "2026-12-13",
+  "note": "只含复现 docs/results.md 所需的最小模型集；训练数据需按 docs/results.md 的复现清单自行获取。",
+  "archive": {
+    "name": "pawnews-assets-2026-12-13.zip",
+    "bytes": 13748022,
+    "sha256": "b83b72d77732b88188ab2662fd1a2cc194e1c3b73eb7cbdbd88be190111dc4a2"
+  },
+  "files": [
+    {
+      "path": "models/behavior-prs3-native/model.pt",
+      "bytes": 6207331,
+      "sha256": "72312eadbd8a901a986fdda8b08c7f04c41310af815244379ec8c4812b7ea295"
+    },
+    {
+      "path": "models/behavior-prs3-native/test_metrics.json",
+      "bytes": 731,
+      "sha256": "02b4befcf54c9991ec9d2bc18dac24aae0a7d45908c2c39d8c6f40f86a35423d"
+    },
+    {
+      "path": "models/behavior-prs3-native/training.json",
+      "bytes": 3353,
+      "sha256": "db1b448b633485f1435de8df1d443ee2cb39380ea1c239248efcca98306ac562"
+    },
+    {
+      "path": "models/behavior-seq-gru/model.pt",
+      "bytes": 4919195,
+      "sha256": "212d7d7736a0d5e09fd2ecc6015aa25fc1081b0d83840a7d1d84533c702e9bd8"
+    },
+    {
+      "path": "models/behavior-seq-gru/training.json",
+      "bytes": 5267,
+      "sha256": "3f4e79df1e7b9dbece6ed102dd5790b22b1547828dc28e4c5130840a5e78c3be"
+    },
+    {
+      "path": "models/behavior-seq-attn/model.pt",
+      "bytes": 3842083,
+      "sha256": "0e6b333db87eb102de1ee192d09fdded36d2e8d4209d2c45cf61c0af2a22e4c0"
+    },
+    {
+      "path": "models/behavior-seq-attn/training.json",
+      "bytes": 6651,
+      "sha256": "b87906e69ebf12a1c8961bc24053a71cf92ac5abb8ad9460dd08a6120bccdac6"
+    }
+  ]
+}

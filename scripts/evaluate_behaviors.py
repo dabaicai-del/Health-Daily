@@ -129,6 +129,13 @@ def load_predictor(model_path: str):
     """
     torch, transforms, Image, nn, models = _torch_parts()
     path = Path(model_path)
+    if not path.exists():
+        raise SystemExit(
+            f"模型不存在：{path}\n"
+            "  · 复现别人的数字：python scripts/fetch_assets.py --base-url <发布地址>\n"
+            "  · 自己训练：见 models/README.md 的「重新训练」\n"
+            "（模型权重不进版本库，所以新 clone 下来要先取一次）"
+        )
     bundle = torch.load(path, map_location="cpu", weights_only=True)
     if bundle.get("sequence"):
         import sequence_model as sm

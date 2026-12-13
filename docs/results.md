@@ -158,6 +158,14 @@ python scripts/calibrate_temperature.py --out runs/behavior/calibration.json
 
 ## 五、复现清单
 
+**第 0 步：取回模型。** 权重不进版本库，`models/` 是 gitignore 的，
+新 clone 直接跑下面的命令会报「模型不存在」（这条现在有明确提示，不是 raw traceback）：
+
+```powershell
+python scripts/fetch_assets.py --base-url <发布地址>   # 校验 sha256 后才落盘
+python scripts/test_assets.py                          # 清单与本地模型一致才继续
+```
+
 | 数字 | 命令 | 产物 |
 |---|---|---|
 | 2.1 多帧对比 | `python scripts/evaluate_behaviors.py edge --data data/behavior/processed/prs3-seq/test --model models/behavior-seq-gru/model.pt --out ...` + `report --series ...` | `runs/behavior/eval/sequence-compare/report.md` |
@@ -165,6 +173,7 @@ python scripts/calibrate_temperature.py --out runs/behavior/calibration.json
 | 2.3 端云融合 | `cloud --input runs/behavior/qwen4-video-final-24.csv` + `report --fuse ...` | `runs/behavior/eval/regression24/report.md` |
 | 2.4 episode | `python scripts/build_episodes.py --model models/behavior-prs3-native/model.pt --data data/behavior/processed/prs3-seq/test --out runs/behavior/episodes-test.json` | `runs/behavior/episodes-test.json` |
 | 2.5 预算曲线 | `python scripts/run_edge_loop.py --budget 3`（再跑 6 与 1000） | `runs/behavior/edge-loop/budget*.json` |
+| 2.6 误报与校准 | `build_episodes.py --motion`、`--min-active 6`、`calibrate_temperature.py` | `runs/behavior/calibration.json` |
 | 口径单测 | `python scripts/test_eval_core.py` | 29 项 |
 
 `runs/` 与 `models/` 都在 `.gitignore` 里：数字必须由命令重跑得到，不进版本库。
