@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { AvatarStateCode } from '../api/types'
 
 interface PrivacyProps {
@@ -30,7 +31,19 @@ export function Toast({ message, onDone }: ToastProps) {
     return () => clearTimeout(timer)
   }, [duration, onDone])
 
-  return <div className="toast" role="status" aria-live="polite"><span>{message}</span><button type="button" className="toast-close" onClick={onDone} aria-label="关闭提示">×</button></div>
+  /* 必须 portal 到 body。
+     `.page` 有进场动画 `transform: translateY(...)` 且 fill-mode: both，
+     动画结束后那个 transform 仍然生效 —— 于是页面里的 position: fixed 元素
+     会以 `.page` 为包含块而不是视口。实测提示被放到距顶 1878px 的位置，
+     在 760px 高的窗口里根本看不见，只有滚到页面最底部才偶尔露出来。
+     挂到 body 上，fixed 才真的贴着视口。 */
+  return createPortal(
+    <div className="toast" role="status" aria-live="polite">
+      <span>{message}</span>
+      <button type="button" className="toast-close" onClick={onDone} aria-label="关闭提示">×</button>
+    </div>,
+    document.body,
+  )
 }
 
 /** 姿态图集：正面/侧面/背面/舔毛/转圈/睡眠。

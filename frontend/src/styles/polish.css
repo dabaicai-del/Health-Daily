@@ -106,7 +106,9 @@ summary { cursor: pointer; padding: 12px 0; }
     bottom: auto;
     transform: none;
     display: flex;
-    justify-content: flex-start;
+    /* 两端对齐而不是靠左堆：栏目条要和下面的正文同宽同起止，
+       靠左堆会在右侧留一大段空档，看着像没排完版。 */
+    justify-content: space-between;
     width: auto;
     max-width: none;
     padding: 0;
@@ -125,28 +127,47 @@ summary { cursor: pointer; padding: 12px 0; }
   }
 
   .tab {
+    position: relative;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     min-height: 46px;
-    padding: 0 22px;
+    /* 左右内边距同时也是选中短线的缩进：线宽 = 字宽，不再比字宽出一截 */
+    padding: 0 10px;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
     font-size: 12.5px;
-    letter-spacing: .14em;
+    letter-spacing: 0.1em;
     color: var(--text-sub);
   }
-  .tab:first-child { padding-left: 2px; }
-  .tab:last-child { padding-right: 2px; }
+  .tab:first-child { padding-left: 0; }
+  .tab:last-child { padding-right: 0; }
   .tab:hover { background: transparent; color: var(--ink); }
+  .tab:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 4px;
+  }
   .tab.active {
     background: transparent;
     color: var(--ink);
     font-weight: 600;
-    box-shadow: inset 0 -2px 0 var(--accent);
+    box-shadow: none;
   }
+  /* 选中短线贴在栏目条的底边线上，长度正好等于文字宽度。
+     原来用 inset 阴影画，会横跨整个项目盒子（含内边距），看起来像没对齐。 */
+  .tab.active::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+  }
+  .tab.active:first-child::after { left: 0; }
+  .tab.active:last-child::after { right: 0; }
 
   /* 底部不再有固定条，轻提示贴底即可 */
   .toast { bottom: 40px; }

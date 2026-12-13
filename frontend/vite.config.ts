@@ -22,6 +22,12 @@ export default defineConfig(({ mode }) => {
       // 同时监听 IPv4/IPv6：巡检与取证脚本走 127.0.0.1，浏览器常走 localhost(::1)，
       // 手机同网验收也要用局域网 IP。只监听其中一种会让另两条路静默失效。
       host: true,
+      watch: {
+        /* 有些编辑器/工具是"写临时文件再改名"来保存的，临时目录就落在源码旁边。
+           不忽略它们时，watcher 会去监听一个转瞬即逝的临时文件，Windows 上直接
+           EBUSY 把整个 dev server 带崩（实测崩过一次，整个页面白屏）。 */
+        ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/.~*'],
+      },
       proxy: {
         '/api': {
           target: 'http://127.0.0.1:8000',

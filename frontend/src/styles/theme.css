@@ -600,6 +600,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transition: color 0.18s ease, border-color 0.18s ease;
 }
 
+/* 文字自身的盒子：选中态的短线挂在它上面，长度 = 字宽 */
+.tab-label {
+  position: relative;
+  display: inline-block;
+}
+
 .tab.active {
   color: var(--accent);
   border-top-color: var(--accent);
@@ -813,27 +819,64 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 /* ---------- 轻提示 ---------- */
+/* 形状必须跟系统一致：全站是 0.5px 细线 + 2px 圆角，胶囊（999px）在这套语言里
+   看起来像另一个产品的东西。改成矩形纸片 + 细分隔线的关闭键，才算"同一套。 */
 .toast {
   position: fixed;
   left: 50%;
   bottom: 96px;
   transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  max-width: min(560px, calc(100vw - 32px));
   background: var(--toast-bg);
   color: var(--toast-text);
+  border: 0.5px solid rgba(243, 237, 225, 0.2);
+  border-radius: 2px;
+  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.6);
   font-size: 13px;
-  padding: 9px 16px;
-  border-radius: 999px;
+  line-height: 1.55;
+  overflow: hidden;
   z-index: 20;
+  animation: toast-in 0.16s ease-out both;
 }
 
+@keyframes toast-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.toast > span {
+  padding: 11px 14px;
+  min-width: 0;
+}
+
+/* 关闭键做成一个小方块：有命中区域、有分隔线、有 hover 反馈。
+   原来那个 18px 的裸 × 贴在右边缘，既难点中，也像没做完。 */
 .toast-close {
+  flex: none;
+  width: 34px;
+  display: grid;
+  place-items: center;
   border: 0;
+  border-left: 0.5px solid rgba(243, 237, 225, 0.2);
   background: transparent;
   color: inherit;
-  font-size: 18px;
+  font-family: inherit;
+  font-size: 13px;
   line-height: 1;
-  padding: 0 0 2px 10px;
+  opacity: 0.7;
   cursor: pointer;
+  transition: opacity 0.18s ease, background-color 0.18s ease;
+}
+
+.toast-close:hover {
+  opacity: 1;
+  background: rgba(243, 237, 225, 0.1);
+}
+
+.toast-close:active {
+  transform: translateY(0.5px);
 }
 
 .text-action {
