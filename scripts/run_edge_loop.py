@@ -186,6 +186,7 @@ def main() -> int:
     snapshot["stream_seconds"] = round(offset, 1)
     snapshot["clips"] = len(rows)
     snapshot["zone_overrides"] = gate.zone_overrides
+    snapshot["silence_overrides"] = gate.silence_overrides
     # 现网基线：api.md 写的连续观察 = 每轮 3 帧、识别后等 60 秒 → 3 帧/分钟
     snapshot["baseline_frames_per_minute"] = 3.0
     snapshot["cloud_frames_per_day"] = round(snapshot["cloud_frames_per_minute"] * 1440, 0)
@@ -194,7 +195,9 @@ def main() -> int:
     print(f"连续流 {snapshot['stream_seconds']:.0f} 秒 · {snapshot['clips']} 段 · 帧 {snapshot['frames_in']}")
     print(f"端侧 {snapshot['edge_fps']:.1f} fps · 推理 p50 {snapshot['p50_infer_ms']}ms / p95 {snapshot['p95_infer_ms']}ms")
     print(f"上云 {snapshot['frames_sent_cloud']} 帧（{snapshot['cloud_frames_per_minute']:.1f} 帧/分钟）"
-          f" · 被预算压掉 {snapshot['suppressed']} 次 · 危险区越权 {snapshot['zone_overrides']} 次")
+          f" · 被预算压掉 {snapshot['suppressed']} 次 · 危险区越权 {snapshot['zone_overrides']} 次"
+          f" · 静默越权 {snapshot['silence_overrides']} 次")
+    print(f"云端最长静默 {snapshot['max_send_gap_seconds']:.1f} 秒（承诺上限 heartbeat_grace，默认 45 秒）")
     print(f"触发分布：{snapshot['triggers']}")
     print(f"按 24 小时折算：上云约 {snapshot['cloud_frames_per_day']:.0f} 帧/天；"
           f"现网抽样基线 3 帧/分钟 = {snapshot['baseline_frames_per_day']:.0f} 帧/天")

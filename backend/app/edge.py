@@ -40,7 +40,8 @@ class TriggerPolicy:
 
     frame_diff: float = 6.0          # 灰度帧差均值（0–255），低于它认为画面没变
     low_confidence: float = 0.55     # 端侧置信低于它就要云端看一眼
-    heartbeat: float = 30.0          # 秒；再安静也要这么久送一帧，否则云端彻底失联
+    heartbeat: float = 30.0          # 秒；再安静也要这么久试一次上云
+    heartbeat_grace: float = 45.0    # 秒；静默超过它，心跳**越过预算**强制上云
     max_per_minute: int = 6          # 上云预算（每 60 秒最多几次）
     zone_overlap: float = 0.05       # 危险区重叠比阈值
 
@@ -64,6 +65,8 @@ class TriggerDecision:
     """触发原因：zone / low_confidence / state_switch / motion / heartbeat / 空"""
     suppressed: str = ""
     """若因预算被压掉，这里记原本的原因；没被压掉为空"""
+    forced: bool = False
+    """因静默超过 heartbeat_grace 而越过预算。原因保真，不伪造成 heartbeat"""
 
 
 class EdgeGate:
@@ -79,6 +82,7 @@ class EdgeGate:
         self._last_send_at: float | None = None
         self._send_times: deque[float] = deque(maxlen=256)
         self.zone_overrides = 0
+        self.silence_overrides = 0
 
     def _budget_left(self, at: float) -> int:
         window_start = at - 60.0
@@ -106,16 +110,28 @@ class EdgeGate:
         if not reason:
             return TriggerDecision(False)
 
-        if self._budget_left(observation.at) <= 0 and reason != "zone":
-            return TriggerDecision(False, suppressed=reason)
+        budget_left = self._budget_left(observation.at)
+        forced = False
+        if budget_left <= 0 and reason != "zone":
+            # 静默硬保证：距上次上云超过 heartbeat_grace 就必须真的发出去，**不看原因**。
+            # 只看 heartbeat 是不够的 —— 实测中静默末尾那一帧往往正好是 motion，
+            # 它抢在心跳前面被判为「预算满，压掉」，于是 45 秒的保证失效（实测 47.7 秒）。
+            silent = (
+                self._last_send_at is not None
+                and observation.at - self._last_send_at >= self.policy.heartbeat_grace
+            )
+            if not silent:
+                return TriggerDecision(False, suppressed=reason)
+            forced = True
+            self.silence_overrides += 1
 
-        if reason == "zone" and self._budget_left(observation.at) <= 0:
+        if reason == "zone" and budget_left <= 0:
             # 安全事件越过预算：记账而不是悄悄发生
             self.zone_overrides += 1
 
         self._send_times.append(observation.at)
         self._last_send_at = observation.at
-        return TriggerDecision(True, reason=reason)
+        return TriggerDecision(True, reason=reason, forced=forced)
 
 
 # ---------------------------------------------------------------- 融合判定
@@ -187,8 +203,9 @@ def _percentile(values: list[float], q: float) -> float:
 class EdgeMetrics:
     """端侧循环的一组可核对计数。
 
-    只记事实：进来多少帧、送出去多少帧、推理多久。**不记"节省了多少百分比"** ——
-    那个数字取决于拿什么当基线，应该由报告显式写出基线，而不是在这里算好。
+    只记事实：进来多少帧、送出去多少帧、推理多久、两次上云之间最长隔了多久。
+    **不记"节省了多少百分比"** —— 那个数字取决于拿什么当基线，应该由报告显式写出基线，
+    而不是在这里算好。
     """
 
     model_version: str = "unknown"
@@ -198,6 +215,7 @@ class EdgeMetrics:
     suppressed: int = 0
     triggers: Counter = field(default_factory=Counter)
     infer_ms: deque = field(default_factory=lambda: deque(maxlen=4000))
+    send_times: list[float] = field(default_factory=list)
     started_at: float | None = None
     last_at: float | None = None
 
@@ -212,9 +230,19 @@ class EdgeMetrics:
             self.frames_sent_cloud += 1
             self.cloud_calls += 1
             self.triggers[decision.reason] += 1
+            self.send_times.append(observation.at)
         elif decision.suppressed:
             self.suppressed += 1
             self.triggers[f"suppressed:{decision.suppressed}"] += 1
+
+    def gaps(self) -> list[float]:
+        """相邻两次上云之间的间隔（秒）。首帧到第一次上云的间隔也算一段。"""
+        if not self.send_times:
+            return []
+        gaps = [self.send_times[i] - self.send_times[i - 1] for i in range(1, len(self.send_times))]
+        if self.started_at is not None:
+            gaps.insert(0, self.send_times[0] - self.started_at)
+        return [round(gap, 2) for gap in gaps]
 
     def snapshot(self) -> dict:
         samples = list(self.infer_ms)
@@ -222,6 +250,7 @@ class EdgeMetrics:
         if self.started_at is not None and self.last_at is not None:
             seconds = max(0.0, self.last_at - self.started_at)
         cloud_per_minute = (self.frames_sent_cloud / seconds * 60.0) if seconds > 0 else 0.0
+        gaps = self.gaps()
         return {
             "model_version": self.model_version,
             "frames_in": self.frames_in,
@@ -235,6 +264,9 @@ class EdgeMetrics:
             "edge_fps": round(self.frames_in / seconds, 3) if seconds > 0 else 0.0,
             "window_seconds": round(seconds, 1),
             "cloud_frames_per_minute": round(cloud_per_minute, 2),
+            # 「云端多久没听到我们」比「上云多少次」更能说明链路是否还活着
+            "max_send_gap_seconds": max(gaps) if gaps else 0.0,
+            "send_gaps": gaps,
             "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
 

@@ -374,6 +374,7 @@
 | `model_version` | string | 端侧模型标识 |
 | `triggers` | object | 触发原因分布，含 `suppressed:*` 计数 |
 | `suppressed` | number | 被上云预算压掉的次数 |
+| `max_send_gap_seconds` | number | 相邻两次上云的最长间隔；比"上云多少次"更能说明链路是否还活着 |
 | `cloud_frames_per_minute` | number | 折算每分钟上云帧数 |
 
 `POST /metrics/edge` 请求体为同一形状（缺 `frames_in` 等必填字段返回 `4001`），供端侧循环上报。

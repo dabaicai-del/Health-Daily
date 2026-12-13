@@ -104,6 +104,54 @@ class Budget(unittest.TestCase):
         self.assertEqual(gate.zone_overrides, 2)
 
 
+class HeartbeatGuarantee(unittest.TestCase):
+    """预算不能把云端静默掉。实测出现过 53 秒静默（心跳 30 秒的承诺被打破）。"""
+
+    policy = eg.TriggerPolicy(frame_diff=5.0, low_confidence=0.0, heartbeat=30.0,
+                              heartbeat_grace=45.0, max_per_minute=2)
+
+    def test_heartbeat_suppressed_before_grace(self):
+        gate = eg.EdgeGate(self.policy)
+        gate.consider(observation(0.0, frame_diff=50.0))
+        gate.consider(observation(10.0, frame_diff=50.0))
+        # 预算已满（2 次/分钟）；t=40 距上次上云 30 秒，心跳该尝试但被压掉
+        decision = gate.consider(observation(40.0))
+        self.assertFalse(decision.send)
+        self.assertEqual(decision.suppressed, "heartbeat")
+
+    def test_heartbeat_forces_through_after_grace(self):
+        gate = eg.EdgeGate(self.policy)
+        gate.consider(observation(0.0, frame_diff=50.0))
+        gate.consider(observation(10.0, frame_diff=50.0))
+        # t=56 距上次上云 46 秒，超过 grace，必须真的发出去
+        decision = gate.consider(observation(56.0))
+        self.assertTrue(decision.send, "静默 46 秒必须真的发出去")
+        self.assertEqual(decision.reason, "heartbeat")
+        self.assertTrue(decision.forced)
+        self.assertEqual(gate.silence_overrides, 1)
+
+    def test_motion_frame_also_breaks_silence(self):
+        """静默末尾那一帧常常正好是 motion —— 它不能把静默保证顶掉。"""
+        gate = eg.EdgeGate(self.policy)
+        gate.consider(observation(0.0, frame_diff=50.0))
+        gate.consider(observation(10.0, frame_diff=50.0))
+        decision = gate.consider(observation(56.0, frame_diff=50.0))
+        self.assertTrue(decision.send)
+        self.assertEqual(decision.reason, "motion")
+        self.assertTrue(decision.forced)
+        self.assertEqual(gate.silence_overrides, 1)
+
+    def test_grace_does_not_override_for_non_heartbeat_before_grace(self):
+        gate = eg.EdgeGate(self.policy)
+        gate.consider(observation(0.0, frame_diff=50.0))
+        gate.consider(observation(10.0, frame_diff=50.0))
+        # 预算满且还没静默够久：运动触发照样被压掉，越权只留给静默与危险区
+        decision = gate.consider(observation(20.0, frame_diff=50.0))
+        self.assertFalse(decision.send)
+        self.assertEqual(decision.suppressed, "motion")
+        self.assertEqual(gate.silence_overrides, 0)
+
+
 class Fusion(unittest.TestCase):
     """与 scripts/eval_core.py 的 fuse() 同一张表。改语义要两边一起改。"""
 
@@ -171,8 +219,28 @@ class Metrics(unittest.TestCase):
     def test_snapshot_has_required_keys(self):
         snapshot = eg.EdgeMetrics(model_version="v").snapshot()
         for key in ("frames_in", "frames_sent_cloud", "cloud_calls", "p50_infer_ms",
-                    "p95_infer_ms", "edge_fps", "model_version", "triggers"):
+                    "p95_infer_ms", "edge_fps", "model_version", "triggers",
+                    "max_send_gap_seconds"):
             self.assertIn(key, snapshot)
+
+    def test_send_gaps_record_silent_stretches(self):
+        """「云端多久没听到我们」比「上云多少次」更能说明链路是否还活着。"""
+        metrics = eg.EdgeMetrics(model_version="v")
+        gate = eg.EdgeGate(eg.TriggerPolicy(frame_diff=1.0, low_confidence=0.0,
+                                            heartbeat=1000.0, max_per_minute=100))
+        # 0、1 秒各送一次，然后安静到 40 秒再送一次
+        for at, difference in ((0.0, 9.0), (1.0, 9.0), (40.0, 9.0)):
+            obs = observation(at, frame_diff=difference)
+            metrics.observe(obs, gate.consider(obs), infer_ms=5.0)
+        snapshot = metrics.snapshot()
+        self.assertEqual(snapshot["send_gaps"], [0.0, 1.0, 39.0])
+        self.assertAlmostEqual(snapshot["max_send_gap_seconds"], 39.0)
+
+    def test_send_gaps_empty_when_nothing_sent(self):
+        # 没有任何观测时不该编造间隔。注意首帧本身会走心跳发一次（建立云端基线），
+        # 所以"一帧都没送"只可能发生在还没开始跑的时候。
+        self.assertEqual(eg.EdgeMetrics().gaps(), [])
+        self.assertEqual(eg.EdgeMetrics().snapshot()["max_send_gap_seconds"], 0.0)
 
 
 class Ingest(unittest.TestCase):
