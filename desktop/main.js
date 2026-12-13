@@ -98,14 +98,33 @@ let pool = null
 let registry = null
 let logFile = ''
 
+/* 终端可能比进程先死：从某个 shell 或后台任务里启动 Electron，那个父进程退出后
+   stdout 就成了一条断掉的管道，下一次 console.log 抛 `EPIPE: broken pipe`，
+   把主进程带崩并弹出「A JavaScript error occurred in the main process」。
+   这不是假设 —— 实测弹过一次。两道防线：
+   1) 进程级吞掉 stdout/stderr 的 EPIPE（别的库打日志也不会崩）；
+   2) `log()` 自己永不抛，而且先落盘再打控制台。 */
+for (const stream of [process.stdout, process.stderr]) {
+  if (!stream || typeof stream.on !== 'function') continue
+  stream.on('error', (error) => {
+    if (error && error.code === 'EPIPE') return
+  })
+}
+
 function log(message) {
   const line = `${new Date().toISOString()} ${message}`
-  console.log(line)
-  if (!logFile) return
+  /* 先写文件：控制台断掉时，这几行恰恰是排查启动失败最需要的 */
+  if (logFile) {
+    try {
+      fs.appendFileSync(logFile, line + '\n')
+    } catch {
+      /* 日志写不了不影响主流程 */
+    }
+  }
   try {
-    fs.appendFileSync(logFile, line + '\n')
+    console.log(line)
   } catch {
-    /* 日志写不了不影响主流程 */
+    /* 管道已断，丢掉这一行；不要因为打不出日志把应用弄崩 */
   }
 }
 

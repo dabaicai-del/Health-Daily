@@ -221,6 +221,22 @@ curl -L -o /tmp/wcs.7z \
 
 日志在 `%APPDATA%/pawnews-desktop/desktop.log`（macOS 是 `~/Library/Application Support/pawnews-desktop/`）。里面能看到：ffmpeg 是否找到、本地服务端口、后端是否拉起、ffmpeg 的 stderr 尾部，以及一条启动自检：
 
+### 弹「A JavaScript error occurred in the main process / EPIPE: broken pipe」
+
+从终端、IDE 或后台任务里启动 Electron，那个**父进程比应用先退出**时，stdout 会变成一条断掉的管道；下一次 `console.log` 抛 `EPIPE`，就把主进程带崩了。
+
+修法是两道防线（`main.js` 顶部）：进程级吞掉 stdout/stderr 的 `EPIPE`，并且 `log()` 先落盘、再打控制台且永不抛。这样控制台没了，日志文件里仍然有记录 —— 而那几行正是排查启动问题最需要的。
+
+验证方式不是"看起来没问题"，而是**真的掐断管道**：起一个父进程 spawn Electron、1.5 秒后销毁 child 的 stdout/stderr，等 15 秒看主进程是否还活着、日志文件里有没有新增行。实测：进程存活、启动行与渲染自检行都在。
+
+另外，自己启动时尽量让 stdio 落在文件里，而不是继承一个随时会死的终端：
+
+```powershell
+Start-Process -FilePath ".\node_modules\electron\dist\electron.exe" -ArgumentList "." `
+  -RedirectStandardOutput "$env:TEMP\pawnews.out.log" -RedirectStandardError "$env:TEMP\pawnews.err.log"
+```
+
+
 ```
 [window] 渲染自检 nodes=100 bridge=object capture=true text="PET CARE NOTES · 远程照护手记 …"
 ```
