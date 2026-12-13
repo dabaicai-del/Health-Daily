@@ -360,6 +360,25 @@
 
 `GET /version` → `data: {status, version, build_time}`
 
+`GET /metrics/edge` → `data: EdgeMetricsSnapshot`，端侧感知链路的最近一次上报：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `available` | boolean | 端侧有没有上报过。**没有就是 `false`**，不返回 0 冒充正常 |
+| `notice` | string | `available=false` 时的说明 |
+| `frames_in` | number | 端侧处理过的帧数 |
+| `frames_sent_cloud` | number | 上云帧数（触发帧） |
+| `cloud_calls` | number | 云端调用次数；当前与 `frames_sent_cloud` 相等，分列以备批量送帧 |
+| `p50_infer_ms` / `p95_infer_ms` | number | 端侧单帧推理延迟 |
+| `edge_fps` | number | 实际端侧帧率 |
+| `model_version` | string | 端侧模型标识 |
+| `triggers` | object | 触发原因分布，含 `suppressed:*` 计数 |
+| `suppressed` | number | 被上云预算压掉的次数 |
+| `cloud_frames_per_minute` | number | 折算每分钟上云帧数 |
+
+`POST /metrics/edge` 请求体为同一形状（缺 `frames_in` 等必填字段返回 `4001`），供端侧循环上报。
+口径与实测见 [`edge-cloud.md`](edge-cloud.md)。
+
 `DELETE /records` → 删除本机产生的结构化记录（事件、任务、异常、提醒），保留宠物档案、形象与积分。返回 `data: {cleared: {events, tasks, anomalies, reminders}}`，各项为删除条数。与 `/demo/reset` 的区别：本接口不重置养成进度，只清记录。
 
 `POST /demo/reset` → 把进程内的演示数据恢复到初始快照（档案、积分、装扮、事件、任务、异常、计划、假设），返回 `data: {date: string}`。用于答辩现场反复演示，无需重启服务；浏览器本地保存的参考照片与孵化形象由前端同步清除。

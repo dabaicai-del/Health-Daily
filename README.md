@@ -331,6 +331,7 @@ cd frontend && npm run fonts
 | [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
 | [`docs/eval-protocol.md`](docs/eval-protocol.md) | 行为评测规程：指标口径、半小时复现命令、八类覆盖表与当前实测数字 |
 | [`docs/behavior-episode.md`](docs/behavior-episode.md) | 片段级行为理解：episode 结构、八类时序规则、状态机与跟踪器、四种聚合方式实测 |
+| [`docs/edge-cloud.md`](docs/edge-cloud.md) | 端云协同：触发策略、上云预算、融合判定、`/metrics/edge` 与三档预算实测 |
 | [`docs/behavior-resolution-and-crop-2026-12-10.md`](docs/behavior-resolution-and-crop-2026-12-10.md) | 分辨率与主体裁剪对照：五组实验，以及「先检测再分类」为何被否掉 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
@@ -344,6 +345,7 @@ cd frontend && npm run fonts
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
 cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
+cd backend && python test_edge.py           # 24 项：触发优先级、上云预算、融合判定，不需要 torch
 cd frontend && npm test          # 44 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18
 node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类与真实失败路径
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）

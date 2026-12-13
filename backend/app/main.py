@@ -53,7 +53,7 @@ from fastapi import Body, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, imagegen, ratelimit, security, store
+from app import ai, edge, imagegen, ratelimit, security, store
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -1479,6 +1479,25 @@ def health() -> dict[str, Any]:
 @app.get(API + "/version")
 def version() -> dict[str, Any]:
     return ok({"status": "ok", "version": "0.1.0", "build_time": now_iso()})
+
+
+@app.get(API + "/metrics/edge")
+def edge_metrics() -> dict[str, Any]:
+    """端侧感知链路的最近一次上报。
+
+    数字由端侧循环自己算（`scripts/run_edge_loop.py`），后端只转发与保存。
+    没收到上报时如实返回 `available: false` —— 不返回一堆 0 冒充"跑得很好"。
+    """
+    return ok(edge.latest())
+
+
+@app.post(API + "/metrics/edge")
+def report_edge_metrics(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """接收端侧上报。只做形状校验，缺字段直接 4001，不补默认值。"""
+    try:
+        return ok(edge.ingest(payload))
+    except ValueError as exc:
+        return fail(4001, str(exc))
 
 
 @app.delete(API + "/records")
