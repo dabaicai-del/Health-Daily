@@ -60,7 +60,9 @@ export interface AvatarState {
     affection_delta: number
     points_delta: number
     basis: string
-    task_id: string
+    /** 任务驱动的变化带 task_id；事件驱动的变化为 null 并带 event_id */
+    task_id: string | null
+    event_id?: string | null
   } | null
   simulated: boolean
   updated_at: string

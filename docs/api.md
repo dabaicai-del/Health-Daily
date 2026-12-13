@@ -77,9 +77,23 @@
 | `level` | number | 等级，按累计积分换算 |
 | `decorations` | string[] | 已装扮的道具标识 |
 | `available_decorations` | `{item_id, label, cost, owned, equipped}[]` | 可兑换道具；`owned` 表示是否已拥有（免费道具恒为 true，付费道具购买后为 true） |
-| `last_change` | `null \| {affection_delta, points_delta, basis, task_id}` | 最近一次变化的依据，用于可回溯 |
+| `last_change` | `null \| {affection_delta, points_delta, basis, task_id, event_id?}` | 最近一次变化的依据，用于可回溯。任务驱动时 `task_id` 有值；事件驱动（alert/异常）时 `task_id` 为 `null`、`event_id` 有值，且两个 delta 都是 0 |
 | `simulated` | boolean | 是否处于演示状态 |
 | `updated_at` | string | 时间 |
+
+**状态由什么驱动**（`app/avatar_state.py` 的映射，纯函数可单测）：
+
+| 触发 | 状态 |
+|---|---|
+| 完成进食/饮水类任务 | `eating` |
+| 完成陪伴类任务 | `playing` |
+| 完成休息类任务 | `sleeping` |
+| 完成梳毛/清洁/安全检查任务 | `idle` |
+| 产生 `alert` 档事件（靠近危险区、疑似呕吐） | `alert` |
+| 记录异常且程度 ≥ 2 | `abnormal` |
+
+状态只表达"刚刚发生了什么"，不代表宠物的真实状态，也不参与任何判定或积分。
+每次状态变化都会写 `last_change.basis`，从形象状态可以回查到具体任务或事件。
 
 ### 3.3 MediaSource 画面来源
 

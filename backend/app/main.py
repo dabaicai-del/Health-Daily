@@ -53,7 +53,7 @@ from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, calendar, edge, imagegen, ratelimit, security, store, thresholds
+from app import ai, avatar_state, calendar, edge, imagegen, ratelimit, security, store, thresholds
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -447,6 +447,26 @@ def sync_avatar(task: dict[str, Any], affection_delta: int, points_delta: int) -
         "basis": f"任务「{task['label']}」完成 · {_readable_basis(task['reason'])}",
         "task_id": task["task_id"],
     }
+    # 状态由**刚完成的动作类别**决定：喂食→进食中、陪玩→玩耍中、留出安静区→休息中。
+    # 之前这里从不赋值，六态动画永远停在 idle —— 产品文档说的「形象状态变化」是空的。
+    state = avatar_state.state_for_action(ACTION_MAP[task["action_id"]]["category"])
+    avatar["state"] = state
+    avatar["state_label"] = avatar_state.label(state)
+    avatar["updated_at"] = now_iso()
+
+
+def set_avatar_state(state: str, *, basis: str, event_id: str | None = None) -> None:
+    """只改形象状态，不动积分与好感度。用于事件驱动的状态（alert / abnormal）。"""
+    avatar = STATE["avatar"]
+    avatar["state"] = state
+    avatar["state_label"] = avatar_state.label(state)
+    avatar["last_change"] = {
+        "affection_delta": 0,
+        "points_delta": 0,
+        "basis": basis,
+        "task_id": None,
+        "event_id": event_id,
+    }
     avatar["updated_at"] = now_iso()
 
 
@@ -713,6 +733,15 @@ def build_event(
     }
     if persist:
         STATE["events"].insert(0, event)
+        # alert 档事件（靠近危险区 / 疑似呕吐）把形象切到「需要留意」。
+        # 只改状态、不动积分；依据写进 last_change，保证「状态变化可回溯事件」不是空话。
+        state = avatar_state.state_for_bucket(bucket)
+        if state:
+            set_avatar_state(
+                state,
+                basis=f"事件「{BEHAVIOR_LABEL[behavior]}」{event['reason']}",
+                event_id=event["event_id"],
+            )
     return event
 
 
@@ -1337,6 +1366,10 @@ def create_anomaly(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
     STATE["anomaly_counter"] += 1
     STATE["anomalies"].append({"behavior_code": behavior, "level": level, "date": today_str()})
+    # 程度 2 及以上的异常把形象切到「待观察」；轻微记录不动，避免一次打卡就变脸。
+    state = avatar_state.state_for_level(level)
+    if state:
+        set_avatar_state(state, basis=f"记录「{BEHAVIOR_LABEL[behavior]}」，程度 {level}")
 
     if behavior == "vomiting":
         action_ids = ["care_observe"]
