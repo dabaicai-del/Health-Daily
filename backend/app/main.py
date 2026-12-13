@@ -17,9 +17,12 @@ from __future__ import annotations
 from copy import deepcopy
 import asyncio
 from datetime import date as date_cls, datetime, timedelta, timezone
+import logging
 from pathlib import Path
 import os
+import time
 from typing import Any
+import uuid
 
 # 必须在模块级调用 _load_dotenv() 之前导入
 from app.paths import env_file
@@ -324,6 +327,16 @@ PUBLIC_PATHS = {
 
 ALLOWED_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
 
+# 结构化日志：一行一个请求，带请求 ID。没有它，用户说"刚才点了一下没反应"时
+# 只能去翻 uvicorn 的默认行，而且分不清是哪一个请求。
+API_LOG = logging.getLogger("pawnews.api")
+if not API_LOG.handlers:  # pragma: no cover - 只在没有外部日志配置时生效
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    API_LOG.addHandler(_handler)
+    API_LOG.setLevel(logging.INFO)
+    API_LOG.propagate = False
+
 
 @app.middleware("http")
 async def bind_user_state(request: Request, call_next):
@@ -384,6 +397,32 @@ async def bind_user_state(request: Request, call_next):
             return await call_next(request)
         finally:
             BINDER.persist()
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """给每个请求分配（或沿用）一个 X-Request-ID，并记一行结构化日志。
+
+    **必须注册在 `bind_user_state` 之后**：Starlette 里最后注册的是最外层，
+    只有这样 401、429 这类"在鉴权层就被拒掉"的请求才会带上 ID 并留下日志。
+    反过来注册的话，被拒的请求在日志里一片空白 —— 而那恰恰是最需要排查的部分。
+    """
+    request_id = (request.headers.get("X-Request-ID") or "").strip()[:64] or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed = (time.perf_counter() - started) * 1000
+        API_LOG.exception("%s %s CRASH %.0fms rid=%s", request.method, request.url.path, elapsed, request_id)
+        raise
+    elapsed = (time.perf_counter() - started) * 1000
+    response.headers["X-Request-ID"] = request_id
+    API_LOG.info(
+        "%s %s -> %d %.0fms rid=%s",
+        request.method, request.url.path, response.status_code, elapsed, request_id,
+    )
+    return response
 
 
 def decoration_view() -> list[dict[str, Any]]:
