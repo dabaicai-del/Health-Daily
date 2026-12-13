@@ -105,10 +105,12 @@ summary { cursor: pointer; padding: 12px 0; }
     left: auto;
     bottom: auto;
     transform: none;
-    display: flex;
-    /* 两端对齐而不是靠左堆：栏目条要和下面的正文同宽同起止，
-       靠左堆会在右侧留一大段空档，看着像没排完版。 */
-    justify-content: space-between;
+    /* 六等分，而不是两端对齐。
+       两端对齐会把「今日」和「宠物」顶死在内容区左右边缘：首项贴着正文起始线，
+       末项贴着右边线，中间却拉开两百多像素的空档 —— 看着就是没排完版。
+       六等分之后每项在自己的格子里居中，左右自然留出半格呼吸，格间距离绝对均匀。 */
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     width: auto;
     max-width: none;
     padding: 0;
@@ -128,26 +130,27 @@ summary { cursor: pointer; padding: 12px 0; }
 
   .tab {
     position: relative;
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    min-height: 46px;
-    /* 左右内边距同时也是选中短线的缩进：线宽 = 字宽，不再比字宽出一截 */
-    padding: 0 10px;
+    display: block;
+    /* 用上下 padding 定死文字的垂直位置：选中短线靠这个 13px 精确落到栏底边线上。
+       换成 flex 居中会因为行高不同而飘，短线就对不齐了。 */
+    padding: 16px 0 14px;
+    text-align: center;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    font-size: 12.5px;
+    font-size: 13px;
     letter-spacing: 0.1em;
     color: var(--text-sub);
+    transition: color 0.18s ease, background-color 0.18s ease;
   }
-  .tab:first-child { padding-left: 0; }
-  .tab:last-child { padding-right: 0; }
-  .tab:hover { background: transparent; color: var(--ink); }
+  /* 悬停给整格一层极淡的墨色：栏目条是六个等宽格子，不是六个浮着的词。
+     用 --ambient-ink（浅色主题 9% 墨、深色主题 8% 浅绿）而不是强调色，
+     免得一划过就整条泛红。 */
+  .tab:hover { background: var(--ambient-ink); color: var(--ink); }
   .tab:focus-visible {
     outline: 1px solid var(--accent);
-    outline-offset: 4px;
+    outline-offset: -6px;
   }
   .tab.active {
     background: transparent;
@@ -155,22 +158,27 @@ summary { cursor: pointer; padding: 12px 0; }
     font-weight: 600;
     box-shadow: none;
   }
-  /* 选中短线贴在栏目条的底边线上，长度正好等于文字宽度。
-     原来用 inset 阴影画，会横跨整个项目盒子（含内边距），看起来像没对齐。 */
-  .tab.active::after {
+  /* 选中短线画在文字上，长度 = 字宽；贴在栏目条的底边线上，像出版物里的一道索引线。
+     原来用 inset 阴影画在项目盒子上，会横跨整个格子（含两侧留白），看起来像没对齐。 */
+  .tab.active .tab-label::after {
     content: '';
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: -1px;
+    left: 0;
+    right: 0;
+    bottom: -14px;
     height: 2px;
     background: var(--accent);
   }
-  .tab.active:first-child::after { left: 0; }
-  .tab.active:last-child::after { right: 0; }
 
   /* 底部不再有固定条，轻提示贴底即可 */
   .toast { bottom: 40px; }
+}
+
+/* 宽屏不再把正文锁在 920px：1516 的窗口上左右各空三百多像素，六格栏目条被压成
+   一条细缝，看着就是"空间没利用"。1280 以上放宽到 1080，单行字数仍在可读区间内
+   （正文 15px、行宽约 970px，中文约 60 字），卡片不至于变成横贯全屏的长条。 */
+@media (min-width: 1280px) {
+  .app { max-width: 1080px; }
 }
 
 /* ——— 3D 渲染立绘：六态图 + 极轻的呼吸/弹跳 ——— */
