@@ -53,7 +53,7 @@ from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, avatar_state, calendar, edge, imagegen, ratelimit, security, store, thresholds
+from app import ai, avatar_state, calendar, edge, imagegen, metrics, ratelimit, security, store, thresholds
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -296,6 +296,18 @@ INITIAL_STATE = deepcopy(STATE)
 # 而 41 个路由的写法、返回字段、业务规则全部保持原样。
 store.init_db()
 BINDER = store.StateBinder(STATE, lambda: deepcopy(INITIAL_STATE))
+
+
+def record_product(name: str, detail: dict[str, Any] | None = None) -> None:
+    """记一条产品漏斗事件。
+
+    只写表、不写业务状态：漏斗是旁路观测，失败也不能影响主流程
+    （`store.record_product_event` 内部已经吞掉 sqlite 异常）。
+    绑定还没建立时（例如登录接口本身要拿 user_id）由调用方直接传 user_id。
+    """
+    user_id = BINDER.user_id
+    if user_id:
+        store.record_product_event(user_id, name, detail)
 # STATE 是单份内存字典，一次只允许一个已登录请求完成“装载→修改→写回”。
 # threading.RLock 只能保护同步片段，无法跨越 await call_next；异步锁才覆盖完整请求。
 STATE_REQUEST_LOCK = asyncio.Lock()
@@ -482,6 +494,8 @@ def demo_login() -> dict[str, Any]:
     if os.getenv("PAWNEWS_DISABLE_DEMO_LOGIN") == "1":
         return fail(4011, "演示登录已关闭，请使用账号密码登录")
     user = store.ensure_user("demo", "演示用户")
+    # 登录成功即"打开应用"一次；刷新页面不会经过登录，所以不会叠加。
+    store.record_product_event(user["user_id"], metrics.APP_OPEN)
     return ok({
         "access_token": security.create_token(user["user_id"]),
         "token_type": "bearer",
@@ -491,6 +505,7 @@ def demo_login() -> dict[str, Any]:
 
 
 def _session_payload(user: dict[str, Any]) -> dict[str, Any]:
+    store.record_product_event(user["user_id"], metrics.APP_OPEN)
     return {
         "access_token": security.create_token(user["user_id"]),
         "token_type": "bearer",
@@ -1116,6 +1131,7 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     reason = str(payload.get("reason") or "").strip()[:60] or "根据今天的记录挑选"
     task = make_task(action_id, reason, None, "watch")
     STATE["tasks"].append(task)
+    record_product(metrics.TASK_ACCEPTED, {"action_id": action_id})
     return ok({"task": task, "reused": False})
 
 
@@ -1167,7 +1183,36 @@ def confirm_event(event_id: str, payload: dict[str, Any] = Body(...)) -> dict[st
     )
     task = make_task(action_id, reason, event_id, event["bucket"])
     STATE["tasks"].insert(0, task)
+    # 确认与纠正是互斥的两条漏斗：纠错了就记「纠正」，不再记「确认」。
+    record_product(
+        metrics.EVENT_CORRECTED if corrected else metrics.EVENT_CONFIRMED,
+        {"event_id": event_id, "behavior_code": event["behavior_code"]},
+    )
     return ok({"task": task, "avatar": avatar_view()})
+
+
+@app.get(API + "/metrics/product")
+def product_metrics(date: str | None = None) -> dict[str, Any]:
+    """产品漏斗计数（不是模型指标）。
+
+    只报次数、不报转化率：演示是单用户，1/1 也是 100%，报比例只会误导。
+    `counts` 是当天，`total` 是累计，两个都给 —— 单看当天容易把"今天只做了两件事"
+    读成"用户流失"。
+    """
+    day = date or today_str()
+    user_id = BINDER.user_id
+    if not user_id:
+        return fail(4001, "当前账号无效")
+    rows = store.list_product_events(user_id)
+    today_counts: dict[str, int] = {}
+    total_counts: dict[str, int] = {}
+    for row in rows:
+        total_counts[row["name"]] = total_counts.get(row["name"], 0) + 1
+        if day_of(row["at"]) == day:
+            today_counts[row["name"]] = today_counts.get(row["name"], 0) + 1
+    payload = metrics.summary(today_counts, date=day)
+    payload["total"] = {name: int(total_counts.get(name, 0)) for name in metrics.NAMES}
+    return ok(payload)
 
 
 @app.get(API + "/insights/quality")
@@ -1295,6 +1340,7 @@ def complete_task(task_id: str, payload: dict[str, Any] = Body(default={})) -> d
     affection_delta = 5 if alert_source else 3
     task["status"] = "done"
     sync_avatar(task, affection_delta, task["points"])
+    record_product(metrics.TASK_COMPLETED, {"task_id": task_id, "action_id": task["action_id"]})
     return ok(
         {
             "task_id": task_id,
@@ -1495,6 +1541,14 @@ def adjustments_tomorrow() -> dict[str, Any]:
 @app.get(API + "/today")
 def today(date: str | None = None) -> dict[str, Any]:
     day = date or today_str()
+    # 「看到事件」按"事件第一次进入今日视图"计：同一条事件同一天只记一次，
+    # 页面轮询 /today 不会把漏斗刷成假数字。
+    shown = STATE.setdefault("shown_events", {})
+    for item in STATE["events"]:
+        if day_of(item["detected_at"]) != day or shown.get(item["event_id"]) == day:
+            continue
+        shown[item["event_id"]] = day
+        record_product(metrics.EVENT_SHOWN, {"event_id": item["event_id"]})
     return ok({
         "date": day,
         "headline": f"{STATE['pet']['name']}今天有 {len(pending_tasks())} 件照护待办",

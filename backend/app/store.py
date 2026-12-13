@@ -308,6 +308,19 @@ def count_product_events(user_id: str, names: Iterable[str] | None = None,
     return {name: counts.get(name, 0) for name in wanted} if wanted else counts
 
 
+def list_product_events(user_id: str) -> list[dict[str, Any]]:
+    """取这个用户全部产品事件（只含 name / at）。
+
+    量很小（一次演示几十到几百条），交给上层按业务日分桶比在 SQL 里做时区换算清楚
+    —— UTC+8 业务日边界写成 SQL 条件很容易错一天。
+    """
+    with _LOCK, connection() as conn:
+        rows = conn.execute(
+            "SELECT name, at FROM product_events WHERE user_id = ? ORDER BY at", (user_id,)
+        ).fetchall()
+    return [{"name": row["name"], "at": row["at"]} for row in rows]
+
+
 def events_between(user_id: str, start: str, end: str) -> list[dict[str, Any]]:
     """按时间范围读事件（镜像表）。给 episode 与产品指标用，不参与主链路判定。"""
     with _LOCK, connection() as conn:

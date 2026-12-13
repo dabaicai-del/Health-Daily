@@ -405,6 +405,33 @@
 `POST /metrics/edge` 请求体为同一形状（缺 `frames_in` 等必填字段返回 `4001`），供端侧循环上报。
 口径与实测见 [`edge-cloud.md`](edge-cloud.md)。
 
+`GET /metrics/product?date=YYYY-MM-DD` → 产品漏斗计数（**不是模型指标**）：
+
+```json
+{ "date": "2026-12-13", "unit": "次",
+  "counts": { "app_open": 1, "event_shown": 1, "event_confirmed": 0,
+              "event_corrected": 1, "task_accepted": 1, "task_completed": 1 },
+  "total":  { ... 同上，累计 ... },
+  "labels": { "app_open": "打开应用", ... },
+  "definitions": { "event_shown": "同一条事件同一天只计一次，轮询不叠加", ... },
+  "notes": ["单用户演示，只报计数不报转化率：1/1 也是 100%，会误导。", ...] }
+```
+
+六个事件的口径：
+
+| 事件 | 记的时机 |
+|---|---|
+| `app_open` | 登录成功一次计一次；刷新页面不重复计 |
+| `event_shown` | 事件第一次进入「今日」视图；同一天只计一次，轮询不叠加 |
+| `event_confirmed` | 确认一条识别记录；重复确认只计一次 |
+| `event_corrected` | 确认时纠正了判定；与 `event_confirmed` **互斥** |
+| `task_accepted` | 采纳建议并新建任务；复用已有任务不计 |
+| `task_completed` | 完成一条任务；略过不计 |
+
+**只给计数、不给比例**：演示是单用户，1/1 也是 100%。同时给 `counts`（当天）与 `total`（累计），
+避免把"今天只做了两件事"读成"用户流失"。`/demo/reset` 会清空业务数据与事件/任务镜像，
+但**保留**产品漏斗 —— 那是跨演示次数的行为累计。
+
 `DELETE /records` → 删除本机产生的结构化记录（事件、任务、异常、提醒），保留宠物档案、形象与积分。返回 `data: {cleared: {events, tasks, anomalies, reminders}}`，各项为删除条数。与 `/demo/reset` 的区别：本接口不重置养成进度，只清记录。
 
 `POST /demo/reset` → 把进程内的演示数据恢复到初始快照（档案、积分、装扮、事件、任务、异常、计划、假设），返回 `data: {date: string}`。用于答辩现场反复演示，无需重启服务；浏览器本地保存的参考照片与孵化形象由前端同步清除。
