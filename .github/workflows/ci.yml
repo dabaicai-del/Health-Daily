@@ -29,6 +29,7 @@ jobs:
           python backend/test_capabilities.py
           python backend/test_avatar_state.py
           python backend/test_calendar.py
+          python backend/test_store_tables.py
           python backend/test_edge.py
           python backend/test_episodes.py
           python backend/test_local_vision.py

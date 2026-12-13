@@ -1,16 +1,22 @@
 """落库：SQLite 单文件，用户的账号与业务状态都在这里。
 
-为什么状态整块存成 JSON，而不是拆成 pets / events / tasks 三张表：
-  业务状态是一个整体（事件被确认后要建任务、任务完成要结算积分、积分影响等级），
-  拆表就得在事务里跨表维护一致性，等于把现在的内存逻辑重写一遍。
-  初赛要的是「重启不丢」和「换账号不串」，整块 JSON 用最小改动拿到这两点；
-  等真的需要按时间范围查询事件时，再把 events 单独抽表，那时代码也稳定了。
+## 两层存储，各管各的
 
-并发口径（重要）：
-  业务状态仍是单份内存字典，靠中间件在请求进入时切到本用户、退出时写回。
-  应用层会在完整的「装载→执行业务→写回」请求周期持有异步锁，保证同进程内
-  多用户并发时不会交叉写入。桌面版是单进程部署；若未来改为多进程或多实例，
-  需要把状态事务下沉到数据库，而不能依赖进程内锁。
+- `user_state.payload` 存的是**整块业务状态 JSON**：事件被确认后要建任务、任务完成要结算积分、
+  积分影响等级。这些是跨对象的原子操作，拆成散表就得在事务里维护一致性，等于把内存逻辑重写一遍。
+- `events` / `tasks` / `observations` / `product_events` 是**查询镜像**：为按时间范围查、
+  聚合、保留策略、产品指标准备的。写入时机是每次请求结束（`StateBinder.persist`），
+  整表替换保证幂等，读仍然走 JSON —— 这样迁移期间不会出现"两边不一致"的窗口。
+
+为什么现在才抽：初赛只要「重启不丢」「换账号不串」，整块 JSON 用最小改动就拿到了；
+等到产品指标、episode 查询、按天聚合真的需要按时间范围读时，再把镜像补上。
+
+## 并发口径（重要）
+
+业务状态仍是单份内存字典，靠中间件在请求进入时切到本用户、退出时写回。
+应用层会在完整的「装载→执行业务→写回」请求周期持有异步锁，保证同进程内
+多用户并发时不会交叉写入。桌面版是单进程部署；若未来改为多进程或多实例，
+需要把状态事务下沉到数据库，而不能依赖进程内锁。
 """
 from __future__ import annotations
 
@@ -18,8 +24,9 @@ import json
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 
 from app.paths import data_dir
 
@@ -40,6 +47,59 @@ CREATE TABLE IF NOT EXISTS user_state (
     payload    TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- 查询镜像：事件。整表替换写入，读仍走 user_state。
+CREATE TABLE IF NOT EXISTS events (
+    user_id      TEXT NOT NULL,
+    event_id     TEXT NOT NULL,
+    behavior_code TEXT NOT NULL,
+    bucket       TEXT,
+    confidence   REAL,
+    source       TEXT,
+    ai_generated INTEGER DEFAULT 0,
+    simulated    INTEGER DEFAULT 0,
+    detected_at  TEXT NOT NULL,
+    reviewed     INTEGER DEFAULT 0,
+    corrected_behavior TEXT,
+    payload      TEXT NOT NULL,
+    PRIMARY KEY (user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_events_time ON events(user_id, detected_at DESC);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    user_id    TEXT NOT NULL,
+    task_id    TEXT NOT NULL,
+    action_id  TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    due_at     TEXT,
+    created_at TEXT,
+    source_event_id TEXT,
+    payload    TEXT NOT NULL,
+    PRIMARY KEY (user_id, task_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(user_id, status);
+
+-- 只追加：行为观测。按 (user, at, behavior) 去重，重复同步不会翻倍。
+CREATE TABLE IF NOT EXISTS observations (
+    user_id    TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    behavior   TEXT NOT NULL,
+    confidence REAL,
+    source     TEXT,
+    reason     TEXT,
+    PRIMARY KEY (user_id, at, behavior)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_time ON observations(user_id, at);
+
+-- 只追加：产品漏斗事件（展示/确认/纠正/采纳/完成/打开）。
+CREATE TABLE IF NOT EXISTS product_events (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    name    TEXT NOT NULL,
+    at      TEXT NOT NULL,
+    detail  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_product_events ON product_events(user_id, name, at);
 """
 
 
@@ -56,8 +116,24 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def connection() -> Iterator[sqlite3.Connection]:
+    """借一个连接，出作用域时**关闭**。
+
+    不能只写 `with connect() as conn:` —— 那个上下文管理器只提交事务、不关连接。
+    Windows 上未关闭的连接会一直占着 .db 与 -wal 文件：测试里的临时目录删不掉，
+    长时间运行的进程也会攒下一堆文件句柄。
+    """
+    conn = connect()
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 def init_db() -> None:
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         conn.executescript(SCHEMA)
 
 
@@ -68,7 +144,7 @@ def _now() -> str:
 # ---------------------------------------------------------------- 用户
 
 def find_user(user_name: str) -> dict[str, Any] | None:
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         row = conn.execute(
             "SELECT * FROM users WHERE user_name = ?", (user_name,)
         ).fetchone()
@@ -76,7 +152,7 @@ def find_user(user_name: str) -> dict[str, Any] | None:
 
 
 def get_user(user_id: str) -> dict[str, Any] | None:
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return dict(row) if row else None
 
@@ -86,7 +162,7 @@ def create_user(
 ) -> dict[str, Any]:
     """新建用户。user_name 冲突时由调用方决定是报错还是复用。"""
     user_id = f"u_{int(time.time() * 1000)}_{abs(hash(user_name)) % 10000}"
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         conn.execute(
             "INSERT INTO users (user_id, user_name, nickname, pass_hash, created_at)"
             " VALUES (?, ?, ?, ?, ?)",
@@ -110,7 +186,7 @@ def ensure_user(user_name: str, nickname: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- 状态
 
 def get_state(user_id: str) -> dict[str, Any] | None:
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         row = conn.execute(
             "SELECT payload FROM user_state WHERE user_id = ?", (user_id,)
         ).fetchone()
@@ -125,13 +201,128 @@ def get_state(user_id: str) -> dict[str, Any] | None:
 
 def put_state(user_id: str, payload: dict[str, Any]) -> None:
     blob = json.dumps(payload, ensure_ascii=False)
-    with _LOCK, connect() as conn:
+    with _LOCK, connection() as conn:
         conn.execute(
             "INSERT INTO user_state (user_id, payload, updated_at) VALUES (?, ?, ?)"
             " ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload,"
             " updated_at = excluded.updated_at",
             (user_id, blob, _now()),
         )
+
+
+# ---------------------------------------------------------------- 查询镜像
+
+def _blob(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def sync_derived(user_id: str, state: dict[str, Any]) -> None:
+    """把事件 / 任务 / 观测镜像进查询表。
+
+    事件与任务**整表替换**（数量小、幂等、不用维护更新钩子）；观测只补新行，
+    以 `MAX(at)` 为水位，兼容"状态里只留最近 10000 条"的裁剪。
+
+    这里出问题不能把请求打挂：镜像失败最多是报表少一行，接口挂了才是事故。
+    """
+    try:
+        with _LOCK, connection() as conn:
+            events = [e for e in (state.get("events") or []) if isinstance(e, dict) and e.get("event_id")]
+            conn.execute("DELETE FROM events WHERE user_id = ?", (user_id,))
+            conn.executemany(
+                "INSERT INTO events (user_id, event_id, behavior_code, bucket, confidence, source,"
+                " ai_generated, simulated, detected_at, reviewed, corrected_behavior, payload)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        user_id, e["event_id"], e.get("behavior_code") or "unknown", e.get("bucket"),
+                        e.get("confidence"), e.get("source"), int(bool(e.get("ai_generated"))),
+                        int(bool(e.get("simulated"))), e.get("detected_at") or "", int(bool(e.get("reviewed"))),
+                        e.get("corrected_behavior"), _blob(e),
+                    )
+                    for e in events
+                ],
+            )
+
+            tasks = [t for t in (state.get("tasks") or []) if isinstance(t, dict) and t.get("task_id")]
+            conn.execute("DELETE FROM tasks WHERE user_id = ?", (user_id,))
+            conn.executemany(
+                "INSERT INTO tasks (user_id, task_id, action_id, status, due_at, created_at,"
+                " source_event_id, payload) VALUES (?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        user_id, t["task_id"], t.get("action_id") or "", t.get("status") or "pending",
+                        t.get("due_at"), t.get("created_at"), t.get("source_event_id"), _blob(t),
+                    )
+                    for t in tasks
+                ],
+            )
+
+            observations = [o for o in (state.get("observations") or []) if isinstance(o, dict) and o.get("at")]
+            watermark = conn.execute(
+                "SELECT MAX(at) AS m FROM observations WHERE user_id = ?", (user_id,)
+            ).fetchone()["m"]
+            if not observations:
+                conn.execute("DELETE FROM observations WHERE user_id = ?", (user_id,))
+            else:
+                fresh = [o for o in observations if not watermark or str(o["at"]) > str(watermark)]
+                if fresh:
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO observations (user_id, at, behavior, confidence, source, reason)"
+                        " VALUES (?,?,?,?,?,?)",
+                        [
+                            (user_id, str(o["at"]), o.get("behavior") or "unknown", o.get("confidence"),
+                             o.get("source"), o.get("reason"))
+                            for o in fresh
+                        ],
+                    )
+    except sqlite3.Error as error:  # pragma: no cover - 只在磁盘异常时触发
+        print(f"[store] 镜像同步失败（{error}），业务状态不受影响")
+
+
+def record_product_event(user_id: str, name: str, detail: dict[str, Any] | None = None,
+                         at: str | None = None) -> None:
+    """记一条产品漏斗事件。只追加，不去重 —— 同一动作做两次就是两次。"""
+    try:
+        with _LOCK, connection() as conn:
+            conn.execute(
+                "INSERT INTO product_events (user_id, name, at, detail) VALUES (?,?,?,?)",
+                (user_id, name, at or _now(), _blob(detail) if detail else None),
+            )
+    except sqlite3.Error as error:  # pragma: no cover
+        print(f"[store] 产品事件写入失败（{error}），不影响业务")
+
+
+def count_product_events(user_id: str, names: Iterable[str] | None = None,
+                         since: str | None = None) -> dict[str, int]:
+    """按名字计数。默认返回所有名字的计数，缺的补 0。"""
+    wanted = list(names or [])
+    query = "SELECT name, COUNT(*) AS c FROM product_events WHERE user_id = ?"
+    params: list[Any] = [user_id]
+    if since:
+        query += " AND at >= ?"
+        params.append(since)
+    query += " GROUP BY name"
+    with _LOCK, connection() as conn:
+        rows = conn.execute(query, params).fetchall()
+    counts = {row["name"]: row["c"] for row in rows}
+    return {name: counts.get(name, 0) for name in wanted} if wanted else counts
+
+
+def events_between(user_id: str, start: str, end: str) -> list[dict[str, Any]]:
+    """按时间范围读事件（镜像表）。给 episode 与产品指标用，不参与主链路判定。"""
+    with _LOCK, connection() as conn:
+        rows = conn.execute(
+            "SELECT payload FROM events WHERE user_id = ? AND detected_at >= ? AND detected_at < ?"
+            " ORDER BY detected_at",
+            (user_id, start, end),
+        ).fetchall()
+    result = []
+    for row in rows:
+        try:
+            result.append(json.loads(row["payload"]))
+        except json.JSONDecodeError:
+            continue
+    return result
 
 
 class StateBinder:
@@ -165,7 +356,9 @@ class StateBinder:
     def persist(self) -> None:
         with _LOCK:
             if self._user:
+                # 先写 JSON（唯一事实），再刷查询镜像；镜像失败不回滚业务数据
                 put_state(self._user, self._state)
+                sync_derived(self._user, self._state)
 
     def reset(self) -> None:
         """把当前用户恢复到初始状态（答辩现场的「重置演示数据」）。"""
@@ -176,3 +369,4 @@ class StateBinder:
             self._state.clear()
             self._state.update(fresh)
             put_state(self._user, fresh)
+            sync_derived(self._user, fresh)
