@@ -1,4 +1,4 @@
-import { BEHAVIOR_LABEL, BEHAVIOR_OPTIONS } from '../behaviors'
+import { BEHAVIOR_LABEL, BEHAVIOR_OPTIONS, isManualOnly } from '../behaviors'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, usingMock } from '../api/client'
@@ -339,14 +339,21 @@ export default function Events() {
           {/* 演示入口收进折叠区：这条页面的主线是看真实画面，不是造事件 */}
           <details className="demo-block">
             <summary>无可用设备时，可生成演示事件</summary>
-            <div className="hint">仅用于无设备演示，不读取真实画面。</div>
+            <div className="hint">仅用于无设备演示，不读取真实画面。标「仅演示」的行为系统不会自动判定。</div>
             <div className="chips" style={{ marginTop: 8 }}>
               {BEHAVIOR_OPTIONS.map((b) => (
                 <button key={b.value} className={`chip${selectedBehavior === b.value ? ' active' : ''}`} onClick={() => setSelectedBehavior(b.value)} disabled={busy}>
                   {b.label}
+                  {b.manualOnly && <span className="chip-tag">仅演示</span>}
                 </button>
               ))}
             </div>
+            {selectedBehavior && isManualOnly(selectedBehavior) && (
+              <div className="hint" role="note">
+                「{BEHAVIOR_LABEL[selectedBehavior]}」当前只能人工录入：系统没有这一类的识别能力，
+                这里生成的事件仅用于走通流程，不代表模型判得出来。
+              </div>
+            )}
             <button className="btn-secondary" style={{ width: '100%' }} onClick={() => selectedBehavior && detect(selectedBehavior)} disabled={!selectedBehavior || busy}>
               {busy ? '正在生成演示事件…' : selectedBehavior ? '生成演示事件' : '请先选择行为'}
             </button>

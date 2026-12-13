@@ -407,6 +407,20 @@
 | `degraded` | boolean | 是否处于规则降级（未配 Key） |
 | `capabilities` | string[] | 已开放能力：`vision_recognize` / `vision_coarse` / `care_advice` / `anomaly_note` / `pet_line` / `task_plan` |
 | `notice` | string | 给前端展示的服务状态说明，不含 Key |
+| `supported_behaviors` | string[] | **能自动判定**的行为码。当前恒为 `["eating","active"]` |
+| `disabled_behaviors` | string[] | 不能自动判定、只能人工录入的行为码（五类） |
+| `abstain_behaviors` | string[] | 拒识出口，当前为 `["unknown"]` |
+| `behaviors` | `{code,label,status,note}[]` | 八类能力表，`status` 为 `measured` / `manual_only` / `abstain` |
+| `model_version` | string | 端侧模型标识；未配置时返回 `"unset"`，不编造 |
+| `confidence` | object | 当前置信度工作点：`{mode, min_confidence, local_vision_min, ...}` |
+
+**能力口径**：行为码枚举始终是八类（历史事件要渲染），但「系统能自动判出几类」由
+`supported_behaviors` 单独表达。前端新建事件时按 `behaviors[].status` 给标记，
+**不要把 `manual_only` 的行为当成识别能力展示**。逐类原因与实测覆盖见
+[`results.md`](results.md) 第一节。
+
+**阈值口径**：接口闸门与基线闸门只在 `app/thresholds.py` 定义一次。
+`PAWNEWS_CONFIDENCE_MODE=strict` 会把接口闸门从 0.5 提到 0.8（代价见 `results.md` 2.2）。
 
 `POST /ai/recognize` 请求体 `{frame?: string, species: 'cat'|'dog', hint?: BehaviorCode, persist?: boolean}`。`frame` 为本机抓帧的 dataURL（不超过 8MB），也可用 `frames` 传 1～3 张连续帧。**没有任何画面帧时直接返回 `4100`（`data.reason='no_frame'`），不作判定、不生成事件、不占用事件编号**——「识别这一帧」在没有帧时给不出结论。`persist` 默认 `true`，产品调用会写入事件链；离线评测传 `false` 时不写入今日事件、不推进事件编号。
 

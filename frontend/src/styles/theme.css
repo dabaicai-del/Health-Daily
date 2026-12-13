@@ -665,6 +665,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--accent-soft);
 }
 
+/* 「仅演示」标记：这一类没有识别能力，只是让主人手动走通流程。
+   做得克制一点，但必须能看见 —— 看不见就等于又在暗示系统认得出来。 */
+.chip-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 0.5px solid var(--line-strong);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  vertical-align: 1px;
+}
+
 /* ---------- 候选菜品 ---------- */
 .dish-row {
   display: flex;

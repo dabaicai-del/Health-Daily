@@ -41,6 +41,9 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from app import capabilities as capability_table
+from app import thresholds
+
 # 允许模型输出的行为码白名单：与接口契约 BEHAVIOR_LABEL 严格一致。
 # 任何白名单外的输出一律视为不可信并降级，防止模型"发明"新行为污染下游。
 BEHAVIOR_CODES = (
@@ -164,11 +167,12 @@ def local_vision_url() -> str:
 
 
 def _local_vision_min() -> float:
-    try:
-        value = float(os.getenv(LOCAL_VISION_MIN_ENV, "0.8"))
-    except ValueError:
-        return 0.8
-    return max(0.0, min(1.0, value))
+    """本机基线闸门。数值本身定义在 app.thresholds，这里只做转发。
+
+    以前这里是 0.8 的硬编码默认值，而接口闸门的 0.5 写在 main.py 里 —— 两个数各活各的，
+    改一个忘一个就会自相矛盾。现在两处都在 thresholds.py。
+    """
+    return thresholds.local_vision_min()
 
 
 def provider_status() -> dict[str, Any]:
@@ -206,6 +210,10 @@ def provider_status() -> dict[str, Any]:
         "degraded": active == "demo",
         "capabilities": capabilities,
         "notice": notice,
+        # 能力口径与工作点：让「能识别几类」和「闸门是多少」变成接口里的事实，
+        # 而不是散落在文档、.env 与三个硬编码的 0.5 里。
+        **capability_table.summary(),
+        "confidence": thresholds.describe(),
     }
 
 

@@ -53,7 +53,7 @@ from fastapi import Body, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, edge, imagegen, ratelimit, security, store
+from app import ai, edge, imagegen, ratelimit, security, store, thresholds
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -794,7 +794,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         observations.append({"at": now_iso(), "behavior": behavior, "confidence": confidence, "source": source,
                              "reason": result.get("reason", "")})
         STATE["observations"] = observations[-10000:]
-    if behavior == "unknown" or confidence < 0.5:
+    if behavior == "unknown" or confidence < thresholds.min_confidence():
         if persist:
             STATE["event_counter"] += 1
         return fail(
@@ -835,8 +835,9 @@ def activity_insights() -> dict[str, Any]:
         key = at.astimezone(CN_TZ).strftime("%Y-%m-%d %H:00")
         hour = hours.setdefault(key, {"hour": key, "samples": 0, "active": 0, "uncertain": 0})
         hour["samples"] += 1
-        hour["active"] += int(row["behavior"] == "active" and row["confidence"] >= 0.5)
-        hour["uncertain"] += int(row["behavior"] == "unknown" or row["confidence"] < 0.5)
+        threshold = thresholds.min_confidence()
+        hour["active"] += int(row["behavior"] == "active" and row["confidence"] >= threshold)
+        hour["uncertain"] += int(row["behavior"] == "unknown" or row["confidence"] < threshold)
     return ok({"hours": sorted(hours.values(), key=lambda item: item["hour"]),
                "notice": "最近7天按小时统计有效模型采样；未知及低置信度单列，采样间隔不推算活动时长。"})
 
@@ -1149,7 +1150,7 @@ def quality_insights() -> dict[str, Any]:
         pair = f"{event.get('original_behavior_code', event['behavior_code'])}->{event['corrected_behavior']}"
         correction_pairs[pair] = correction_pairs.get(pair, 0) + 1
     total = len(events)
-    reliable = [e for e in events if float(e.get("confidence", 0)) >= 0.5]
+    reliable = [e for e in events if float(e.get("confidence", 0)) >= thresholds.min_confidence()]
     accuracy = (len(reviewed) - len(corrected)) / len(reviewed) if reviewed else None
     correction_rate = len(corrected) / len(reviewed) if reviewed else None
     ai_events = [e for e in events if e.get("ai_generated")]
