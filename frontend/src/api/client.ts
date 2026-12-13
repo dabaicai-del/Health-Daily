@@ -434,6 +434,36 @@ export const api = {
     return USE_MOCK ? mockApi.edgeMetrics() : request('/metrics/edge')
   },
 
+  /**
+   * 把一条任务导出成 .ics，返回 Blob 由页面触发下载。
+   *
+   * 为什么不直接 window.open 那个地址：接口要 Authorization 头，浏览器新开标签页带不了，
+   * 只会拿到 401。所以必须用带 token 的 fetch 取回二进制，再走 blob 下载。
+   */
+  async taskCalendar(taskId: string): Promise<Blob> {
+    if (USE_MOCK) return mockApi.taskCalendar(taskId)
+    const res = await fetch(`${BASE}/tasks/${encodeURIComponent(taskId)}/calendar.ics`, {
+      headers: { Authorization: `Bearer ${await ensureToken()}` },
+    })
+    /* 后端约定"业务失败也是 HTTP 200"，只是那时信封是 JSON。
+       所以按 content-type 分流：是 JSON 说明没拿到日历，按信封里的 code/message 抛错。 */
+    const contentType = res.headers.get('content-type') || ''
+    if (contentType.includes('json')) {
+      let code = res.status
+      let message = `导出失败（HTTP ${res.status}）`
+      try {
+        const body = (await res.json()) as ApiEnvelope<unknown>
+        if (typeof body?.message === 'string' && body.message) message = body.message
+        if (typeof body?.code === 'number') code = body.code
+      } catch {
+        // 连 JSON 都解析不出来，就用上面的兜底文案
+      }
+      throw new ApiError(code, message)
+    }
+    if (!res.ok) throw new ApiError(res.status, `导出失败（HTTP ${res.status}）`)
+    return res.blob()
+  },
+
 
 
   /** 删除本机记录，保留档案、形象与积分 */

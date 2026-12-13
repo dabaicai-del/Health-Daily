@@ -119,7 +119,6 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 - ffmpeg 异常退出会自动重连（最多 3 次），10 秒内退出的算失败重试，跑稳了就重置计数
 
 ## 五、权限（桌面版比浏览器简单）
-
 | 项 | Windows | macOS |
 |---|---|---|
 | 摄像头 | 首次弹窗允许一次 | `Info.plist` 声明 `NSCameraUsageDescription` |
@@ -127,6 +126,31 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 | RTSP 账号 | 摄像头自己的用户名密码 | 同左 |
 
 浏览器那条"必须 HTTPS 或 localhost"的限制，在壳里自动消失。
+
+## 五之二、托盘与系统通知
+
+赛题 2 要"系统级"。网页再顺，也只是浏览器里的一个标签页；托盘图标和系统通知是壳才能做的事。
+
+**托盘**（`desktop/main.js` 的 `createTray()`）：菜单三项 —— 打开爪讯 / 今日任务 / 退出。
+单击图标也能唤回窗口。"今日任务"先 `focusWindow()`，再向渲染进程发 `app:navigate`，
+由 `App.tsx` 订阅后切路由（浏览器里没有这条消息，页面代码靠 `window.pawnews?.onNavigate` 判空）。
+
+图标是 `desktop/assets/tray.png`（32×32，由 `assets/make_tray_icon.py` 生成）。
+**它必须出现在打包白名单里**（`package.json` 的 `build.files` 已加 `assets/**/*`）——
+漏了的话开发态有托盘、装完的 exe 里没有，而且只是静默跳过，不会报错。
+
+**通知**：渲染进程调 `window.pawnews.notify({title, body})` → 主进程 `new Notification`。
+只在"真的新增了待办"时弹（`Tasks.tsx` 的 `notifyNewTask`），复用的旧任务不重复打扰——
+系统通知一旦用成"已保存"这种提示，用户很快会关掉，真正需要叫醒他时反而叫不醒。
+
+Windows 上要弹得出来，三件齐：`app.setAppUserModelId('cn.pawnews.desktop')`
+（必须与 `build.appId` 一致）、`new Notification`、以及打包后由 electron-builder 生成的
+开始菜单快捷方式。开发态偶尔被系统静音策略吞掉，那是环境问题。
+
+> **本机踩坑**：如果终端里带 `ELECTRON_RUN_AS_NODE=1`（某些 IDE / agent 环境会注入），
+> `npm start` 会以纯 Node 模式跑 Electron，报 `Cannot read properties of undefined (reading 'setPath')`
+> —— `require('electron')` 返回的是二进制路径字符串而不是 API 对象。
+> 绕过：直接调二进制，`.\node_modules\electron\dist\electron.exe .`。
 
 ## 六、打包：后端已经打进安装包了
 

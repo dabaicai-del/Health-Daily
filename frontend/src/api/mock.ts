@@ -788,4 +788,26 @@ export const mockApi = {
       notice: '演示模式没有端侧循环。运行 scripts/run_edge_loop.py --post 后这里才有数字。',
     })
   },
+
+  /**
+   * 演示模式的任务导出。返回一份最小可用的 .ics，让下载流程能点通；
+   * 时间用固定值并标注「演示数据」，不假装是真实任务时间。
+   */
+  taskCalendar(taskId: string): Promise<Blob> {
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Pawnews//演示//CN',
+      'BEGIN:VEVENT',
+      `UID:${taskId}@pawnews.local`,
+      'DTSTAMP:20260101T000000Z',
+      'DTSTART:20260101T090000',
+      'DURATION:PT3M',
+      'SUMMARY:照护任务（演示数据）',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ]
+    return delay(new Blob([lines.join('\r\n')], { type: 'text/calendar' }))
+  },
 }

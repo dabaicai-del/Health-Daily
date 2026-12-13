@@ -49,11 +49,11 @@ _load_dotenv()
 # 避免本地时区与 UTC 跨日错位导致任务/事件归到错误的日期。
 CN_TZ = timezone(timedelta(hours=8))
 
-from fastapi import Body, Depends, FastAPI, Query, Request
+from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, edge, imagegen, ratelimit, security, store, thresholds
+from app import ai, calendar, edge, imagegen, ratelimit, security, store, thresholds
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -1225,6 +1225,32 @@ def recommend(date: str | None = None) -> dict[str, Any]:
         "basis": "按今天的记录排顺序，越靠前越适合先做。",
         "options": options,
     })
+
+
+@app.get(API + "/tasks/{task_id}/calendar.ics")
+def task_calendar(task_id: str) -> Response:
+    """把一条任务导出成 .ics，用户可加进自己的日历。
+
+    边界：
+    - 需要登录（走统一鉴权），所以**不能把地址直接贴进浏览器**，页面要用带 token 的 fetch
+      取回 blob 再下载；直接访问会得到 401。
+    - 任务不存在返回 `4004`，时间字段不合法返回 `4001`，都用统一的 JSON 结构（HTTP 200）。
+    """
+    task = next((t for t in STATE["tasks"] if t["task_id"] == task_id), None)
+    if task is None:
+        return JSONResponse(fail(4004, "找不到该任务"))
+    try:
+        body = calendar.build_ics(task)
+    except ValueError as exc:
+        return JSONResponse(fail(4001, str(exc)))
+    return Response(
+        content=body,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="pawnews-{task_id}.ics"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post(API + "/tasks/{task_id}/complete")

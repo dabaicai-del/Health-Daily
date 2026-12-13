@@ -108,4 +108,32 @@ describe('真实接口模式的错误映射', () => {
 
     await expect(api.detectEvent()).rejects.toMatchObject({ code: 4101, message: '当前没有可用的视觉模型' })
   })
+
+  it('导出日历时拿到 text/calendar 就返回 Blob', async () => {
+    const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' })
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/calendar; charset=utf-8' }),
+      blob: async () => blob,
+    }) as unknown as Response) as unknown as typeof fetch
+    const { api } = await loadClient()
+
+    expect(await api.taskCalendar('tk_1')).toBe(blob)
+  })
+
+  it('任务不存在时后端回 HTTP 200 + JSON 信封，要按信封的 code 报错而不是下载坏文件', async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json; charset=utf-8' }),
+      json: async () => ({ code: 4004, message: '找不到该任务', data: null }),
+    }) as unknown as Response) as unknown as typeof fetch
+    const { api } = await loadClient()
+
+    await expect(api.taskCalendar('tk_404')).rejects.toMatchObject({
+      code: 4004,
+      message: '找不到该任务',
+    })
+  })
 })

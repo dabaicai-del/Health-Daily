@@ -106,6 +106,13 @@ export interface NativeCaptureBridge {
 
 declare global {
   interface Window {
-    pawnews?: { capture?: NativeCaptureBridge }
+    pawnews?: {
+      capture?: NativeCaptureBridge
+      /** 桌面壳的系统通知。浏览器里没有这个桥，调用方必须自己判空。 */
+      notify?: (payload: { title: string; body: string }) =>
+        Promise<{ shown: boolean; reason?: string }>
+      /** 托盘等原生入口发来的路由切换；返回取消订阅函数 */
+      onNavigate?: (handler: (path: string) => void) => () => void
+    }
   }
 }

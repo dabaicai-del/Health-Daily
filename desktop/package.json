@@ -26,6 +26,7 @@
       "main.js",
       "preload.js",
       "lib/**/*",
+      "assets/**/*",
       "sources.example.json",
       "node_modules/**/*"
     ],

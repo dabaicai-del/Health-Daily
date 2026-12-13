@@ -347,14 +347,18 @@ cd frontend && npm run fonts
 python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
 cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
-cd backend && python test_edge.py           # 24 项：触发优先级、上云预算、融合判定，不需要 torch
+cd backend && python test_edge.py           # 32 项：触发优先级、上云预算、静默兜底、融合判定，不需要 torch
 cd backend && python test_capabilities.py   # 18 项：能力表与阈值口径，不需要 torch
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
 python scripts/test_assets.py               # 7 项：复现资产清单与 sha256
-cd frontend && npm test          # 49 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18 + 感知链路 5
-node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类与真实失败路径
+python scripts/test_episodes_pipeline.py    # 7 项：负例契约（静息片段不能产出事件）
+python scripts/check_capabilities.py        # 后端能力表与前端按钮清单一致，否则退出 1
+cd frontend && npm test          # 55 项：任务状态 3 + mock 契约 5 + 错误映射 6 + 页面交互 12 + 摄像头 18 + 感知链路 6 + 能力清单 5
+node desktop/test_probe.mjs      # 9 组：RTSP stderr 归类、入参拦截、凭据脱敏、真实失败路径
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```
+
+上面这些计数是写这份文档时的快照，**以跑一次的实际输出为准**；数字对不上时先看是不是新增了用例。
 
 上面这些就是 CI 跑的全部内容（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：
 **不需要摄像头、不需要 API Key、不需要模型权重**。CI 绿了只说明干净 clone 能过单测，

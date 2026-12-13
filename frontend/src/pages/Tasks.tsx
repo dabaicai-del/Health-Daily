@@ -5,6 +5,21 @@ import type { ActionCategory, CareAction, Task, TaskPlan, TaskPlanItem } from '.
 import { Toast } from '../components/Common'
 import { actionResolution, markAction, sessionVersion } from '../taskState'
 
+/**
+ * 桌面壳里弹一条系统通知；浏览器里没有这个桥，静默跳过。
+ *
+ * 只在「真的产生了新任务」时调用 —— 拿它做"已保存"这类提示会把系统通知用成噪音，
+ * 用户很快就把通知关掉，等真正需要叫他的时候反而叫不醒。
+ */
+function notifyNewTask(label: string, minutes: number) {
+  const bridge = window.pawnews
+  if (!bridge?.notify) return
+  void bridge.notify({
+    title: '爪讯 · 今日照护已安排',
+    body: `${label} · 预计 ${minutes} 分钟`,
+  }).catch(() => undefined)
+}
+
 const CATEGORIES: { value: ActionCategory | ''; label: string }[] = [
   { value: '', label: '全部' },
   { value: 'hydrate', label: '饮水' },
@@ -96,11 +111,36 @@ export default function Tasks() {
       setPlanned((prev) => (prev.includes(item.action_id) ? prev : [...prev, item.action_id]))
       if (!result.reused) setOptions((prev) => [...prev, result.task])
       setToast(result.reused ? '这一件已经在待办里了' : '已加入今日待办')
+      // 复用的旧任务不重复打扰：只有真的新增了待办才弹系统通知
+      if (!result.reused) notifyNewTask(result.task.label, result.task.duration_min)
     } catch (error) {
       setToast(error instanceof Error ? error.message : '采纳失败')
     } finally {
       inFlight.current.delete(item.action_id)
       setBusyId((current) => current === item.action_id ? null : current)
+    }
+  }
+
+  /**
+   * 导出 .ics 并触发下载。
+   *
+   * 用 blob 而不是 window.open：接口要 Authorization 头，新标签页带不了 token。
+   * 授权一个 URL 对象就立刻 revoke，避免长任务列表点多次后泄漏 blob。
+   */
+  async function downloadCalendar(task: Task) {
+    try {
+      const blob = await api.taskCalendar(task.task_id)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `pawnews-${task.task_id}.ics`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+      setToast('已导出日历文件，可导入手机或电脑的日历应用')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '导出日历失败')
     }
   }
 
@@ -185,6 +225,9 @@ export default function Tasks() {
               </div>
               <div className="dish-meta">{task.reason}</div>
               <div className="task-actions">
+                <button className="icon-btn" onClick={() => void downloadCalendar(task)} disabled={busyId === task.task_id}>
+                  加入日历
+                </button>
                 <button className="icon-btn" onClick={() => handleTask(task.task_id, 'skip')} disabled={busyId === task.task_id || busyId !== null}>略过</button>
                 <button className="btn-primary" onClick={() => handleTask(task.task_id, 'complete')} disabled={busyId === task.task_id || busyId !== null}>
                   {busyId === task.task_id ? '处理中…' : '完成'}

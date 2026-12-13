@@ -310,6 +310,17 @@
 
 `POST /tasks/{task_id}/skip` 返回 `data: {task_id, status, tomorrow_change}`。
 
+`GET /tasks/{task_id}/calendar.ics` → `text/calendar; charset=utf-8`，把任务导出成 iCalendar。
+
+- **需要登录**：不能把地址直接贴进浏览器（会 401）。页面必须用带 `Authorization` 的
+  `fetch` 取回 blob 再触发下载。
+- 时间按 UTC+8 写入 `DTSTART;TZID=Asia/Shanghai`，并带 `VTIMEZONE`（固定 `+0800`；
+  中国大陆 1991 年后无夏令时，用固定偏移就不依赖 tzdata）。
+- `UID` 为 `<task_id>@pawnews.local`：同一任务重复导出，在日历里是同一个事件。
+- 行宽按 **75 字节**折行（不是字符，一个汉字 3 字节），换行一律 CRLF。
+- 任务不存在返回 `4004`，`due_at`/`duration_min` 不合法返回 `4001`。注意这两个错误
+  仍是 **HTTP 200 + JSON 信封**，所以前端要按 `content-type` 分流：JSON 说明没拿到日历。
+
 ### 4.6 照护动作库与异常
 
 `GET /care-actions` 查询参数 `category` / `species` / `exclude`。返回 `data: {items: CareAction[], total: number}`。

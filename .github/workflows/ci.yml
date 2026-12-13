@@ -37,6 +37,8 @@ jobs:
           python scripts/test_assets.py
           # 负例契约：静息片段不能产出事件
           python scripts/test_episodes_pipeline.py
+          # 能力契约：后端能力表与前端按钮清单必须是同一份
+          python scripts/check_capabilities.py
 
   frontend:
     name: 前端类型检查、测试与构建

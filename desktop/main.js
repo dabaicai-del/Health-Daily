@@ -9,7 +9,7 @@
  * 前端在浏览器里开发时，这个文件完全不参与。
  */
 
-const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -54,6 +54,7 @@ const fail = (e) => ({
 })
 
 let win = null
+let tray = null
 let appServer = null
 let backendChild = null
 let pool = null
@@ -310,6 +311,29 @@ function registerIpc() {
       return fail(e)
     }
   })
+
+  /**
+   * 系统通知。渲染进程只在「真的产生了新任务」时调它。
+   *
+   * Windows 上要弹出来，必须三件齐：主进程设过 AppUserModelId、用 new Notification、
+   * 且应用有可用的开始菜单快捷方式（打包后由 electron-builder 生成）。
+   * 开发态（npm start）通常也能弹，但偶尔会被系统静音策略吞掉 —— 那是环境问题，不是代码问题。
+   */
+  ipcMain.handle('app:notify', async (_event, payload) => {
+    try {
+      if (!Notification.isSupported()) {
+        return ok({ shown: false, reason: '系统不支持桌面通知' })
+      }
+      const title = String((payload && payload.title) || '爪讯').slice(0, 64)
+      const body = String((payload && payload.body) || '').slice(0, 200)
+      const notification = new Notification({ title, body })
+      notification.on('click', focusWindow)
+      notification.show()
+      return ok({ shown: true })
+    } catch (e) {
+      return fail(e)
+    }
+  })
 }
 
 function createWindow() {
@@ -370,6 +394,50 @@ function createWindow() {
   })
 }
 
+/** 把窗口拉到前台。托盘点击、通知点击、第二个实例都走这里，行为必须一致。 */
+function focusWindow() {
+  if (!win) {
+    createWindow()
+    return
+  }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+/**
+ * 托盘：赛题 2 的「系统级」最便宜的实证 —— 关掉窗口也还能从任务栏角落找到它。
+ *
+ * 图标必须是 png/ico 而不是从立绘缩，16 px 下立绘会糊成一团（见 assets/make_tray_icon.py）。
+ * 找不到图标时**跳过托盘而不是崩**：少一个入口不能让整个桌面版起不来。
+ */
+function createTray() {
+  const iconPath = path.join(__dirname, 'assets', 'tray.png')
+  let icon = nativeImage.createFromPath(iconPath)
+  if (icon.isEmpty()) {
+    log(`[tray] 图标缺失（${iconPath}），跳过托盘`)
+    return
+  }
+  icon = icon.resize({ width: 16, height: 16 })
+  tray = new Tray(icon)
+  tray.setToolTip('爪讯 Pawnews')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '打开爪讯', click: focusWindow },
+    {
+      label: '今日任务',
+      click: () => {
+        focusWindow()
+        // 渲染进程订阅 app:navigate 后切路由；浏览器里没有托盘，也就没有这条消息
+        if (win) win.webContents.send('app:navigate', '/tasks')
+      },
+    },
+    { type: 'separator' },
+    { label: '退出', click: () => app.quit() },
+  ]))
+  tray.on('click', focusWindow)
+  log('[tray] 已创建')
+}
+
 async function bootstrap() {
   const userData = app.getPath('userData')
   try {
@@ -379,6 +447,10 @@ async function bootstrap() {
     logFile = ''
   }
   log(`=== PawNews desktop v${app.getVersion()} ===`)
+
+  // Windows 通知的稳定性依赖它：不设或与打包 appId 不一致时，通知可能不显示或点了不回到应用。
+  // 必须与 package.json 的 build.appId 保持一致（cn.pawnews.desktop）。
+  app.setAppUserModelId('cn.pawnews.desktop')
 
   Menu.setApplicationMenu(null)
 
@@ -410,6 +482,7 @@ async function bootstrap() {
   // 用户看到的是"正在读取…"停住，很难判断到底是壳的问题还是后端的问题。
   await ensureBackend()
   createWindow()
+  createTray()
 }
 
 if (!app.requestSingleInstanceLock()) {

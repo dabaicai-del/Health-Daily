@@ -1,4 +1,5 @@
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { businessToday } from './api/client'
 import { MockNotice, TabBar } from './components/TabBar'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -27,6 +28,15 @@ function NotFound() {
 export default function App() {
   useTheme()
   const location = useLocation()
+  const navigate = useNavigate()
+
+  /* 托盘菜单里的「今日任务」由桌面壳发 app:navigate。浏览器里没有这个桥，
+     判空后直接跳过 —— 同一套页面代码要能在两种宿主里都跑。 */
+  useEffect(() => {
+    const bridge = window.pawnews
+    if (!bridge?.onNavigate) return
+    return bridge.onNavigate((target) => navigate(target))
+  }, [navigate])
 
   return (
     <div className="app">
