@@ -53,7 +53,8 @@ from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import ai, avatar_state, calendar, edge, imagegen, metrics, ratelimit, security, store, thresholds
+from app import (ai, avatar_state, calendar, episode_service, edge, imagegen, metrics,
+                 ratelimit, security, store, thresholds)
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -773,6 +774,16 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if behavior == "unknown":
         STATE["event_counter"] += 1
         return fail(4100, "证据不足，未生成照护任务", {"reason": "low_confidence", "candidates": []})
+
+    # 同一行为刚刚记录过、且主人还没复核：合并成一条，不重复建单。
+    # 连续帧判定本来就会反复报同一个行为，不合并的话用户会收到一串一模一样的提醒。
+    previous = next(
+        (e for e in STATE["events"] if e["behavior_code"] == behavior and not e.get("reviewed")),
+        None,
+    )
+    if previous is not None and episode_service.should_merge(previous.get("detected_at")):
+        return ok({**previous, "reused": True}, episode_service.merge_reason(behavior))
+
     return ok(build_event(behavior))
 
 
@@ -1140,6 +1151,31 @@ def events_today(date: str | None = None) -> dict[str, Any]:
     day = date or today_str()
     items = [e for e in STATE["events"] if day_of(e["detected_at"]) == day]
     return ok({"date": day, "items": items})
+
+
+@app.get(API + "/events/episodes")
+def event_episodes(date: str | None = None) -> dict[str, Any]:
+    """当天观测按时间序组装成的行为片段（只读，不参与判定）。
+
+    这是把「时序能力」接进产品的那一层：规则与阈值都在 `episodes.py`，
+    这里只负责取当天观测、排序、交给 `episode_service`。
+    返回 `observations` 原始行数，方便判断"没片段"到底是没数据还是规则没过。
+    """
+    day = date or today_str()
+    # observations 是懒创建的（第一次 /ai/recognize 带 observe=true 才出现），
+    # 用 get 而不是下标 —— 新账号直接点进「观察」页会是 500。
+    rows = sorted(
+        (o for o in (STATE.get("observations") or [])
+         if isinstance(o, dict) and o.get("at") and day_of(o["at"]) == day),
+        key=lambda o: o["at"],
+    )
+    items = episode_service.build_episodes(rows, source=STATE.get("active_source") or "camera")
+    return ok({
+        "date": day,
+        "items": items,
+        "observations": len(rows),
+        "notice": "片段由观测行按 docs/behavior-episode.md 的规则组装；unknown 不参与判定。",
+    })
 
 
 @app.post(API + "/events/{event_id}/confirm")

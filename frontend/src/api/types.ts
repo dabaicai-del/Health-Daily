@@ -80,6 +80,31 @@ export interface MediaSourcesData {
   active_source: SourceKind
 }
 
+/** 行为片段：把逐帧判定按时间拼成的一段行为（只读展示，不参与判定）。 */
+export interface BehaviorEpisode {
+  behavior: string
+  label: string
+  /** 相对当天首条观测的秒数，画时间轴用 */
+  start: number
+  end: number
+  duration: number
+  confidence: number
+  evidence_frames: string[]
+  trigger: string
+  source: string
+  /** 绝对时间（UTC ISO），用于显示"几点到几点" */
+  start_at: string
+  end_at: string
+}
+
+export interface EpisodesData {
+  date: string
+  items: BehaviorEpisode[]
+  /** 当天观测行数：用来区分"没数据"和"规则没过" */
+  observations: number
+  notice: string
+}
+
 export interface DetectedEvent {
   event_id: string
   behavior_code: BehaviorCode

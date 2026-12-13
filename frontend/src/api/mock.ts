@@ -558,6 +558,19 @@ export const mockApi = {
     })
   },
 
+  /**
+   * 演示模式没有观测行，片段列表必然是空的。
+   * 照实返回空 + 说明，不编几段假片段 —— 那样最容易被当成"时序能力已验证"。
+   */
+  episodes(): Promise<import('./types').EpisodesData> {
+    return delay({
+      date: new Date().toISOString().slice(0, 10),
+      items: [],
+      observations: 0,
+      notice: '演示模式没有观测行：接上摄像头，或运行 scripts/run_edge_loop.py --post 后这里才有片段。',
+    })
+  },
+
   confirmEvent(
     eventId: string,
     actionId: string,

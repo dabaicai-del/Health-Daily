@@ -33,6 +33,7 @@ import type {
   TodayData,
   TomorrowAdjustment,
   QualityInsights,
+  EpisodesData,
 } from './types'
 import { MockApiError, mockApi } from './mock'
 
@@ -359,6 +360,11 @@ export const api = {
 
   qualityInsights(): Promise<QualityInsights> {
     return USE_MOCK ? mockApi.qualityInsights() : request<QualityInsights>('/insights/quality')
+  },
+
+  /** 当天的行为片段（只读）。没观测行时返回空列表 + notice，页面照实显示空态。 */
+  episodes(): Promise<EpisodesData> {
+    return USE_MOCK ? mockApi.episodes() : request<EpisodesData>(`/events/episodes?date=${businessToday()}`)
   },
 
   confirmEvent(

@@ -2,7 +2,7 @@ import { BEHAVIOR_LABEL, BEHAVIOR_OPTIONS, isManualOnly } from '../behaviors'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, usingMock } from '../api/client'
-import type { BehaviorCode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
+import type { BehaviorCode, BehaviorEpisode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
 import { ContinuousObservation } from '../components/ContinuousObservation'
@@ -18,6 +18,15 @@ const CORRECTED_ACTIONS: Partial<Record<BehaviorCode, string[]>> = {
   drinking: ['care_water_refresh'], eating: ['care_feed'], active: ['care_play'],
   low_activity: ['care_play', 'care_observe'], scratching: ['care_groom', 'care_observe'],
   near_hazard: ['care_window_check'], vomiting: ['care_observe'],
+}
+
+/** 片段时间是 UTC ISO，显示要按产品时区（UTC+8）换算，否则差 8 小时。 */
+const CN_CLOCK = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai',
+})
+function clock(iso: string): string {
+  const moment = new Date(iso)
+  return Number.isNaN(moment.getTime()) ? iso : CN_CLOCK.format(moment)
 }
 
 export default function Events() {
@@ -42,6 +51,8 @@ export default function Events() {
   const [captureBusy, setCaptureBusy] = useState(false)
   const [observing, setObserving] = useState(false)
   const [captureNotice, setCaptureNotice] = useState('')
+  const [episodes, setEpisodes] = useState<BehaviorEpisode[] | null>(null)
+  const [episodeNotice, setEpisodeNotice] = useState('')
   const captureRef = useRef<FrameSource | null>(null)
 
   const loadSources = useCallback(() => {
@@ -62,6 +73,10 @@ export default function Events() {
     api.careActions().then((r) => setActions(r.items)).catch(() => undefined)
     api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
     loadHistory()
+    // 行为片段：只读展示。读失败按"没有片段"处理并说明，不让整页报错。
+    api.episodes()
+      .then((r) => { setEpisodes(r.items); setEpisodeNotice(r.notice) })
+      .catch(() => { setEpisodes([]); setEpisodeNotice('行为片段读取失败，稍后可重试') })
   }, [loadSources, loadHistory])
 
   useEffect(() => () => {
@@ -359,6 +374,32 @@ export default function Events() {
             </button>
           </details>
         </div>
+      </section>
+
+      <section className="section">
+        <h2 className="section-title">行为片段</h2>
+        <p className="hint" style={{ margin: '0 0 8px' }}>
+          把逐帧判定按时间拼成「一段」，规则见 docs/behavior-episode.md。这里只展示，不参与判定。
+        </p>
+        {episodes === null && <div className="empty">正在读取…</div>}
+        {episodes !== null && episodes.length === 0 && (
+          <div className="card">
+            <div className="dish-meta">{episodeNotice || '今天还没有观测行。'}</div>
+          </div>
+        )}
+        {episodes?.map((item) => (
+          <div className="card task-card" key={`${item.behavior}-${item.start_at}`}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+              <div style={{ fontSize: 15 }}>{item.label || item.behavior}</div>
+              <div className="dish-meta">
+                {Math.round(item.duration)} 秒 · 置信度 {Math.round(item.confidence * 100)}%
+              </div>
+            </div>
+            <div className="dish-meta">
+              {clock(item.start_at)} – {clock(item.end_at)} · {item.trigger}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="section">

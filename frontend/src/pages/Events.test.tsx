@@ -45,6 +45,8 @@ vi.mock('../api/client', () => ({
     careActions: vi.fn(async () => ({ items: ACTIONS, total: ACTIONS.length })),
     pet: vi.fn(async () => ({ species: 'cat' })),
     eventsToday: vi.fn(async () => ({ items: [] })),
+    // 行为片段是新增的只读区块：没有观测行时返回空列表 + 说明，页面照实显示空态
+    episodes: vi.fn(async () => ({ date: '2026-12-13', items: [], observations: 0, notice: '没有观测行' })),
     setMediaSource: (...args: unknown[]) => setMediaSource(...args),
     detectEvent: (...args: unknown[]) => detectEvent(...args),
     confirmEvent: (...args: unknown[]) => confirmEvent(...args),

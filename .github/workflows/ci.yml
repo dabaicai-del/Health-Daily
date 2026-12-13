@@ -33,6 +33,7 @@ jobs:
           python backend/test_product_metrics.py
           python backend/test_edge.py
           python backend/test_episodes.py
+          python backend/test_episode_service.py
           python backend/test_local_vision.py
       - name: 评测与工具
         run: |

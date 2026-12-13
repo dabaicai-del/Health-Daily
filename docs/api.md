@@ -312,6 +312,25 @@
 
 `GET /events/today` → `data: {date: string, items: DetectedEvent[]}`
 
+`GET /events/episodes?date=YYYY-MM-DD` → `data: {date, items: BehaviorEpisode[], observations, notice}`
+
+把当天的**观测行**按 [`behavior-episode.md`](behavior-episode.md) 的时序规则组装成「一段行为」。
+**只读**：不写库、不建事件、不参与判定 —— 它回答的是"刚才那段算不算一次进食"，而不是替代主链路。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `behavior` / `label` | string | 行为码与中文名 |
+| `start` / `end` / `duration` | number | 相对当天首条观测的秒数，画时间轴用 |
+| `start_at` / `end_at` | string | UTC ISO 绝对时间，显示时按 UTC+8 换算 |
+| `confidence` | number | 片段内峰值置信度 |
+| `trigger` | string | 触发原因（持续 / 短时高置信 / 区域重叠） |
+| `evidence_frames` | string[] | 证据帧引用，最多 8 个 |
+| `observations` | number | 当天观测行数：区分"没数据"和"规则没过" |
+
+**重复检测的合并**（主链路）：`POST /events/detect` 遇到「同行为 + 主人未复核 + 90 秒内」的
+上一条事件时，直接返回那一条并带 `reused: true`，不再新建。复核过的事件不算 —— 那一条已被
+主人处理，之后的检测应该产生新事件。
+
 `GET /insights/quality` → `data: {sample_size, ai_sample_size, simulated_sample_size, reviewed_count, corrected_count, correction_pairs, reliable_count, calibrated_accuracy, correction_rate, average_confidence, accuracy_label, notice, comparison}`。其中 `correction_pairs` 记录如 `drinking->eating` 的纠正方向；`average_confidence` 只统计真实 AI 事件，不混入规则/演示事件；`calibrated_accuracy` 是以主人复核为代理的线上指标，不等同于实验室准确率；没有对应样本时返回 `null`。
 
 `GET /tasks/recommend` → `data: {date, basis, options: Task[]}`。`options` 长度为 2–3，先过滤再排序；本接口绝不打开摄像头。
