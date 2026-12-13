@@ -18,6 +18,7 @@ import type {
   ConfirmResult,
   DecorateResult,
   DetectedEvent,
+  EdgeMetricsSnapshot,
   HatchResult,
   ImagegenStatus,
   MediaSourcesData,
@@ -426,6 +427,11 @@ export const api = {
 
   tomorrow(): Promise<TomorrowAdjustment> {
     return USE_MOCK ? mockApi.tomorrow() : request('/adjustments/tomorrow')
+  },
+
+  /** 端侧感知链路快照。没上报过时返回 available=false，页面据此显示空态而不是假数字。 */
+  edgeMetrics(): Promise<EdgeMetricsSnapshot> {
+    return USE_MOCK ? mockApi.edgeMetrics() : request('/metrics/edge')
   },
 
 

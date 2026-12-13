@@ -358,3 +358,22 @@ export interface RecommendData {
   basis: string
   options: Task[]
 }
+
+/** 端侧感知链路快照（`GET /metrics/edge`）。只有端侧循环上报过才有数字。 */
+export interface EdgeMetricsSnapshot {
+  available: boolean
+  notice?: string
+  received_at?: string
+  model_version?: string
+  frames_in?: number
+  frames_sent_cloud?: number
+  cloud_calls?: number
+  suppressed?: number
+  triggers?: Record<string, number>
+  p50_infer_ms?: number
+  p95_infer_ms?: number
+  edge_fps?: number
+  window_seconds?: number
+  cloud_frames_per_minute?: number
+  max_send_gap_seconds?: number
+}

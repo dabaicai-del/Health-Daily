@@ -348,7 +348,7 @@ cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道�
 cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
 cd backend && python test_edge.py           # 24 项：触发优先级、上云预算、融合判定，不需要 torch
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
-cd frontend && npm test          # 44 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18
+cd frontend && npm test          # 49 项：业务日与任务状态 3 + mock 契约 5 + 接口错误映射 6 + 页面交互 12 + 摄像头 18 + 感知链路 5
 node desktop/test_probe.mjs      # 8 组：RTSP 连通性测试的 stderr 归类与真实失败路径
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```

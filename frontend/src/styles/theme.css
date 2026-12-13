@@ -2782,3 +2782,89 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .live-cam-add-pair { grid-template-columns: 1fr; }
   .live-cam-add-row { grid-template-columns: 4.4em 1fr; }
 }
+
+/* ============================================================
+   感知链路：一行摘要 + 可展开指标
+   端侧常驻是看不见的能力，这一行负责把它摆到屏幕上；
+   折起来只占一行，避免首页变成监控面板
+   ============================================================ */
+.edge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 10px 2px 0;
+  padding: 8px 12px;
+  border: 0.5px solid var(--line);
+  border-radius: 2px;
+  background: var(--card);
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.edge-row[data-state='live'] { display: block; }
+
+.edge-row summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.edge-row summary::-webkit-details-marker { display: none; }
+.edge-row summary::after {
+  content: '展开 ↓';
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.edge-row[open] summary::after { content: '收起 ↑'; }
+
+.edge-row-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+.edge-row-summary {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.edge-row-note {
+  margin: 0;
+  flex: 1 1 100%;
+  line-height: 1.7;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.edge-row-note code { font-size: 10px; }
+
+.edge-row-refresh {
+  border: 0.5px solid var(--line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-sub);
+  font-family: inherit;
+  font-size: 10px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.edge-row-refresh:hover { border-color: var(--line-strong); color: var(--text); }
+
+.edge-row-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 10px 16px;
+  margin: 12px 0 8px;
+}
+.edge-row-grid dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+.edge-row-grid dd {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

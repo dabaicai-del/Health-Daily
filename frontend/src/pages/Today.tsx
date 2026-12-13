@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { CareAdvice, DetectedEvent, PetLine, TodayData, TomorrowAdjustment } from '../api/types'
 import { AvatarSprite, type AvatarSkin } from '../components/AvatarSprite'
 import { AvatarStage3D } from '../components/AvatarStage3D'
+import { EdgeLinkRow } from '../components/EdgeLinkRow'
 import { LiveCamera } from '../components/LiveCamera'
 import { Privacy, Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
@@ -106,6 +107,10 @@ export default function Today() {
           skin: customSkin,
         }}
       />
+
+      {/* 端侧常驻是看不见的能力：这一行把「看了多少、上云多少、云端静默多久」摆出来。
+          没有上报就显示空态，不编数字。 */}
+      <EdgeLinkRow />
 
       {/* 杂志封面：编辑编号 + 超大衬线标题 + 立绘破格主视觉 + 大数字数据 */}
       <section className="cover-hero">

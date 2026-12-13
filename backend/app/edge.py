@@ -290,6 +290,8 @@ def ingest(snapshot: dict) -> dict:
         "triggers": snapshot.get("triggers", {}),
         "window_seconds": snapshot.get("window_seconds", 0),
         "cloud_frames_per_minute": snapshot.get("cloud_frames_per_minute", 0),
+        # 「云端最长静默」是这一层最该被看见的数字，漏掉它前端就只剩一个 ———
+        "max_send_gap_seconds": snapshot.get("max_send_gap_seconds", 0),
     }
     LATEST.clear()
     LATEST.update(payload)

@@ -260,6 +260,16 @@ class Ingest(unittest.TestCase):
         self.assertTrue(payload["available"])
         self.assertEqual(eg.latest()["frames_sent_cloud"], 7)
 
+    def test_ingest_keeps_the_silence_metric(self):
+        """「云端最长静默」必须透传。漏掉它前端只会显示一个 ———，等于白测。"""
+        eg.LATEST.clear()
+        eg.ingest({
+            "frames_in": 10, "frames_sent_cloud": 2, "p50_infer_ms": 18.0,
+            "p95_infer_ms": 31.0, "edge_fps": 2.0, "model_version": "m1",
+            "max_send_gap_seconds": 45.2,
+        })
+        self.assertEqual(eg.latest()["max_send_gap_seconds"], 45.2)
+
     def test_latest_without_data_is_honest(self):
         eg.LATEST.clear()
         state = eg.latest()

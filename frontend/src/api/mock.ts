@@ -18,6 +18,7 @@ import type {
   ConfirmResult,
   DecorateResult,
   DetectedEvent,
+  EdgeMetricsSnapshot,
   HatchResult,
   ImagegenStatus,
   MediaSourcesData,
@@ -774,6 +775,17 @@ export const mockApi = {
       date: businessDayAfter(1),
       changes: record ? [{ field: 'observation', text: `明天留意${BEHAVIOR_LABEL[record.behavior_code]}是否再次出现。` }] : [],
       basis: record ? `今天记录了${BEHAVIOR_LABEL[record.behavior_code]}。` : '今日暂无异常记录。',
+    })
+  },
+
+  /**
+   * 端侧感知链路。演示模式下**不编造遥测**：
+   * 这些数字只能由真的跑起来的端侧循环产生，这里给一个诚实的空态。
+   */
+  edgeMetrics(): Promise<EdgeMetricsSnapshot> {
+    return delay({
+      available: false,
+      notice: '演示模式没有端侧循环。运行 scripts/run_edge_loop.py --post 后这里才有数字。',
     })
   },
 }
