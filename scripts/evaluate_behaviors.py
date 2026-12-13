@@ -85,11 +85,6 @@ def build_model(bundle: dict, nn, models):
 # ---------------------------------------------------------------- edge 动词
 
 
-def load_orbits(torch, path: Path):
-    bundle = torch.load(path, map_location="cpu", weights_only=True)
-    return bundle
-
-
 def predict_frames(torch, transforms, Image, model, classes, size, mean, std, images: list[Path]):
     """一段片段的多帧 → 每帧概率。返回 tensor[帧数, 类数]。"""
     tf = transforms.Compose([
@@ -127,36 +122,66 @@ def aggregate(stack, mode: str) -> tuple[int, float]:
     return chosen, round(float(stack.mean(dim=0)[chosen]), 4)
 
 
-def edge_from_folder(args) -> list[core.Record]:
-    """ImageFolder 布局：`<label>/<clip>_<nn>.jpg`，真值就是目录名（上游标签空间）。"""
-    root = Path(args.data)
-    if not root.is_dir():
-        raise SystemExit(f"目录不存在：{root}")
-    grouped: dict[str, list[Path]] = {}
-    truth: dict[str, str] = {}
-    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
-        for image in sorted(folder.glob("*.jpg")):
-            key = core.clip_of(image.stem)
-            grouped.setdefault(key, []).append(image)
-            truth[key] = folder.name
-    if not grouped:
-        raise SystemExit(f"{root} 下没有找到 *.jpg")
+def load_predictor(model_path: str):
+    """统一推理入口：单帧分类器与片段级时序模型都返回 (classes, 每帧概率 (T,C))。
 
+    这样下游的聚合与指标只认一种输入，两个模型才能在同一个测试集上直接比。
+    """
     torch, transforms, Image, nn, models = _torch_parts()
-    bundle = load_orbits(torch, Path(args.model))
-    model = build_model(bundle, nn, models)
-    model.load_state_dict(bundle["state_dict"])
-    model.eval()
+    path = Path(model_path)
+    bundle = torch.load(path, map_location="cpu", weights_only=True)
+    if bundle.get("sequence"):
+        import sequence_model as sm
+
+        model, sequence_bundle = sm.load_bundle(path, "cpu")
+        classes = sequence_bundle["classes"]
+
+        def predict_sequence(images: list[Path]):
+            return classes, sm.predict_probs(model, sequence_bundle, images, "cpu")
+
+        return predict_sequence
+
     classes = bundle["classes"]
     size = int(bundle.get("input_size", 224))
     mean = bundle.get("mean", [0.485, 0.456, 0.406])
     std = bundle.get("std", [0.229, 0.224, 0.225])
+    model = build_model(bundle, nn, models)
+    model.load_state_dict(bundle["state_dict"])
+    model.eval()
 
+    def predict_single(images: list[Path]):
+        return classes, predict_frames(torch, transforms, Image, model, classes, size, mean, std, images)
+
+    return predict_single
+
+
+def collect_folder(root: Path) -> tuple[dict[str, list[Path]], dict[str, str]]:
+    """ImageFolder 布局：`<label>/<clip>_<nn>.jpg`，真值就是目录名。"""
+    grouped: dict[str, list[Path]] = {}
+    truth: dict[str, str] = {}
+    for folder in sorted(path for path in root.iterdir() if path.is_dir()):
+        for image in sorted(folder.glob("*.jpg")):
+            key = core.clip_of(image.stem)
+            grouped.setdefault(key, []).append(image)
+            truth[key] = folder.name
+    return grouped, truth
+
+
+def edge_from_folder(args) -> list[core.Record]:
+    root = Path(args.data)
+    if not root.is_dir():
+        raise SystemExit(f"目录不存在：{root}")
+    grouped, truth = collect_folder(root)
+    if not grouped:
+        raise SystemExit(f"{root} 下没有找到 *.jpg")
+
+    predict = load_predictor(args.model)
     records = []
     for key in sorted(grouped):
-        stack = predict_frames(torch, transforms, Image, model, classes, size, mean, std, grouped[key])
-        chosen, confidence = aggregate(stack, args.aggregate)
-        records.append(core.Record(key, truth[key], classes[chosen], confidence, "", f"{len(grouped[key])}帧"))
+        classes, probabilities = predict(grouped[key])
+        chosen, confidence = aggregate(probabilities, args.aggregate)
+        records.append(core.Record(key, truth[key], classes[chosen], confidence, "",
+                                   f"{probabilities.shape[0]}帧"))
     return records
 
 
@@ -215,16 +240,7 @@ def edge_from_manifest(args) -> list[core.Record]:
             extract(ffmpeg, shutil.which("ffprobe"), source, target_dir, row["sample_id"],
                     args.frames, positions, args.size, args.native)
 
-    torch, transforms, Image, nn, models = _torch_parts()
-    bundle = load_orbits(torch, Path(args.model))
-    model = build_model(bundle, nn, models)
-    model.load_state_dict(bundle["state_dict"])
-    model.eval()
-    classes = bundle["classes"]
-    size = int(bundle.get("input_size", 224))
-    mean = bundle.get("mean", [0.485, 0.456, 0.406])
-    std = bundle.get("std", [0.229, 0.224, 0.225])
-
+    predict = load_predictor(args.model)
     records = []
     for row in rows:
         clip = row["sample_id"]
@@ -232,8 +248,8 @@ def edge_from_manifest(args) -> list[core.Record]:
         if not images:
             print(f"[推理] 跳过无帧样本：{clip}")
             continue
-        stack = predict_frames(torch, transforms, Image, model, classes, size, mean, std, images)
-        chosen, confidence = aggregate(stack, args.aggregate)
+        classes, probabilities = predict(images)
+        chosen, confidence = aggregate(probabilities, args.aggregate)
         upstream = classes[chosen]
         bucket = core.EDGE_TO_BUCKET.get(upstream, core.ABSTAIN)
         records.append(core.Record(clip, row["project_use"], bucket, confidence,

@@ -330,6 +330,7 @@ cd frontend && npm run fonts
 | [`docs/flow.md`](docs/flow.md) | 完整八步流程与落地前自查 |
 | [`docs/behavior-baseline-2026-12-10.md`](docs/behavior-baseline-2026-12-10.md) | 行为识别基线：数据来源、六组实验、真实指标与能力边界 |
 | [`docs/eval-protocol.md`](docs/eval-protocol.md) | 行为评测规程：指标口径、半小时复现命令、八类覆盖表与当前实测数字 |
+| [`docs/behavior-episode.md`](docs/behavior-episode.md) | 片段级行为理解：episode 结构、八类时序规则、状态机与跟踪器、四种聚合方式实测 |
 | [`docs/behavior-resolution-and-crop-2026-12-10.md`](docs/behavior-resolution-and-crop-2026-12-10.md) | 分辨率与主体裁剪对照：五组实验，以及「先检测再分类」为何被否掉 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |
@@ -401,6 +402,16 @@ python scripts/evaluate_behaviors.py report `
   --series "端侧本机模型=runs/behavior/eval/pred-edge-prs3.csv" `
   --labels active eating_drinking resting --sweep 0.5 0.6 0.7 0.8 `
   --out-dir runs/behavior/eval/prs3-3class
+```
+
+片段级行为理解（状态机 + 时序头，实测与复现见 [`docs/behavior-episode.md`](docs/behavior-episode.md)）：
+
+```powershell
+python backend/test_episodes.py      # 34 项时序语义单测，不需要 torch
+
+python scripts/train_sequence_model.py --head gru --out models/behavior-seq-gru
+python scripts/build_episodes.py --model models/behavior-prs3-native/model.pt `
+  --data data/behavior/processed/prs3-seq/test --out runs/behavior/episodes-test.json
 ```
 
 口径与结果见 [`docs/eval-protocol.md`](docs/eval-protocol.md)。**八类里只有 `active` 与 `eating` 有实测数字，
