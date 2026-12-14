@@ -73,6 +73,9 @@ app.add_middleware(
     allow_origin_regex=(
         r"^http://(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
         r"|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$"
+        # Capacitor 套壳的 WebView 用这两个源（Android 是 https://localhost，
+        # iOS 是 capacitor://localhost）。只放行这两个固定值，不用通配符。
+        r"|^https?://localhost$|^capacitor://localhost$"
     ),
     allow_credentials=True,
     allow_methods=["*"],

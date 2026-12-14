@@ -72,3 +72,6 @@ secret.key
 # è¿è¡Œæ—¶ç”Ÿæˆçš„ä¸“å±çš®è‚¤ä¸å¤ç”¨ç´¢å¼•ï¼ˆæ¯å°æœºå™¨å„è‡ªç”Ÿæˆï¼‰
 frontend/public/avatars/rig/hatched_*
 frontend/public/avatars/rig/hatch-index.json
+
+# ±¾µØ¹¹½¨²úÎï£¨APK µÈ£©£¬²»½ø°æ±¾¿â
+artifacts/

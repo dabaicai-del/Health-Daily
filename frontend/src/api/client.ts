@@ -46,7 +46,10 @@ import { MockApiError, mockApi } from './mock'
 
 const RAW_USE_MOCK = import.meta.env.VITE_USE_MOCK as string | undefined
 const USE_MOCK = RAW_USE_MOCK === undefined ? import.meta.env.DEV : RAW_USE_MOCK !== 'false'
-const BASE = '/api/v1'
+/* 套壳（Capacitor）里页面不是同源提供的：origin 是 https://localhost，相对路径 /api
+   会打到 WebView 自己身上。所以允许用 VITE_API_BASE 指定完整地址；
+   不设时保持相对路径，浏览器与桌面壳的行为完全不变。 */
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') || '/api/v1'
 
 export class ApiError extends Error {
   code: number

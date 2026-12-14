@@ -1,0 +1,86 @@
+# Android 安装包：怎么出的、怎么装、怎么改
+
+**产物**：`artifacts/pawnews-debug.apk`（11.2 MB，包名 `cn.pawnews.app`，标签「爪讯」）
+→ 由 `frontend/android/app/build/outputs/apk/debug/app-debug.apk` 复制而来。
+`*.apk` 与 `artifacts/` 都在 `.gitignore` 里，不进版本库。
+
+## 结论
+
+**能出。** 这台机器原本什么都没有（无 JDK / Android SDK / gradle），从头装齐约 1 小时，
+其中大部分时间花在绕过网络限制上。装完之后 `gradlew assembleDebug` 约 1.5 分钟。
+
+## 装了什么（都在用户目录，不污染仓库）
+
+| 组件 | 位置 | 来源 |
+|---|---|---|
+| JDK 21（必需） | `C:\Users\lzc07\jdk21\jdk21.0.13_1` | Corretto，`corretto.aws` 直链 |
+| Android cmdline-tools 12.0 | `C:\Users\lzc07\android-sdk\cmdline-tools\latest` | `dl.google.com` |
+| platform-tools / platforms;android-34 / build-tools;34.0.0 | `C:\Users\lzc07\android-sdk` | sdkmanager |
+| Gradle 9.8.2（bin） | `C:\Users\lzc07\gradle-9.8.2-bin.zip` | 腾讯镜像 |
+
+> **JDK 版本别搞错**：Capacitor 9 的 `build.gradle` 里写的是 `VERSION_21`。
+> 用 JDK 17 会直接报「无效的源发行版: 21」，我第一次就踩了这个坑。
+
+## 四个网络坑（这台机器特有）
+
+1. **winget 装 JDK 失败**：它从 `github.com` 下载，而 github 不可达。
+   改用 `corretto.aws` 直链 + `tar` 解压，不需要管理员权限。
+2. **Gradle wrapper 极慢**：`services.gradle.org` 会 307 到 `github.com`。Java 下载器
+   12 分钟只下了 37 MB；改用 `curl` 从**腾讯镜像**下 `gradle-9.8.2-bin.zip`（144 MB，几十秒），
+   再把 `distributionUrl` 临时指向本地文件。
+   **仓库里已还原成官方地址** —— 换台机器直接 `./gradlew` 即可。
+3. **PKIX 证书错误**：环境有 TLS 拦截，JDK 不认。设
+   `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT` 让它读 Windows 根证书。
+4. **compileSdk 37**：Capacitor 模板要 API 37，Gradle 会自动补装（需要能连 `dl.google.com`）。
+
+## 完整命令（从零复现）
+
+```powershell
+# 1. JDK 21
+curl.exe -L -o $env:TEMP\corretto21.zip https://corretto.aws/downloads/latest/amazon-corretto-21-x64-windows-jdk.zip
+mkdir C:\Users\lzc07\jdk21; tar -xf $env:TEMP\corretto21.zip -C C:\Users\lzc07\jdk21
+
+# 2. Android SDK
+curl.exe -L -o $env:TEMP\cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip
+mkdir C:\Users\lzc07\android-sdk\cmdline-tools; tar -xf $env:TEMP\cmdline-tools.zip -C C:\Users\lzc07\android-sdk\cmdline-tools
+Rename-Item C:\Users\lzc07\android-sdk\cmdline-tools\cmdline-tools latest
+$env:JAVA_HOME="C:\Users\lzc07\jdk21\jdk21.0.13_1"; $env:ANDROID_HOME="C:\Users\lzc07\android-sdk"
+"y`n"*30 | & $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat --sdkmanager_root 2>$null
+"y`n"*30 | & $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat --licenses
+& $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+# 3. 构建
+cd frontend
+$env:VITE_API_BASE="http://<你的局域网IP>:8000/api/v1"    # 手机上的 127.0.0.1 是手机自己
+$env:VITE_USE_MOCK="false"
+npm run build
+npx cap sync android
+cd android
+$env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
+.\gradlew.bat assembleDebug
+```
+
+## 装上之后要注意的三件事
+
+1. **后端必须监听局域网**：APK 里把 `VITE_API_BASE` 写死成 `http://172.16.63.163:8000/api/v1`，
+   但当前 uvicorn 绑的是 `127.0.0.1`，手机连不上。要么 `--host 0.0.0.0`，要么重新构建时
+   换成部署好的地址。**换地址必须重新 `npm run build` + `cap sync` + 重新打包**（地址是编进
+   JS 里的，不是运行时配置）。
+2. **允许明文 HTTP**：`AndroidManifest.xml` 里加了 `android:usesCleartextTraffic="true"`。
+   正式发布应改成 HTTPS，并去掉这一行。
+3. **CORS 已放行套壳来源**：后端 `allow_origin_regex` 加了 `https://localhost` 与
+   `capacitor://localhost`（只放这两个固定值，不用通配符）。
+
+## 装到手机
+
+- **最简单**：把 `artifacts/pawnews-debug.apk` 传到手机（微信/网盘/数据线均可），
+  在手机上点开安装，第一次要允许「安装未知来源应用」。
+- **有线调试**：`adb install -r artifacts/pawnews-debug.apk`（adb 在
+  `C:\Users\lzc07\android-sdk\platform-tools\adb.exe`，需要手机开 USB 调试）。
+
+## 已知限制
+
+- 这是 **debug 包**（自带调试签名），不能上应用商店；要发布得用 `assembleRelease` + keystore。
+- 图标是 Capacitor 默认图标，还没换成爪讯的（`frontend/public/pwa-*.png` 那套可以复用）。
+- 手机端**不能直连 RTSP**（没有 ffmpeg），只能看后端/网关转好的流。
+- iOS 这条没做，Windows 上出不了 ipa。
