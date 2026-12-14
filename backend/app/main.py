@@ -65,6 +65,23 @@ app = FastAPI(
     version="0.1.0",
 )
 
+# 单进程锁：业务状态在进程内字典里，两个进程写同一个 SQLite 会互相覆盖。
+# 拿不到锁就让构建失败，而不是"先跑起来、之后数据偶尔丢"。
+_SINGLE_INSTANCE_LOCK = None
+
+
+@app.on_event("startup")
+def _acquire_single_instance() -> None:
+    global _SINGLE_INSTANCE_LOCK
+    try:
+        _SINGLE_INSTANCE_LOCK = store.acquire_single_instance_lock()
+    except RuntimeError as error:
+        # 打印清晰的处置说明后让 uvicorn 启动失败，避免双开互相覆盖
+        import sys
+
+        print(f"[startup] {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

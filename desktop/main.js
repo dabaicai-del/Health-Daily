@@ -9,7 +9,7 @@
  * 前端在浏览器里开发时，这个文件完全不参与。
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, safeStorage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -49,7 +49,7 @@ const API_BASE = process.env.PAWNEWS_API_BASE || 'http://127.0.0.1:8000'
    签名 token（见 lib/media_auth.js）。找不到局域网地址时**仍退回只绑本机**，
    而不是绑了 0.0.0.0 却给前端一个连不上的地址。
 */
-const { resolveMediaHost } = require('./lib/media_host')
+const { resolveMediaHost, buildPreviewUrl } = require('./lib/media_host')
 const MEDIA = resolveMediaHost(process.env.PAWNEWS_MEDIA_HOST)
 const MEDIA_HOST = MEDIA.host
 // 进程级密钥：重启后旧预览地址全部失效，不需要额外的吊销表
@@ -430,8 +430,7 @@ function createWindow() {
 /** 预览地址：局域网模式下用本机局域网 IP，并带上 10 分钟有效的签名 token。 */
 function previewUrl(id) {
   const host = MEDIA.lan && MEDIA.address ? MEDIA.address : '127.0.0.1'
-  const token = MEDIA_AUTH.sign(id)
-  return `http://${host}:${appServer.port}/preview/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`
+  return buildPreviewUrl({ id, port: appServer.port, host, token: MEDIA_AUTH.sign(id) })
 }
 
 /** 把窗口拉到前台。托盘点击、通知点击、第二个实例都走这里，行为必须一致。 */
@@ -508,6 +507,19 @@ async function bootstrap() {
     filePath: sourcesPath(),
     ffmpegAvailable: pool.available,
     ffmpegReason: pool.reason,
+    // Electron safeStorage：Windows 走 DPAPI、macOS 走钥匙串、Linux 走 libsecret。
+    // 不可用时自动退回明文（仍只在本机），文档里写明了这个降级。
+    protect: {
+      available: () => {
+        try {
+          return safeStorage.isEncryptionAvailable()
+        } catch {
+          return false
+        }
+      },
+      encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+      decrypt: (encoded) => safeStorage.decryptString(Buffer.from(encoded, 'base64')),
+    },
   })
   registry.ensureFile()
   log(`[ffmpeg] ${pool.available ? pool.ffmpegPath : '未找到（网络摄像头不可用）'}`)

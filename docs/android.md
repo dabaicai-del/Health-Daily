@@ -78,9 +78,34 @@ $env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
 - **有线调试**：`adb install -r artifacts/pawnews-debug.apk`（adb 在
   `C:\Users\lzc07\android-sdk\platform-tools\adb.exe`，需要手机开 USB 调试）。
 
+## 发布包（release）
+
+```powershell
+# 1. 生成 keystore（只做一次，存在仓库外）
+$env:JAVA_HOME="C:\Users\lzc07\jdk21\jdk21.0.13_1"
+& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore C:\Users\lzc07\pawnews-release.keystore `
+  -alias pawnews -keyalg RSA -keysize 2048 -validity 10000 `
+  -storepass <密码> -keypass <密码> -dname "CN=Pawnews, OU=Dev, O=Pawnews, C=CN"
+
+# 2. 用环境变量喂给 Gradle（密码不进仓库）
+$env:PAWNEWS_KEYSTORE="C:\Users\lzc07\pawnews-release.keystore"
+$env:PAWNEWS_KEYSTORE_PASS="<密码>"
+$env:PAWNEWS_KEY_ALIAS="pawnews"
+cd frontend\android
+.\gradlew.bat assembleRelease
+```
+
+产物 `app-release.apk`（7.6 MB，比 debug 小，因为 `minifyEnabled true`）。
+**keystore 与密码都在仓库外、也都不要提交**；`build.gradle` 读不到环境变量时 release 会用
+默认配置构建但签名缺失，`apksigner verify` 会报未签名。
+
+用 `apksigner verify --print-certs app-release.apk` 可确认签名者 DN（本机为
+`CN=Pawnews, OU=Dev, O=Pawnews`）。
+
 ## 已知限制
 
-- 这是 **debug 包**（自带调试签名），不能上应用商店；要发布得用 `assembleRelease` + keystore。
+- `artifacts/` 里有 **debug 包**（自带调试签名，只适合开发）和 **release 包**（自己的 keystore 签名）。
+  debug 包不能上应用商店；release 包可以分发，但**签名密钥要妥善保管**（丢了就没法更新）。
 - 图标已换成爪讯的（`frontend/scripts/make_android_icons.py` 从 `public/pwa-512.png` 生成
   5 个密度 × 3 个文件，覆盖 Capacitor 默认图标）。
 - 手机端**不能直连 RTSP**（没有 ffmpeg），只能看后端/网关转好的流。

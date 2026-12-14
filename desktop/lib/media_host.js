@@ -31,4 +31,13 @@ function resolveMediaHost(raw, lanAddress = firstLanAddress()) {
   return { host: wanted, lan: !LOOPBACK_HOSTS.has(wanted), address: wanted }
 }
 
-module.exports = { firstLanAddress, resolveMediaHost, LOOPBACK_HOSTS }
+/**
+ * 预览地址：局域网模式用本机局域网 IP，并带签名 token。
+ * id 与 token 都要 encodeURIComponent —— 摄像头 id 可以是用户起的名字（中文/空格）。
+ */
+function buildPreviewUrl({ id, port, host = '127.0.0.1', token = '' }) {
+  const base = `http://${host}:${port}/preview/${encodeURIComponent(id)}`
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base
+}
+
+module.exports = { firstLanAddress, resolveMediaHost, buildPreviewUrl, LOOPBACK_HOSTS }

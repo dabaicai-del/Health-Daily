@@ -69,6 +69,8 @@ WHERE user_id = ? AND at >= ? GROUP BY name;
 ## 已知边界
 
 - 单进程假设没变：SQLite + 进程内字典/锁，`uvicorn --workers 1`。多实例必须把事务下沉到库。
+  **启动时用文件锁（`pawnews.db.lock`）拦住第二个后端进程**，拿不到锁直接退出并给出说明 ——
+  两个进程各持一份内存状态写同一个库，症状是"数据偶尔丢"，比启动失败难查得多。
 - 连接必须显式关闭（`store.connection()`）。`with sqlite3.connect(...)` 只提交事务不关连接，
   Windows 上会一直占着 `.db` 与 `-wal`。
 - 老库第一次读到的是老格式 JSON，随后一次写回即完成迁移；`position` 列由 `_migrate()` 补。

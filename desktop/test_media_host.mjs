@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { resolveMediaHost, firstLanAddress } = require('./lib/media_host.js')
+const { resolveMediaHost, firstLanAddress, buildPreviewUrl } = require('./lib/media_host.js')
 
 const results = []
 function check(name, fn) {
@@ -80,6 +80,25 @@ check('firstLanAddress 只有回环时返回 null', () => {
     lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
   })
   assert.equal(address, null)
+})
+
+check('预览地址：回环 + token 拼接', () => {
+  const url = buildPreviewUrl({ id: 'cam1', port: 8080, host: '127.0.0.1', token: 'a.b' })
+  assert.equal(url, 'http://127.0.0.1:8080/preview/cam1?token=a.b')
+})
+
+check('预览地址：局域网主机与 ID 编码', () => {
+  const url = buildPreviewUrl({ id: '客厅 摄像头', port: 9000, host: '192.168.1.20', token: 'x+y' })
+  assert.ok(url.startsWith('http://192.168.1.20:9000/preview/'))
+  assert.ok(url.includes(encodeURIComponent('客厅 摄像头')))
+  assert.ok(url.includes(encodeURIComponent('x+y')))
+})
+
+check('预览地址：没有 token 时不拼问号', () => {
+  assert.equal(
+    buildPreviewUrl({ id: 'cam1', port: 8080, token: '' }),
+    'http://127.0.0.1:8080/preview/cam1',
+  )
 })
 
 console.log(results.join('\n'))

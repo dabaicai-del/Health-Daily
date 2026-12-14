@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -138,6 +139,37 @@ def init_db() -> None:
     with _LOCK, connection() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
+
+
+def acquire_single_instance_lock():
+    """同一时刻只允许一个后端进程写这个数据库。
+
+    为什么需要：业务状态在**进程内字典**里，靠进程内锁串行化（见模块文档）。
+    两个进程各持一份内存状态写同一个 SQLite，会互相覆盖 —— 而症状是"数据偶尔丢了"，
+    极难查。桌面壳本来就是单实例，这条是在命令行误开第二个 uvicorn 时拦住。
+
+    返回的文件句柄要一直持有（进程退出自动释放）；拿不到锁时抛 RuntimeError。
+    """
+    lock_path = Path(str(db_path()) + ".lock")
+    handle = open(lock_path, "w", encoding="utf-8")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.write("lock")
+            handle.flush()
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        handle.close()
+        raise RuntimeError(
+            f"另一个后端进程正在使用同一个数据库（{lock_path}）。"
+            "请先停掉它：本服务是单进程设计，双开会让两个进程互相覆盖内存状态。"
+        ) from error
+    return handle
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

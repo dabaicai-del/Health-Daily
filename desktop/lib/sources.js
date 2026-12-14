@@ -37,10 +37,41 @@ const TEMPLATE = {
 }
 
 class SourceRegistry {
-  constructor({ filePath, ffmpegAvailable, ffmpegReason }) {
+  constructor({ filePath, ffmpegAvailable, ffmpegReason, protect = null }) {
     this.filePath = filePath
     this.ffmpegAvailable = ffmpegAvailable
     this.ffmpegReason = ffmpegReason
+    /* protect = { available(), encrypt(text) -> string, decrypt(text) -> string }
+       由桌面壳注入（Electron safeStorage）；测试里可传假实现。
+       为 null 表示明文 —— 仍然能用，只是不加密。 */
+    this.protect = protect
+  }
+
+  _canProtect() {
+    try {
+      return Boolean(this.protect && this.protect.available())
+    } catch {
+      return false
+    }
+  }
+
+  /** 把磁盘上的一条记录还原成内存里的形状（解密 url）。解密失败不抛，留给 list() 说明原因。 */
+  _hydrate(source) {
+    if (typeof source.url === 'string' && source.url) {
+      return { ...source, _protected: false, _decryptFailed: false }
+    }
+    if (typeof source.urlEncrypted === 'string' && source.urlEncrypted) {
+      if (!this._canProtect()) {
+        return { ...source, url: '', _protected: true, _decryptFailed: true }
+      }
+      try {
+        const url = this.protect.decrypt(source.urlEncrypted)
+        return { ...source, url: String(url || ''), _protected: true, _decryptFailed: false }
+      } catch {
+        return { ...source, url: '', _protected: true, _decryptFailed: true }
+      }
+    }
+    return { ...source, _protected: false, _decryptFailed: false }
   }
 
   /** 首次运行写一份模板，省得用户去猜格式。 */
@@ -61,7 +92,9 @@ class SourceRegistry {
       const parsed = JSON.parse(raw)
       const list = Array.isArray(parsed) ? parsed : parsed.sources
       if (!Array.isArray(list)) return []
-      return list.filter((s) => s && typeof s.id === 'string' && typeof s.kind === 'string')
+      return list
+        .filter((s) => s && typeof s.id === 'string' && typeof s.kind === 'string')
+        .map((s) => this._hydrate(s))
     } catch {
       return []
     }
@@ -76,6 +109,7 @@ class SourceRegistry {
       let reason = ''
 
       if (!enabled) reason = '已在 sources.json 中禁用'
+      else if (s._decryptFailed) reason = '地址已加密，但当前无法解密（换过系统账号或密钥链不可用），请重新填写'
       else if (!hasUrl) reason = '尚未填写 rtsp 地址，编辑 desktop/sources.json'
       else if (s.kind === 'rtsp' && !this.ffmpegAvailable) {
         available = false
@@ -129,7 +163,25 @@ class SourceRegistry {
       throw captureError('unknown', `来源 ${cleanId} 已存在`, '换一个名称')
     }
 
-    list.push({ id: cleanId, kind: 'rtsp', label: cleanLabel, url: cleanUrl, enabled: true })
+    // 有 OS 密钥链就加密落盘；没有就退回明文（并在这条记录的元数据里留不下痕迹，
+    // 文档会说明"未加密"）。既有明文条目在这一次写入时顺手迁移。
+    const entry = { id: cleanId, kind: 'rtsp', label: cleanLabel, enabled: true }
+    if (this._canProtect()) {
+      entry.urlEncrypted = this.protect.encrypt(cleanUrl)
+      for (const item of list) {
+        if (item && typeof item.url === 'string' && item.url) {
+          try {
+            item.urlEncrypted = this.protect.encrypt(item.url)
+            delete item.url
+          } catch {
+            /* 单条加密失败就保留明文，不中断整次写入 */
+          }
+        }
+      }
+    } else {
+      entry.url = cleanUrl
+    }
+    list.push(entry)
     const payload = Array.isArray(parsed) ? list : { ...parsed, sources: list }
     fs.writeFileSync(this.filePath, JSON.stringify(payload, null, 2), 'utf8')
     // 文件里有明文账号密码：至少别让同机其它用户读走。

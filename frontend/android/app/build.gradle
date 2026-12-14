@@ -22,8 +22,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def keystore = System.getenv('PAWNEWS_KEYSTORE')
+            def storePass = System.getenv('PAWNEWS_KEYSTORE_PASS')
+            if (keystore && file(keystore).exists() && storePass) {
+                storeFile file(keystore)
+                storePassword storePass
+                keyAlias System.getenv('PAWNEWS_KEY_ALIAS') ?: 'pawnews'
+                keyPassword System.getenv('PAWNEWS_KEY_PASS') ?: storePass
+            }
+        }
+    }
     buildTypes {
         release {
+            // 发布签名：keystore 与密码都不进仓库 —— 由环境变量给，
+            // 没配置时 release 包用 debug 签名（会在文档里说明）。
+            signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
