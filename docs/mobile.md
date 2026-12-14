@@ -28,7 +28,9 @@
 **局限（必须知道）**：
 - 不经过应用商店，没有推送（iOS 的 Web Push 需要 16.4+ 且有限制）。
 - iOS 对 `getUserMedia`、后台运行限制更多；「手机自己拍画面」在 iOS 上要 HTTPS + 用户授权。
-- 离线：本次**没有**加 Service Worker，断网打不开页面。要离线得单独做缓存策略。
+- 离线：`public/sw.js` 缓存应用外壳（HTML/JS/CSS/图标），**断网仍能打开页面**；
+  `/api` 不缓存（数据必须实时）。导航网络优先、静态资源缓存优先。
+  Service Worker 只在生产构建注册（开发态不注册，避免 HMR 被缓存干扰）。
 
 ## 如果要出真正的 APK：Capacitor 路线
 
@@ -61,7 +63,8 @@ cd android
 
 1. **后端地址**：手机上的 `127.0.0.1` 是手机自己。要么把壳指向部署好的后端
    （`PAWNEWS_API_BASE` 那套思路），要么在 Capacitor 里配 `server.url` 指向局域网 IP。
-   现在的 `frontend/src/api/client.ts` 用相对路径 `/api`，套壳后需要一个可配置的 base。
+   `frontend/src/api/client.ts` 已支持 `VITE_API_BASE`（构建时注入，不设时仍是相对路径）；
+当前 APK 写死的是 `http://172.16.63.163:8000/api/v1`，换环境要重新 `npm run build` 后打包。
 2. **摄像头**：WebView 里的 `getUserMedia` 需要安全上下文。Capacitor 默认 `https://localhost`
    方案可以满足，但要真机验证授权弹窗与前后摄像头切换。
 3. **RTSP**：手机端**没有** ffmpeg，无法像桌面壳那样把 RTSP 转成 MJPEG。

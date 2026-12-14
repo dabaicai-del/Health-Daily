@@ -18,3 +18,12 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 )
+
+/* 注册 Service Worker：只在生产构建里做，开发态不注册——
+   否则 HMR 会被缓存策略干扰，改了代码看不到变化。
+   失败不影响使用（断网只是打不开，不会把已加载的页面弄坏）。 */
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+  })
+}

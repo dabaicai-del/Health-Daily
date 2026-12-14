@@ -17,7 +17,6 @@ const { spawn } = require('node:child_process')
 
 const { createAppServer } = require('./lib/server')
 const { createMediaAuth } = require('./lib/media_auth')
-const os = require('node:os')
 const { RtspPool } = require('./lib/ffmpeg')
 const { SourceRegistry } = require('./lib/sources')
 const { probeUrl } = require('./lib/probe')
@@ -50,29 +49,7 @@ const API_BASE = process.env.PAWNEWS_API_BASE || 'http://127.0.0.1:8000'
    签名 token（见 lib/media_auth.js）。找不到局域网地址时**仍退回只绑本机**，
    而不是绑了 0.0.0.0 却给前端一个连不上的地址。
 */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
-
-function firstLanAddress() {
-  const faces = os.networkInterfaces()
-  for (const name of Object.keys(faces)) {
-    for (const item of faces[name] || []) {
-      if (item.family === 'IPv4' && !item.internal) return item.address
-    }
-  }
-  return null
-}
-
-function resolveMediaHost(raw) {
-  const wanted = String(raw || '').trim()
-  if (!wanted || LOOPBACK_HOSTS.has(wanted)) return { host: '127.0.0.1', lan: false }
-  if (wanted === '0.0.0.0' || wanted === 'lan') {
-    const address = firstLanAddress()
-    if (!address) return { host: '127.0.0.1', lan: false, note: '没找到局域网地址，仍只绑定本机' }
-    return { host: '0.0.0.0', lan: true, address }
-  }
-  return { host: wanted, lan: !LOOPBACK_HOSTS.has(wanted), address: wanted }
-}
-
+const { resolveMediaHost } = require('./lib/media_host')
 const MEDIA = resolveMediaHost(process.env.PAWNEWS_MEDIA_HOST)
 const MEDIA_HOST = MEDIA.host
 // 进程级密钥：重启后旧预览地址全部失效，不需要额外的吊销表

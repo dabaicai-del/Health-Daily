@@ -56,8 +56,8 @@ from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import (ai, avatar_state, calendar, episode_service, edge, imagegen, metrics,
-                 ratelimit, security, store, thresholds)
+from app import (ai, avatar_state, behavior_veto, calendar, episode_service, edge, imagegen,
+                 metrics, ratelimit, security, store, thresholds)
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -817,6 +817,21 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         STATE["event_counter"] += 1
         return fail(4100, "证据不足，未生成照护任务", {"reason": "low_confidence", "candidates": []})
 
+    # 进食降级（docs/cat-retrain.md 试验 F）：
+    # 调用方若能给出"置信度"与"画面里有没有容器"，就按门控规则把"低置信 + 无碗"的进食判成不打扰。
+    # 不传这两个字段（老客户端）时保持旧行为 —— 没能力检测容器就不降级，比误降级安全。
+    if behavior == "eating" and isinstance(payload.get("confidence"), (int, float)) \
+            and isinstance(payload.get("has_container"), bool):
+        if behavior_veto.downgrade(
+            behavior, float(payload["confidence"]), has_container=payload["has_container"]
+        ) != behavior:
+            STATE["event_counter"] += 1
+            return fail(4100, "没有检测到食盆，进食判定已降级", {
+                "reason": "no_container",
+                "downgraded_from": behavior,
+                "downgraded_to": behavior_veto.DOWNGRADE_TO,
+            })
+
     # 同一行为刚刚记录过、且主人还没复核：合并成一条，不重复建单。
     # 连续帧判定本来就会反复报同一个行为，不合并的话用户会收到一串一模一样的提醒。
     previous = next(
@@ -904,6 +919,19 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
             4100, "证据不足，未生成照护任务",
             {"reason": "low_confidence", "candidates": [], "model_reason": result["reason"]},
         )
+
+    # 与 /events/detect 同一条门控：VLM 判成进食、但调用方说画面里没有容器且置信度不足 → 不打扰。
+    if behavior == "eating" and isinstance(payload.get("has_container"), bool):
+        if behavior_veto.downgrade(behavior, float(confidence),
+                                   has_container=payload["has_container"]) != behavior:
+            if persist:
+                STATE["event_counter"] += 1
+            return fail(4100, "没有检测到食盆，进食判定已降级", {
+                "reason": "no_container",
+                "downgraded_from": behavior,
+                "downgraded_to": behavior_veto.DOWNGRADE_TO,
+                "model_reason": result["reason"],
+            })
     event = build_event(
         behavior,
         reason=f"{BEHAVIOR_LABEL[behavior]}：{result['reason']}",

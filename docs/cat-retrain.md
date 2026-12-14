@@ -253,6 +253,8 @@
 **已落成代码**：`backend/app/behavior_veto.py` 的 `downgrade()`（纯函数，7 项单测，已进 CI）。
 它只做判定，容器检测由调用方提供——backend 是 stdlib-only，不把 torch 拖进去；
 没有检测能力时传 `has_container=True`（不降级），保持旧行为。
+**已接入主链路**：`/events/detect` 与 `/ai/recognize` 接受可选 `confidence` / `has_container`，
+命中门控返回 `4100 reason=no_container`；不传字段时行为不变。真后端验过四种组合。
 
 ### 这个数的可信度边界（必须一起看）
 
