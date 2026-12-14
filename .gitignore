@@ -67,11 +67,12 @@ desktop/bin/
 pawnews.db
 pawnews.db-shm
 pawnews.db-wal
+pawnews.db.lock
 secret.key
 
 # 运行时生成的专属皮肤与复用索引（每台机器各自生成）
 frontend/public/avatars/rig/hatched_*
 frontend/public/avatars/rig/hatch-index.json
 
-# ���ع������APK �ȣ��������汾��
+# 本地构建产物（APK 等），不进版本库
 artifacts/

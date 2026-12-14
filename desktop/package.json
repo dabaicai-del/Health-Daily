@@ -9,7 +9,7 @@
     "build:backend": "python ../backend/build_exe.py",
     "start": "electron .",
     "dev": "electron .",
-    "verify": "node --check main.js && node --check preload.js && node --check lib/server.js && node --check lib/ffmpeg.js && node --check lib/sources.js && node --check lib/media_auth.js",
+    "verify": "node --check main.js && node --check preload.js && node --check lib/server.js && node --check lib/ffmpeg.js && node --check lib/sources.js && node --check lib/media_auth.js && node --check lib/media_host.js",
     "dist": "npm run build:web && npm run build:backend && electron-builder --win portable"
   },
   "devDependencies": {

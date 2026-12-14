@@ -138,7 +138,7 @@ PAWNEWS_LOCAL_VISION_URL=http://127.0.0.1:8010 uvicorn app.main:app --reload --p
 │   ├── app/main.py               全部接口
 │   ├── app/ai.py                 统一 AI 网关：方舟 / 百炼 / DeepSeek / 演示降级
 │   ├── app/imagegen.py           图生图适配：智谱 CogView(免费) / 方舟 Seedream / 即梦 / 万相 / 演示降级
-│   └── smoke_test.py             22 项契约冒烟
+│   └── smoke_test.py             43 项契约冒烟
 ├── desktop/                      Electron 壳（不改前端一行）
 │   ├── main.js                   本地服务 + 后端探活 + IPC
 │   ├── preload.js                window.pawnews.capture 桥
@@ -344,17 +344,28 @@ cd frontend && npm run fonts
 ## 验证
 
 ```bash
-python backend/smoke_test.py     # 43 项契约冒烟：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
+python backend/smoke_test.py     # 43 项契约冒烟（需先起后端）：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
 cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
 cd backend && python test_edge.py           # 32 项：触发优先级、上云预算、静默兜底、融合判定，不需要 torch
 cd backend && python test_capabilities.py   # 18 项：能力表与阈值口径，不需要 torch
+cd backend && python test_calendar.py       # 17 项：iCalendar 导出（CRLF/75 字节折行/时区/转义）
+cd backend && python test_avatar_state.py   # 11 项：形象状态映射
+cd backend && python test_behavior_veto.py  # 7 项：进食降级门控（低置信 + 无容器）
+cd backend && python test_episode_service.py # 11 项：观测→片段组装 + 重复检测冷却
+cd backend && python test_product_metrics.py # 7 项：产品漏斗口径（只报计数）
+cd backend && python test_store_tables.py    # 16 项：查询镜像表与 JSON 瘦身迁移
+cd backend && python test_single_instance.py # 3 项：数据库排他锁
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
-python scripts/test_assets.py               # 7 项：复现资产清单与 sha256
-python scripts/test_episodes_pipeline.py    # 7 项：负例契约（静息片段不能产出事件）
-python scripts/check_capabilities.py        # 后端能力表与前端按钮清单一致，否则退出 1
-cd frontend && npm test          # 55 项：任务状态 3 + mock 契约 5 + 错误映射 6 + 页面交互 12 + 摄像头 18 + 感知链路 6 + 能力清单 5
+python scripts/test_assets.py                # 7 项：复现资产清单与 sha256
+python scripts/test_episodes_pipeline.py     # 7 项：负例契约（静息片段不能产出事件）
+python scripts/check_capabilities.py         # 后端能力表与前端按钮清单一致，否则退出 1
+cd frontend && npm test          # 59 项：任务状态 3 + mock 契约 5 + 错误映射 8 + 页面交互 12 + 摄像头 18 + 感知链路 6 + 能力清单 5 + 通用组件 2
 node desktop/test_probe.mjs      # 9 组：RTSP stderr 归类、入参拦截、凭据脱敏、真实失败路径
+node desktop/test_media_auth.mjs # 9 组：预览 token 签发/过期/篡改/跨进程
+node desktop/test_preview_auth.mjs # 5 组：真起 HTTP 服务打预览口（403/404 分流）
+node desktop/test_media_host.mjs # 12 组：绑定范围决策与预览地址拼接
+node desktop/test_sources_protect.mjs # 7 组：RTSP 凭据加密落盘/迁移/解密失败
 cd frontend && npm run build     # 类型检查 + 生产构建（会断言 VITE_USE_MOCK 已显式声明）
 ```
 
