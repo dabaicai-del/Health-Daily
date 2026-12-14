@@ -76,6 +76,8 @@ def main() -> int:
     parser.add_argument("--fps", type=float, default=2.0)
     parser.add_argument("--seconds", type=float, default=8.0)
     parser.add_argument("--bowl-every", type=int, default=3)
+    parser.add_argument("--dump", type=Path, default=None,
+                        help="把逐帧记录写成 jsonl，供离线扫描阈值用")
     args = parser.parse_args()
 
     bundle = torch.load(args.model, map_location="cpu", weights_only=False)
@@ -89,6 +91,7 @@ def main() -> int:
     detector = fasterrcnn_mobilenet_v3_large_320_fpn(weights=weights).eval()
 
     rows = []
+    records: list[dict] = []
     with tempfile.TemporaryDirectory() as tmp:
         for label_dir in sorted(p for p in args.clips_root.iterdir() if p.is_dir()):
             for video in sorted(label_dir.glob("*.mp4")):
@@ -99,7 +102,7 @@ def main() -> int:
                 sampled = frames[:: args.bowl_every]
                 bowl_flags = [has_bowl(detector, names, frame) for frame in sampled]
                 bowl_rate = sum(bowl_flags) / max(1, len(bowl_flags))
-                # 否决：逐帧用"最近的采样帧"判断有没有碗
+                # 否决：逐帧用"最近的采样帧"判断有没有碗；同时记下置信度，供阈值扫描
                 after: Counter = Counter()
                 for index, frame in enumerate(frames):
                     prediction = None
@@ -109,11 +112,21 @@ def main() -> int:
                         [0.485, 0.456, 0.406], [0.229, 0.224, 0.225],
                     )
                     with torch.no_grad():
-                        prediction = classes[int(model(tensor.unsqueeze(0)).argmax(1))]
-                    if prediction == "eating":
-                        bucket = min(index // args.bowl_every, len(bowl_flags) - 1)
-                        if not bowl_flags[bucket]:
-                            prediction = "none"
+                        logits = model(tensor.unsqueeze(0))
+                        probabilities = torch.softmax(logits, dim=1)[0]
+                        best = int(probabilities.argmax())
+                        prediction = classes[best]
+                        confidence = float(probabilities[best])
+                    bucket = min(index // args.bowl_every, len(bowl_flags) - 1)
+                    records.append({
+                        "clip": video.stem,
+                        "label": label_dir.name,
+                        "pred": prediction,
+                        "confidence": round(confidence, 4),
+                        "bowl": bool(bowl_flags[bucket]),
+                    })
+                    if prediction == "eating" and not bowl_flags[bucket]:
+                        prediction = "none"
                     after[prediction] += 1
                 rows.append({
                     "clip": video.stem,
@@ -133,6 +146,13 @@ def main() -> int:
             writer.writerow({**row, "before": "|".join(f"{k}:{v}" for k, v in row["before"].items()),
                              "after": "|".join(f"{k}:{v}" for k, v in row["after"].items())})
     print(f"\n写出 {args.report}（{len(rows)} 段）")
+    if args.dump:
+        import json
+
+        with args.dump.open("w", encoding="utf-8") as handle:
+            for record in records:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(f"逐帧记录 {len(records)} 行 → {args.dump}")
     return 0
 
 
