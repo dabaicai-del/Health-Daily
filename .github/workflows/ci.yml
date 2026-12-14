@@ -28,6 +28,7 @@ jobs:
         run: |
           python backend/test_capabilities.py
           python backend/test_avatar_state.py
+          python backend/test_behavior_veto.py
           python backend/test_calendar.py
           python backend/test_store_tables.py
           python backend/test_product_metrics.py
