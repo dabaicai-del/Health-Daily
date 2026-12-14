@@ -115,6 +115,43 @@ python scripts/predict_behavior_baseline.py `
 在 8 类模型（`behavior-prs`）里 `eating` 与 `drinking` 还有区分，但本次没有对 8 类模型做同样的
 外部视频验证 —— **不能拿它的数字替 3 分类模型辩护**。
 
+## 对照实验：检测器裁剪能不能救回来（2026-12-14）
+
+前一轮最大的疑点是"评测帧被检测器裁剪过、我喂的是原始构图"。所以把同一批外部猫帧
+用 `scripts/crop_behavior_frames.py`（FasterRCNN，cat/dog 两类，`margin=0.12`）裁剪后再跑一遍：
+
+| | 原图 | 裁剪后 |
+|---|---|---|
+| 90 帧检测命中 | — | 80/90，均值 0.767 |
+| 动物占画面比例 | — | 0.295（p10 0.097 / p90 1.0） |
+| 舔毛 → 判成 `eating_drinking` | 26/26 | **26/26** |
+| 舔毛 平均置信度 | 0.802 | **0.827** |
+| 走动 逐帧正确率 | 56.2% | 50.0% |
+| 合计 | 40.0% | 35.6% |
+
+**结论：构图不是主因，裁剪把结果变差了。** 这个假设必须放弃。
+
+那剩下的解释只有两个，而且它们指向同一件事——**模型没见过猫、也没有"舔毛/无行为"这个类**：
+
+1. 训练集 196 段全是狗（`manifest.prs.csv`），猫的体型、毛发、姿态全在分布外；
+2. 3 分类（active / eating_drinking / resting）里没有 grooming，也没有 none，
+   "低头 + 身体蜷着"只能被塞进 eating_drinking —— 裁剪之后这个错误还更自信了，
+   说明模型对这个错误特征是"学会了"的，不是被背景干扰。
+
+**所以下一步不是加裁剪，而是重训**：加猫的数据、加 grooming 与 none 两个类。
+本轮已按这个方向开始收集数据（见 [`cat-retrain.md`](cat-retrain.md)）。
+
+### 复现命令
+
+```powershell
+# 外部帧先摆成脚本要求的 train/val/test 结构（val/test 可以是空目录）
+python scripts/crop_behavior_frames.py --source $env:TEMP\pawnews-external\ext-split `
+  --output $env:TEMP\pawnews-external\ext-crop --size 256 --margin 0.12
+python scripts/predict_behavior_baseline.py --model models/behavior-prs3-native/model.pt `
+  --data $env:TEMP\pawnews-external\ext-crop\train --output $env:TEMP\pawnews-external\ext-crop\pred.csv
+```
+
+
 ## 限制（必须一起说）
 
 - **样本极小**：内部 4 段 / 59 帧，外部 2 段 / 90 帧。只能说明"链路能跑通、并指出具体失效模式"，
