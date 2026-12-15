@@ -100,6 +100,25 @@ describe('真实接口模式的错误映射', () => {
     })
   })
 
+  it('识别门控的 4100 保留 no_container 原因供界面降级说明', async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse(200, {
+        code: 4100,
+        message: '没有检测到食盆，进食判定已降级',
+        data: { reason: 'no_container', downgraded_from: 'eating', downgraded_to: 'none' },
+      }),
+    ) as unknown as typeof fetch
+    const { api } = await loadClient()
+
+    const response = await api.aiRecognize('data:image/jpeg;base64,YQ==', 'cat')
+    expect(response).toMatchObject({
+      reliable: false,
+      reason: 'no_container',
+      downgraded_from: 'eating',
+      downgraded_to: 'none',
+    })
+  })
+
   it('没有视觉模型时 4101 走抛错，提示语是后端给的那句', async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse(200, { code: 4101, message: '当前没有可用的视觉模型', data: null }),

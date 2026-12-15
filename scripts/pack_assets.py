@@ -63,6 +63,13 @@ def collect(dirs) -> list[dict]:
     return files
 
 
+def report_unbundled_models() -> None:
+    """提醒实验模型目录存在，但不把它们混入 headline 复现资产。"""
+    cat_model = ROOT / "models" / "behavior-cat4-cpu"
+    if cat_model.is_dir():
+        print("[提示] models/behavior-cat4-cpu 未纳入复现包；见 models/README.md 的实验模型说明")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="打包复现资产并生成清单")
     parser.add_argument("--version", default=date.today().isoformat())
@@ -70,6 +77,7 @@ def main() -> int:
     args = parser.parse_args()
 
     files = collect(ASSET_DIRS)
+    report_unbundled_models()
     if not files:
         print("没有可打包的模型。先训练或先跑一遍 scripts/fetch_assets.py。")
         return 1

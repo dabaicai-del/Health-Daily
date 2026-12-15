@@ -170,12 +170,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export type DetectResponse =
   | { reliable: true; event: DetectedEvent }
-  | { reliable: false; message: string; reason: string }
+  | { reliable: false; message: string; reason: string; downgraded_from?: string; downgraded_to?: string }
 
 /** 4100 同样表示证据不足：VLM 判定为 unknown 或置信度过低 */
 export type AiRecognizeResponse =
   | { reliable: true; result: AiRecognizeResult }
-  | { reliable: false; message: string; reason: string }
+  | { reliable: false; message: string; reason: string; downgraded_from?: string; downgraded_to?: string }
 
 // 业务日期固定按 UTC+8，与接口文档、后端 day_of()/today_str() 保持一致。
 // 具体实现在 ../businessDay.ts，页面与缓存键也复用同一份，避免两套归日逻辑。
@@ -268,6 +268,7 @@ export const api = {
       return {
         reliable: false,
         message: body.message,
+        ...(body.data as { reason?: string; downgraded_from?: string; downgraded_to?: string } | null),
         reason: (body.data as { reason?: string } | null)?.reason ?? 'low_confidence',
       }
     }
@@ -350,6 +351,7 @@ export const api = {
       return {
         reliable: false,
         message: body.message,
+        ...(body.data as { reason?: string; downgraded_from?: string; downgraded_to?: string } | null),
         reason: (body.data as { reason?: string } | null)?.reason ?? 'low_confidence',
       }
     }

@@ -249,7 +249,11 @@ cd frontend && npm test              # 59 项
 node desktop/test_probe.mjs          # 9 组：stderr 归类 + 真实拉流失败路径
 node desktop/test_media_auth.mjs     # 9 组：签发 / 过期边界 / 篡改 / 跨进程密钥
 node desktop/test_preview_auth.mjs   # 5 组：起真实 HTTP 服务打预览口，验证 403/404 分流
+node desktop/test_media_host.mjs     # 12 组：预览绑定范围、局域网地址与 URL 组装
+node desktop/test_sources_protect.mjs # 7 组：RTSP 凭据保护与回退行为
 ```
+
+`desktop/main.js` 的启动序列、后端探活和 IPC 响应包装尚无自动化覆盖。
 
 本轮实测记录（本机 `172.16.63.163`，绑 `0.0.0.0` 后从局域网 IP 访问）：
 

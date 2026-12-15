@@ -145,6 +145,12 @@ class Delegation(unittest.TestCase):
         # 旧的 capabilities 字符串数组必须还在，前端在用它
         self.assertIsInstance(status["capabilities"], list)
 
+    def test_cat_model_labels_are_documented_as_a_separate_experimental_scope(self):
+        note = capabilities.DETAIL["eating"]["note"]
+        self.assertIn("猫四分类模型", note)
+        self.assertIn("grooming", note)
+        self.assertIn("尚无跨域验证", note)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

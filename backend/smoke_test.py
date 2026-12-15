@@ -23,6 +23,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 API = "/api/v1"
 PASS, FAIL = [], []
 # 登录后填入；call() 默认带上，鉴权相关用例显式传 auth=False 走匿名

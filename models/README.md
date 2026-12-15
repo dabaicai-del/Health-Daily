@@ -3,6 +3,9 @@
 `models/` 在 `.gitignore` 里 —— 权重不进版本库。复现所需的三个模型由
 [`assets/manifest.json`](../assets/manifest.json) 登记，用一条命令取回并校验 sha256：
 
+猫四分类实验模型 `behavior-cat4-cpu` 尚未纳入该复现包。它的标签口径与下方 PRS 跨域基线不同，
+且实验样本有限，不代表已开放的产品自动识别能力。
+
 ```powershell
 python scripts/fetch_assets.py --base-url <发布地址>
 # 压缩包还没上传时，从本地取：

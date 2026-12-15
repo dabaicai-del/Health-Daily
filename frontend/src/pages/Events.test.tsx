@@ -12,10 +12,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CareAction, DetectedEvent } from '../api/types'
 
-const detectEvent = vi.fn()
-const confirmEvent = vi.fn()
-const eventsToday = vi.fn()
-const setMediaSource = vi.fn()
+const { detectEvent, aiRecognize, mediaSources, confirmEvent, eventsToday, setMediaSource } = vi.hoisted(() => ({
+  detectEvent: vi.fn(),
+  aiRecognize: vi.fn(),
+  mediaSources: vi.fn(),
+  confirmEvent: vi.fn(),
+  eventsToday: vi.fn(),
+  setMediaSource: vi.fn(),
+}))
 
 const ACTIONS: CareAction[] = [
   { action_id: 'care_feed', title: '按量喂食', category: 'feed', steps: [], duration_min: 3, points: 10, species: ['cat'], checkable: true, tags: [] },
@@ -38,10 +42,7 @@ const EVENT: DetectedEvent = {
 vi.mock('../api/client', () => ({
   usingMock: false,
   api: {
-    mediaSources: vi.fn(async () => ({
-      items: [{ source: 'simulated', label: '模拟事件', availability: 'available', note: '' }],
-      active_source: 'simulated',
-    })),
+    mediaSources: (...args: unknown[]) => mediaSources(...args),
     careActions: vi.fn(async () => ({ items: ACTIONS, total: ACTIONS.length })),
     pet: vi.fn(async () => ({ species: 'cat' })),
     eventsToday: vi.fn(async () => ({ items: [] })),
@@ -49,6 +50,7 @@ vi.mock('../api/client', () => ({
     episodes: vi.fn(async () => ({ date: '2026-12-13', items: [], observations: 0, notice: '没有观测行' })),
     setMediaSource: (...args: unknown[]) => setMediaSource(...args),
     detectEvent: (...args: unknown[]) => detectEvent(...args),
+    aiRecognize: (...args: unknown[]) => aiRecognize(...args),
     confirmEvent: (...args: unknown[]) => confirmEvent(...args),
   },
 }))
@@ -70,7 +72,15 @@ function renderEvents() {
 describe('观察页的确认流程', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mediaSources.mockResolvedValue({
+      items: [{ source: 'simulated', label: '模拟事件', availability: 'available', note: '' }],
+      active_source: 'simulated',
+    })
     eventsToday.mockResolvedValue({ items: [] })
+    aiRecognize.mockResolvedValue({
+      reliable: true,
+      result: { event: EVENT, degraded: false, provider: 'test', notice: '' },
+    })
   })
 
   it('生成演示事件后展示待确认结果，确认时把所选动作提交给后端', async () => {
@@ -138,4 +148,5 @@ describe('观察页的确认流程', () => {
     expect(screen.queryByText('识别结果待确认')).toBeNull()
     expect(confirmEvent).not.toHaveBeenCalled()
   })
+
 })

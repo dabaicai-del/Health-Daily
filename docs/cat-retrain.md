@@ -1,7 +1,7 @@
 # 加猫重训：设计与进展
 
-> **状态（2026-12-14）**：设计与数据收集进行中；**尚未产出新模型**。
-> 本文档先固定方法，训练完成后在这里补结果。没跑完就不写数字。
+> **状态（2026-12-15）**：实验猫四分类模型已产出，权重位于 `models/behavior-cat4-cpu/`。
+> 模型仍属小样本实验，未接入产品实时识别链路，也不纳入 PRS 基线复现资产包。
 
 ## 为什么必须重训
 
@@ -253,8 +253,10 @@
 **已落成代码**：`backend/app/behavior_veto.py` 的 `downgrade()`（纯函数，7 项单测，已进 CI）。
 它只做判定，容器检测由调用方提供——backend 是 stdlib-only，不把 torch 拖进去；
 没有检测能力时传 `has_container=True`（不降级），保持旧行为。
-**已接入主链路**：`/events/detect` 与 `/ai/recognize` 接受可选 `confidence` / `has_container`，
-命中门控返回 `4100 reason=no_container`；不传字段时行为不变。真后端验过四种组合。
+**后端门控已接入，端侧供数闭环未完成**：`/events/detect` 与 `/ai/recognize` 接受可选
+`confidence` / `has_container`，命中门控返回 `4100 reason=no_container`；不传字段时行为不变。
+后端组合已验证，但当前桌面壳没有 PyTorch 推理运行时，离线回放也不负责产品实时事件上报，
+因此不能据此说产品识别链路已自动提供这两个值。
 
 ### 这个数的可信度边界（必须一起看）
 

@@ -39,7 +39,7 @@ LABEL: dict[str, str] = {
 #: 逐类的状态与原因。原因必须和 results.md 的覆盖表一致，改这里要同步改那张表。
 DETAIL: dict[str, dict[str, str]] = {
     "active": {"status": "measured", "note": "唯一在跨域测试集上站得住的行为码"},
-    "eating": {"status": "measured", "note": "上游把进食与饮水合并，本类含饮水，不能单独宣称识别饮水"},
+    "eating": {"status": "measured", "note": "旧跨域基准将进食与饮水合并；猫四分类模型可区分 grooming，但尚无跨域验证"},
     "drinking": {"status": "manual_only", "note": "并入 eating，没有能拆分进食/饮水的链路"},
     "low_activity": {"status": "manual_only", "note": "需要多日个人基线与时间窗聚合，单帧分类器给不出"},
     "scratching": {"status": "manual_only", "note": "需要重复动作的周期特征，尚未建模"},

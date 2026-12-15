@@ -29,6 +29,13 @@ function clock(iso: string): string {
   return Number.isNaN(moment.getTime()) ? iso : CN_CLOCK.format(moment)
 }
 
+/** 4100 的展示文案：降级（没检测到食盆）要说清为什么，而不是抛一句通用「证据不足」。 */
+function unreliableText(response: { reason: string; message: string }): string {
+  return response.reason === 'no_container'
+    ? '检测到没有食盆，已忽略这次进食判断。'
+    : response.message
+}
+
 export default function Events() {
   const [sources, setSources] = useState<MediaSourcesData | null>(null)
   const [sourcesError, setSourcesError] = useState(false)
@@ -104,7 +111,7 @@ export default function Events() {
     try {
       const response = await api.detectEvent(hint)
       if (!response.reliable) {
-        setUnreliable(response.message)
+        setUnreliable(unreliableText(response))
         return
       }
       setEvent(response.event)
@@ -271,7 +278,7 @@ export default function Events() {
     try {
       const response = await api.aiRecognize(aiFrames.length ? aiFrames : aiFrame, species, undefined, { source: aiSource })
       if (!response.reliable) {
-        setUnreliable(response.message)
+        setUnreliable(unreliableText(response))
         return
       }
       const result = response.result
