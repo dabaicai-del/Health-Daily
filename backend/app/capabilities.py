@@ -1,6 +1,6 @@
 """八类行为码的产出能力：谁是模型真判出来的，谁只能人工录入。
 
-产品的行为码枚举有八类，但**能自动判定的只有两类**（`active`、`eating`，且 `eating` 含饮水）。
+产品的行为码枚举有八类，但**能自动判定的只有两类**（`active`、`eating`，历史 PRS 基准的进食标签含饮水）。
 这两件事一旦混在一起，就会出现最难看的一种演示：评委点一下「靠近危险源」，系统给出一条
 我们自己都在 `docs/results.md` 里承认测不了的行为。
 
@@ -38,8 +38,8 @@ LABEL: dict[str, str] = {
 
 #: 逐类的状态与原因。原因必须和 results.md 的覆盖表一致，改这里要同步改那张表。
 DETAIL: dict[str, dict[str, str]] = {
-    "active": {"status": "measured", "note": "唯一在跨域测试集上站得住的行为码"},
-    "eating": {"status": "measured", "note": "旧跨域基准将进食与饮水合并；猫四分类模型可区分 grooming，但尚无跨域验证"},
+    "active": {"status": "measured", "note": "历史 PRS 狗样本验证过活动；实验边车仅支持猫"},
+    "eating": {"status": "measured", "note": "历史 PRS 狗样本将进食与饮水合并；实验边车仅支持猫，grooming 尚无跨域验证"},
     "drinking": {"status": "manual_only", "note": "并入 eating，没有能拆分进食/饮水的链路"},
     "low_activity": {"status": "manual_only", "note": "需要多日个人基线与时间窗聚合，单帧分类器给不出"},
     "scratching": {"status": "manual_only", "note": "需要重复动作的周期特征，尚未建模"},

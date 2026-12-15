@@ -214,22 +214,31 @@ def main() -> int:
         sources = api_call(args.api, "/media/sources", token=token)
         available = {item.get("source") for item in (sources.get("data") or {}).get("items", [])}
         if source_kind not in available:
-            parser.error(f"后端尚未启用来源 {source_kind}，请在应用中恢复该来源后再提交")
+            parser.error(f"后端尚未启用来源 {source_kind}。若该来源已停用，可重置演示数据后重试；重置会恢复账号初始状态")
     elif os.getenv(behavior_veto.THRESHOLD_ENV):
         print(f"本地预览门控阈值 {behavior_veto.configured_threshold()}（提交时以服务端配置为准）")
 
     last_behavior: str | None = None
     last_submitted: str | None = None
+    rejected_without_container = False
     processed = 0
     for frame_path in ffmpeg_frames(args.source, ffmpeg, args.fps):
         behavior, confidence, has_cat, has_container = infer(frame_path)
         product_behavior = product_behavior_if_cat_detected(behavior, has_cat)
         if behavior != last_behavior:
             last_submitted = None
-        should_send = should_submit(product_behavior, last_submitted)
-        decision = "仅实验标签，不提交" if product_behavior is None else "状态持续，跳过重复提交"
+            rejected_without_container = False
+        should_send = should_submit(product_behavior, last_submitted) or (
+            product_behavior == "eating" and rejected_without_container and has_container
+        )
+        decision = "状态持续，跳过重复提交"
+        if not has_cat:
+            decision = "no_animal，跳过提交"
+        elif product_behavior is None:
+            decision = "仅实验标签，不提交"
 
         if should_send:
+            rejected_without_container = False
             payload = {
                 "origin": "edge",
                 "source": source_kind,
@@ -243,6 +252,7 @@ def main() -> int:
                     response = api_call(args.api, "/events/detect", token=token, body=payload)
                     data = response.get("data") or {}
                     decision = f"HTTP 业务码 {response.get('code')} · {data.get('reason', response.get('message', ''))}"
+                    rejected_without_container = response.get("code") == 4100 and data.get("reason") == "no_container"
                 except (urllib.error.URLError, TimeoutError, OSError) as error:
                     decision = f"提交失败：{error}"
             else:
@@ -252,6 +262,7 @@ def main() -> int:
                     and confidence < behavior_veto.configured_threshold()
                 )
                 decision = "本地门控 no_container" if vetoed else "dry-run，未提交"
+                rejected_without_container = vetoed
             last_submitted = behavior
 
         print(

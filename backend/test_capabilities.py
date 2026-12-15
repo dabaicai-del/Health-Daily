@@ -147,7 +147,8 @@ class Delegation(unittest.TestCase):
 
     def test_cat_model_labels_are_documented_as_a_separate_experimental_scope(self):
         note = capabilities.DETAIL["eating"]["note"]
-        self.assertIn("猫四分类模型", note)
+        self.assertIn("实验边车仅支持猫", note)
+        self.assertIn("历史 PRS 狗样本", note)
         self.assertIn("grooming", note)
         self.assertIn("尚无跨域验证", note)
 

@@ -279,7 +279,7 @@
 `POST /events/detect`
 
 请求体：普通模拟调用使用 `{hint?: BehaviorCode}`；实验性端侧调用需提供
-`{origin: 'edge', source: SourceKind, hint: BehaviorCode, confidence: number, has_container: boolean}`。
+`{origin: 'edge', source: SourceKind, hint: BehaviorCode, confidence: number, has_cat: boolean, has_container: boolean}`。
 `hint` 用于人工指定模拟事件，便于无设备时演示。
 
 **进食降级门控**（`docs/cat-retrain.md` 试验 F）：端侧请求显式标记 `origin='edge'` 并传入
