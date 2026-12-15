@@ -270,7 +270,7 @@
 
 `POST /media/source` 请求体 `{source: SourceKind}`。返回 `data: {source, note}`。
 
-`DELETE /media/source` 请求体 `{source: SourceKind}`：主人主动停用某个来源，从候选列表移除；若该来源正处于激活态，自动切回 `simulated`。返回 `data: {source, items, active_source}`。`simulated` 是兜底来源，不允许停用（返回 `4001`）。停用的来源再次 `POST /media/source` 会被拒绝，`POST /demo/reset` 可恢复。
+`DELETE /media/source` 请求体 `{source: SourceKind}`：主人主动停用某个来源，从候选列表移除；若该来源正处于激活态，自动切回 `simulated`。返回 `data: {source, items, active_source}`。`simulated` 是兜底来源，不允许停用（返回 `4001`）。停用的来源再次 `POST /media/source` 会被拒绝，并提示先重置演示数据。`POST /demo/reset` 会恢复来源，同时重置当前账号的演示数据。
 
 说明：接口不接收视频流。本机负责取帧、检测与规则判断，只把结构化事件提交给 `POST /events/detect`。
 

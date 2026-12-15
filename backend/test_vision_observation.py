@@ -49,6 +49,20 @@ class VisionObservationTests(unittest.TestCase):
         main.clear_records()
         self.assertEqual(main.STATE["observations"], [])
 
+    def test_disabled_media_source_message_names_the_available_recovery_action(self):
+        main.STATE["disabled_sources"] = ["video"]
+        response = main.set_media_source({"source": "video"})
+        self.assertEqual(response["code"], 4001)
+        self.assertIn("重置演示数据", response["message"])
+
+    def test_demo_reset_restores_disabled_media_sources(self):
+        main.STATE["disabled_sources"] = ["video"]
+        with patch.object(main.BINDER, "reset", side_effect=lambda: main.STATE.update(deepcopy(main.INITIAL_STATE))), \
+             patch.object(main.edge, "reset"):
+            response = main.demo_reset(user={"user_id": "test"})
+        self.assertEqual(response["code"], 0)
+        self.assertNotIn("video", main.STATE["disabled_sources"])
+
     def test_hourly_history_uses_seven_day_window(self):
         from datetime import datetime, timedelta, timezone
         now = datetime.now(timezone.utc)

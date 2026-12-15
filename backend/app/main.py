@@ -737,7 +737,7 @@ def set_media_source(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if source not in SOURCE_VALUES:
         return fail(4001, "画面来源参数不合法")
     if source in STATE.get("disabled_sources", []):
-        return fail(4001, "该画面来源已停用，请先在「隐私与数据」中恢复")
+        return fail(4001, "该画面来源已停用，请先重置演示数据后再使用")
     STATE["active_source"] = source
     return ok({"source": source, "note": SOURCE_NOTES.get(source, SOURCE_VALUES[source])})
 
@@ -1733,9 +1733,8 @@ def today(date: str | None = None) -> dict[str, Any]:
         },
         "privacy": {
             "tagline": "画面留在本机，事件才上传",
-            # 只承诺界面上真的做得到的事。没有推送功能，也没有「停用来源后再恢复」
-            # 的入口，这两句都不写——点不到的开关比不说更让人困扰。
-            "scope": "摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可在「宠物」页删除本机记录，档案与积分不受影响。",
+            # 来源停用后通过现有的「重置演示数据」恢复，此操作会重置当前账号的演示状态。
+            "scope": "摄像头画面、视频文件与本机缩略图不进入接口；服务端只保存行为码、分档、置信度与依据文本。主人可在「宠物」页删除本机记录，档案与积分不受影响。停用的画面来源可通过「重置演示数据」恢复，该操作会重置当前账号的演示数据。",
             "disclaimer": "系统只提供照护建议与观察提示，不构成诊断或治疗依据；宠物持续异常请及时联系兽医。演示数据不代表真实检测结果。",
         },
     })
