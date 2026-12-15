@@ -1,7 +1,8 @@
 # 加猫重训：设计与进展
 
-> **状态（2026-12-15）**：实验猫四分类模型已产出，权重位于 `models/behavior-cat4-cpu/`。
-> 模型仍属小样本实验，未接入产品实时识别链路，也不纳入 PRS 基线复现资产包。
+> **状态（2026-12-15）**：实验猫四分类模型已产出，权重位于 `models/behavior-cat4-cpu/`，
+> 并可由独立的 `edge-experimental` profile 生成 SHA-256 分发包。模型仍属小样本实验，
+> 不纳入 PRS 基线复现资产包。
 
 ## 为什么必须重训
 
@@ -255,16 +256,19 @@
 没有检测能力时沿用旧客户端行为，不传门控字段就不降级。新端侧调用方必须明确上报
 `has_container`；门槛可由 `PAWNEWS_CAT_VETO_THRESHOLD` 配置，默认仍为 0.7，
 `GET /ai/status` 会返回当前门槛与规则说明。
-**后端门控与实验边车已实现，产品闭环仍待视频验收**：`scripts/edge_runner.py` 可读取视频文件或
+**后端门控与实验边车已实现，公开猫视频完成部分端到端验收**：`scripts/edge_runner.py` 可读取视频文件或
 RTSP 流，在本机运行猫分类器与 COCO 检测器，默认 dry-run。加 `--post` 后会用 `origin=edge`
 调用 `/events/detect`，携带来源、置信度和容器检测结果。后端要求这些字段完整，并将事件标记为
 AI 来源。门控阈值可由 `PAWNEWS_CAT_VETO_THRESHOLD` 配置，默认仍为 0.7，`GET /ai/status`
 返回当前门槛与规则说明。边车只把 `active/eating` 映射到现有产品行为码；`grooming/resting`
-只输出实验日志，不生成不受支持的产品事件。
+只输出实验日志，不生成不受支持的产品事件。COCO 未检测到猫时，边车发送 `has_cat=false`，
+后端以 `4100 reason=no_animal` 拒绝生成行为事件，避免空场景被分类器强制判为 active/eating。
 
-边车验收命令见下方：先 dry-run 检查分类与容器检测，再显式加 `--post` 才写入事件。当前仓库未包含
-外部 Pexels 猫视频，COCO 检测器权重首次运行可能需联网下载；舔毛 `no_container` 与真实进食
-正常入库这两项仍需在可用样本上现场验证，不能仅凭边车实现宣称效果成立。
+边车验收命令见下方：先 dry-run 检查分类与容器检测，再显式加 `--post` 才写入事件。2026-12-15
+验收使用两段公开 Pexels 猫视频：855282 舔毛片段在 eating 0.61–0.73、无容器时返回
+`4100 no_container` 且事件 0 条；5991137 走动片段输出 active 0.79–0.90，后端成功并生成 1 条事件。
+真进食且有碗尚未验证。空场景新门控逻辑已单测，视频级漏检与误过滤仍待测试。COCO 检测器权重
+首次运行可能需联网下载。
 
 ```powershell
 python -m pip install -r backend/requirements-ml.txt

@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import unittest
 
-from edge_runner import event_behavior, intersection_over_union, should_submit
+from edge_runner import (
+    event_behavior,
+    intersection_over_union,
+    product_behavior_if_cat_detected,
+    should_submit,
+)
 
 
 class EdgeRunnerPolicy(unittest.TestCase):
@@ -18,6 +23,11 @@ class EdgeRunnerPolicy(unittest.TestCase):
         self.assertFalse(should_submit("eating", "eating"))
         self.assertTrue(should_submit("active", "eating"))
         self.assertFalse(should_submit(None, "eating"))
+
+    def test_active_and_eating_are_suppressed_when_no_cat_is_detected(self):
+        self.assertIsNone(product_behavior_if_cat_detected("active", False))
+        self.assertIsNone(product_behavior_if_cat_detected("eating", False))
+        self.assertEqual(product_behavior_if_cat_detected("active", True), "active")
 
     def test_container_requires_animal_box_overlap(self):
         animal = [0, 0, 100, 100]

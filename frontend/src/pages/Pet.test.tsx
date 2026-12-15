@@ -14,6 +14,7 @@ const pet = vi.fn()
 const avatar = vi.fn()
 const today = vi.fn()
 const decorate = vi.fn()
+const reset = vi.fn()
 
 const PET: Pet = {
   pet_id: 'p1',
@@ -63,7 +64,7 @@ vi.mock('../api/client', () => ({
     today: (...args: unknown[]) => today(...args),
     decorate: (...args: unknown[]) => decorate(...args),
     updatePet: vi.fn(),
-    reset: vi.fn(),
+    reset: (...args: unknown[]) => reset(...args),
     clearRecords: vi.fn(),
     hatchAvatar: vi.fn(),
   },
@@ -74,9 +75,11 @@ const { default: PetPage } = await import('./Pet')
 describe('宠物页的装扮扣费', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubGlobal('confirm', vi.fn(() => true))
     pet.mockResolvedValue(PET)
     avatar.mockResolvedValue(avatarState())
     today.mockResolvedValue({ privacy: { tagline: '', scope: '', disclaimer: '' }, pending_tasks: [], event_count: 0 })
+    reset.mockResolvedValue({ date: '2026-12-15' })
   })
 
   it('用后端返回的实际扣费提示，而不是本地标价', async () => {
@@ -110,5 +113,15 @@ describe('宠物页的装扮扣费', () => {
     await user.click(await screen.findByRole('button', { name: /围巾/ }))
 
     expect(await screen.findByText('积分不足，完成照护任务后可继续兑换')).toBeTruthy()
+  })
+
+  it('重置演示数据可以通过宠物页入口恢复已停用的视频来源', async () => {
+    const user = userEvent.setup()
+    render(<PetPage />)
+
+    await user.click(await screen.findByRole('button', { name: '重置演示数据' }))
+
+    expect(reset).toHaveBeenCalledOnce()
+    expect(await screen.findByText('演示数据已恢复到初始状态')).toBeTruthy()
   })
 })

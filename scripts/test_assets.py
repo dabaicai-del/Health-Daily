@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -80,6 +81,19 @@ class FetchSafety(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             fa.load_archive(manifest, None, None)
         self.assertIn("--base-url", str(caught.exception))
+
+    def test_manifest_rejects_parent_traversal_before_writing(self):
+        from unittest.mock import patch
+
+        manifest = {
+            "archive": {"name": "x.zip", "bytes": 1, "sha256": "0" * 64},
+            "files": [{"path": "../escape.pt", "sha256": "0" * 64}],
+        }
+        with patch.object(fa, "load_archive", return_value=b"not-a-real-archive"), \
+             patch.object(fa, "read_manifest", return_value=manifest), \
+             patch("sys.argv", ["fetch_assets.py", "--from", str(ROOT / "assets")]):
+            with self.assertRaisesRegex(SystemExit, "不安全"):
+                fa.main()
 
 
 if __name__ == "__main__":

@@ -283,7 +283,8 @@
 `hint` 用于人工指定模拟事件，便于无设备时演示。
 
 **进食降级门控**（`docs/cat-retrain.md` 试验 F）：端侧请求显式标记 `origin='edge'` 并传入
-置信度与容器检测结果。当 `hint='eating'` 且置信度低于 `PAWNEWS_CAT_VETO_THRESHOLD`
+置信度、猫检测与容器检测结果。当 `has_cat=false` 时返回 `4100 reason=no_animal`，不生成事件。
+当 `hint='eating'` 且置信度低于 `PAWNEWS_CAT_VETO_THRESHOLD`
 （默认 `0.7`）且 `has_container=false` 时，
 不生成事件，返回 `4100` 且 `data: {reason: 'no_container', downgraded_from: 'eating', downgraded_to: 'none'}`。
 端侧请求缺少来源、置信度或布尔检测结果时返回 `4001`；普通模拟调用继续走既有行为。

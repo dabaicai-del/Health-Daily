@@ -3,9 +3,16 @@
 `models/` 在 `.gitignore` 里 —— 权重不进版本库。复现所需的三个模型由
 [`assets/manifest.json`](../assets/manifest.json) 登记，用一条命令取回并校验 sha256：
 
-猫四分类实验模型 `behavior-cat4-cpu` 尚未纳入该复现包。它的标签口径与下方 PRS 跨域基线不同，
-且实验样本有限，不代表已开放的产品自动识别能力。端侧边车可从 `scripts/edge_runner.py` 运行，
-首次使用 COCO Faster R-CNN 权重时需要网络下载 torchvision 默认检测器权重。
+猫四分类实验模型 `behavior-cat4-cpu` 使用独立的实验资产 profile：
+
+```powershell
+python scripts/pack_assets.py --profile edge-experimental
+$env:PAWNEWS_ASSET_MANIFEST="$PWD/assets/edge-experimental/manifest.json"
+python scripts/fetch_assets.py --base-url <发布地址>
+```
+
+其标签口径与下方 PRS 跨域基线不同，样本有限，不代表产品自动识别能力。边车位于
+`scripts/edge_runner.py`。首次使用 COCO Faster R-CNN 权重时需要网络下载 torchvision 默认检测器权重。
 
 ```powershell
 python scripts/fetch_assets.py --base-url <发布地址>

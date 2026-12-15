@@ -77,7 +77,7 @@ class EdgeEventContract(unittest.TestCase):
     def test_edge_detection_preserves_source_confidence_and_ai_provenance(self):
         response = main.detect_event({
             "origin": "edge", "source": "video", "hint": "eating",
-            "confidence": 0.82, "has_container": True,
+            "confidence": 0.82, "has_cat": True, "has_container": True,
         })
         self.assertEqual(response["code"], 0)
         event = response["data"]
@@ -89,7 +89,7 @@ class EdgeEventContract(unittest.TestCase):
     def test_edge_low_confidence_without_container_returns_no_container(self):
         response = main.detect_event({
             "origin": "edge", "source": "video", "hint": "eating",
-            "confidence": 0.52, "has_container": False,
+            "confidence": 0.52, "has_cat": True, "has_container": False,
         })
         self.assertEqual(response["code"], 4100)
         self.assertEqual(response["data"]["reason"], "no_container")
@@ -97,6 +97,16 @@ class EdgeEventContract(unittest.TestCase):
     def test_edge_request_requires_complete_origin_metadata(self):
         response = main.detect_event({"origin": "edge", "source": "video", "hint": "eating"})
         self.assertEqual(response["code"], 4001)
+
+    def test_edge_without_detected_cat_is_rejected_without_creating_event(self):
+        before = len(main.STATE["events"])
+        response = main.detect_event({
+            "origin": "edge", "source": "video", "hint": "active",
+            "confidence": 0.95, "has_cat": False, "has_container": False,
+        })
+        self.assertEqual(response["code"], 4100)
+        self.assertEqual(response["data"]["reason"], "no_animal")
+        self.assertEqual(len(main.STATE["events"]), before)
 
 
 if __name__ == "__main__":

@@ -31,9 +31,9 @@ function clock(iso: string): string {
 
 /** 4100 的展示文案：降级（没检测到食盆）要说清为什么，而不是抛一句通用「证据不足」。 */
 function unreliableText(response: { reason: string; message: string }): string {
-  return response.reason === 'no_container'
-    ? '检测到没有食盆，已忽略这次进食判断。'
-    : response.message
+  if (response.reason === 'no_container') return '检测到没有食盆，已忽略这次进食判断。'
+  if (response.reason === 'no_animal') return '没有检测到猫，已忽略本次行为判断。'
+  return response.message
 }
 
 export default function Events() {

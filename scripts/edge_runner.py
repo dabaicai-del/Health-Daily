@@ -30,7 +30,7 @@ from evaluate_behaviors import build_model, resolve_ffmpeg  # noqa: E402
 
 PRODUCT_BEHAVIOR = {"active": "active", "eating": "eating"}
 BOWL_CLASSES = {"bowl", "cup"}
-ANIMAL_CLASSES = {"cat", "dog"}
+ANIMAL_CLASSES = {"cat"}
 MIN_ANIMAL_BOWL_IOU = 0.02
 
 
@@ -50,6 +50,11 @@ def intersection_over_union(left: list[float], right: list[float]) -> float:
 def event_behavior(model_behavior: str) -> str | None:
     """Return only labels that have a supported product behavior code."""
     return PRODUCT_BEHAVIOR.get(model_behavior)
+
+
+def product_behavior_if_cat_detected(model_behavior: str, has_cat: bool) -> str | None:
+    """Fail closed for automatic behavior events when the detector sees no cat."""
+    return event_behavior(model_behavior) if has_cat else None
 
 
 def should_submit(behavior: str | None, last_submitted: str | None) -> bool:
@@ -86,7 +91,7 @@ def load_models(model_path: Path, detector_min_score: float):
     detector = fasterrcnn_mobilenet_v3_large_320_fpn(weights=detector_weights).eval()
     category_names = detector_weights.meta["categories"]
 
-    def infer(frame_path: Path) -> tuple[str, float, bool]:
+    def infer(frame_path: Path) -> tuple[str, float, bool, bool]:
         with Image.open(frame_path) as source_image:
             image = source_image.convert("RGB")
             classifier_input = classifier_transform(image).unsqueeze(0)
@@ -117,7 +122,7 @@ def load_models(model_path: Path, detector_min_score: float):
             for animal_box in animal_boxes
             for bowl_box in bowl_boxes
         )
-        return behavior, confidence, container_near_animal
+        return behavior, confidence, bool(animal_boxes), container_near_animal
 
     return infer
 
@@ -217,8 +222,8 @@ def main() -> int:
     last_submitted: str | None = None
     processed = 0
     for frame_path in ffmpeg_frames(args.source, ffmpeg, args.fps):
-        behavior, confidence, has_container = infer(frame_path)
-        product_behavior = event_behavior(behavior)
+        behavior, confidence, has_cat, has_container = infer(frame_path)
+        product_behavior = product_behavior_if_cat_detected(behavior, has_cat)
         if behavior != last_behavior:
             last_submitted = None
         should_send = should_submit(product_behavior, last_submitted)
@@ -230,6 +235,7 @@ def main() -> int:
                 "source": source_kind,
                 "hint": product_behavior,
                 "confidence": confidence,
+                "has_cat": has_cat,
                 "has_container": has_container,
             }
             if token:
@@ -250,7 +256,7 @@ def main() -> int:
 
         print(
             f"帧 {processed + 1:05d} · {behavior} {confidence:.3f} · "
-            f"邻近容器={has_container} · {decision}"
+            f"检测到猫={has_cat} · 邻近容器={has_container} · {decision}"
         )
         last_behavior = behavior
         processed += 1

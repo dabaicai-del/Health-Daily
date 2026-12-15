@@ -8,7 +8,8 @@
  * - 不做后台同步：没有队列，断网时的操作直接失败（前端已有 toast 提示）。
  */
 
-const CACHE = 'pawnews-shell-v1'
+const CACHE_VERSION = 2
+const CACHE = `pawnews-shell-v${CACHE_VERSION}`
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/pwa-192.png', '/pwa-512.png']
 
 self.addEventListener('install', (event) => {

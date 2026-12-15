@@ -839,8 +839,15 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if edge_origin and (not isinstance(payload.get("confidence"), (int, float))
                         or not math.isfinite(float(payload["confidence"]))
                         or not 0 <= float(payload["confidence"]) <= 1
-                        or not isinstance(payload.get("has_container"), bool)):
-        return fail(4001, "端侧识别需要置信度与容器检测结果")
+                        or not isinstance(payload.get("has_container"), bool)
+                        or not isinstance(payload.get("has_cat"), bool)):
+        return fail(4001, "端侧识别需要置信度、猫检测与容器检测结果")
+    if edge_origin and not payload["has_cat"]:
+        return fail(4100, "没有检测到猫，已忽略本次行为判断", {
+            "reason": "no_animal",
+            "downgraded_from": behavior,
+            "downgraded_to": "none",
+        })
     if behavior not in BEHAVIOR_LABEL:
         return fail(4001, "行为参数不合法")
     if behavior == "unknown":

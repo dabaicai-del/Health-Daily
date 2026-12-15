@@ -54,6 +54,7 @@ cd frontend
 $env:VITE_API_BASE="http://<你的局域网IP>:8000/api/v1"    # 手机上的 127.0.0.1 是手机自己
 $env:VITE_USE_MOCK="false"
 npm run build
+Remove-Item Env:CAPACITOR_SERVER_URL -ErrorAction SilentlyContinue  # 使用随 APK 打包的前端
 npx cap sync android
 cd android
 $env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
@@ -62,10 +63,12 @@ $env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
 
 ## 装上之后要注意的三件事
 
-1. **后端必须监听局域网**：APK 里把 `VITE_API_BASE` 写死成 `http://172.16.63.163:8000/api/v1`，
-   但当前 uvicorn 绑的是 `127.0.0.1`，手机连不上。要么 `--host 0.0.0.0`，要么重新构建时
-   换成部署好的地址。**换地址必须重新 `npm run build` + `cap sync` + 重新打包**（地址是编进
-   JS 里的，不是运行时配置）。
+1. **后端必须监听局域网**：默认 APK 使用构建时的 `VITE_API_BASE`，仓库当前 Android 配置指向
+   `http://172.16.63.163:8000/api/v1`。换地址时重新 `npm run build` + `cap sync` + 打包。
+   如需在同一网络迭代前端，也可在 `cap sync` 前设置 `$env:CAPACITOR_SERVER_URL="http://<电脑局域网IP>:5173"`，
+   让 APK 运行时加载开发服务器；同时以 `--host 0.0.0.0` 启动 Vite，并设置
+   `$env:VITE_DEV_API_PROXY="http://127.0.0.1:8000"` 后运行 `npm run dev:api -- --host 0.0.0.0`，
+   使手机的 `/api` 请求经 Vite 代理到电脑后端。这是开发配置，不要用于正式发布。
 2. **允许明文 HTTP**：`AndroidManifest.xml` 里加了 `android:usesCleartextTraffic="true"`。
    正式发布应改成 HTTPS，并去掉这一行。
 3. **CORS 已放行套壳来源**：后端 `allow_origin_regex` 加了 `https://localhost` 与

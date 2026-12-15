@@ -85,3 +85,4 @@ jobs:
       # 预览绑定范围与 RTSP 凭据加密：纯逻辑，不需要 Electron 运行时
       - run: node desktop/test_media_host.mjs
       - run: node desktop/test_sources_protect.mjs
+      - run: node desktop/test_main_helpers.mjs

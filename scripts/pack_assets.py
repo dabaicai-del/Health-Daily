@@ -37,6 +37,7 @@ ASSET_DIRS = (
     "models/behavior-seq-gru",
     "models/behavior-seq-attn",
 )
+EXPERIMENTAL_DIRS = ("models/behavior-cat4-cpu",)
 
 
 def sha256_of(path: Path) -> str:
@@ -71,19 +72,27 @@ def report_unbundled_models() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="打包复现资产并生成清单")
+    parser.add_argument("--profile", choices=("reproduction", "edge-experimental"),
+                        default="reproduction", help="复现基线包或猫边车实验包")
     parser.add_argument("--version", default=date.today().isoformat())
     parser.add_argument("--out-dir", default="assets")
     args = parser.parse_args()
 
-    files = collect(ASSET_DIRS)
-    report_unbundled_models()
+    experimental = args.profile == "edge-experimental"
+    directories = EXPERIMENTAL_DIRS if experimental else ASSET_DIRS
+    files = collect(directories)
+    if not experimental:
+        report_unbundled_models()
     if not files:
         print("没有可打包的模型。先训练或先跑一遍 scripts/fetch_assets.py。")
         return 1
 
     out_dir = ROOT / args.out_dir
+    if experimental:
+        out_dir /= "edge-experimental"
     out_dir.mkdir(parents=True, exist_ok=True)
-    archive_name = f"pawnews-assets-{args.version}.zip"
+    prefix = "pawnews-edge-experimental" if experimental else "pawnews-assets"
+    archive_name = f"{prefix}-{args.version}.zip"
     archive_path = out_dir / archive_name
 
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as bundle:
@@ -92,7 +101,12 @@ def main() -> int:
 
     manifest = {
         "version": args.version,
-        "note": "只含复现 docs/results.md 所需的最小模型集；训练数据需按 docs/results.md 的复现清单自行获取。",
+        "profile": args.profile,
+        "note": (
+            "猫四分类实验权重，仅供 scripts/edge_runner.py 研究性验证，不代表产品跨域能力。"
+            if experimental else
+            "只含复现 docs/results.md 所需的最小模型集；训练数据需按 docs/results.md 的复现清单自行获取。"
+        ),
         "archive": {
             "name": archive_name,
             "bytes": archive_path.stat().st_size,
@@ -102,13 +116,16 @@ def main() -> int:
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    if experimental:
+        with_manifest = manifest_path.resolve()
+        print(f"实验清单：{with_manifest}")
+        print(f"$env:PAWNEWS_ASSET_MANIFEST='{with_manifest}'; python scripts/fetch_assets.py --base-url <发布地址>")
 
     total = sum(item["bytes"] for item in files) / 1024 / 1024
     print(f"清单：{manifest_path.relative_to(ROOT)}")
     print(f"压缩包：{archive_path.relative_to(ROOT)}（{archive_path.stat().st_size / 1024 / 1024:.1f} MB，"
           f"原始 {total:.1f} MB，{len(files)} 个文件）")
-    print("下一步：把压缩包上传到 Release，然后告诉别人")
-    print(f"  python scripts/fetch_assets.py --base-url <发布地址>")
+    print("下一步：把压缩包上传到 Release，然后按上面的地址取回")
     return 0
 
 

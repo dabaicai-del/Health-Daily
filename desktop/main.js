@@ -20,6 +20,7 @@ const { createMediaAuth } = require('./lib/media_auth')
 const { RtspPool } = require('./lib/ffmpeg')
 const { SourceRegistry } = require('./lib/sources')
 const { probeUrl } = require('./lib/probe')
+const { ok, fail, probeBackend: checkBackend } = require('./lib/main_helpers')
 
 const PROJECT_ROOT = path.resolve(__dirname, '..')
 
@@ -56,16 +57,6 @@ const MEDIA_HOST = MEDIA.host
 const MEDIA_AUTH = createMediaAuth()
 // 调试壳本身时用它指向 npm run dev，改前端仍享受热更新
 const DEV_URL = process.env.PAWNEWS_DEV_URL || ''
-
-const ok = (value) => ({ ok: true, value })
-const fail = (e) => ({
-  ok: false,
-  error: {
-    code: (e && e.code) || 'unknown',
-    message: (e && e.message) || String(e),
-    hint: (e && e.hint) || '',
-  },
-})
 
 let win = null
 let tray = null
@@ -112,17 +103,7 @@ function sourcesPath() {
 
 /** 探活：后端起来了返回 true，连不上就是 false，不抛。 */
 function probeBackend(base, timeoutMs = 1500) {
-  return new Promise((resolve) => {
-    const req = http.get(`${base}/api/v1/health`, { timeout: timeoutMs }, (res) => {
-      res.resume()
-      resolve(res.statusCode === 200)
-    })
-    req.on('timeout', () => {
-      req.destroy()
-      resolve(false)
-    })
-    req.on('error', () => resolve(false))
-  })
+  return checkBackend(http, base, timeoutMs)
 }
 
 /** 首启动把配置复制到 userData，用户之后可直接在这个文件里改 Key。

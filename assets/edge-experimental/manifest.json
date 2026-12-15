@@ -1,0 +1,27 @@
+{
+  "version": "2026-12-15",
+  "profile": "edge-experimental",
+  "note": "猫四分类实验权重，仅供 scripts/edge_runner.py 研究性验证，不代表产品跨域能力。",
+  "archive": {
+    "name": "pawnews-edge-experimental-2026-12-15.zip",
+    "bytes": 5722493,
+    "sha256": "df7d1c7dc5d11bdc772b98e9919f684edbf3f8964bbc262313b20344c1919bc0"
+  },
+  "files": [
+    {
+      "path": "models/behavior-cat4-cpu/model.pt",
+      "bytes": 6207971,
+      "sha256": "99577071ded6f16dcba73c04eacda43abbc73dcd839c82ddb6803ad591cf4af8"
+    },
+    {
+      "path": "models/behavior-cat4-cpu/test_metrics.json",
+      "bytes": 946,
+      "sha256": "4368c3ccabae3ecfa95ddea1967a24ebd7f3a4e536fcf70dda1783fdaa8ca4fc"
+    },
+    {
+      "path": "models/behavior-cat4-cpu/training.json",
+      "bytes": 1802,
+      "sha256": "5bedf2c9e0eb579b6cdd285faa152d0cf80b2218b3adad4e524d1b6573d230b5"
+    }
+  ]
+}

@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import tempfile
 import urllib.error
 import urllib.request
@@ -48,12 +49,13 @@ def file_sha256(path: Path) -> str:
 
 
 def read_manifest() -> dict:
-    if not MANIFEST.exists():
+    manifest_path = Path(os.environ.get("PAWNEWS_ASSET_MANIFEST", MANIFEST))
+    if not manifest_path.exists():
         raise SystemExit(
-            f"缺少 {MANIFEST.relative_to(ROOT)}。\n"
+            f"缺少资产清单 {manifest_path}。\n"
             "先在有模型的机器上跑 python scripts/pack_assets.py 生成清单，再提交 assets/manifest.json。"
         )
-    return json.loads(MANIFEST.read_text(encoding="utf-8"))
+    return json.loads(manifest_path.read_text(encoding="utf-8"))
 
 
 def load_archive(manifest: dict, base_url: str | None, local: Path | None) -> bytes:
@@ -90,7 +92,10 @@ def main() -> int:
     existing_ok = []
     missing = []
     for item in manifest["files"]:
-        target = ROOT / item["path"]
+        relative_path = Path(item["path"])
+        if relative_path.is_absolute() or ".." in relative_path.parts:
+            raise SystemExit(f"资产路径不安全：{item['path']}")
+        target = ROOT / relative_path
         if target.exists() and not args.force and file_sha256(target) == item["sha256"]:
             existing_ok.append(item["path"])
         else:
@@ -116,7 +121,10 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as temp:
             bundle.extractall(temp)
             for item in missing:
-                source = Path(temp) / item["path"]
+                relative_path = Path(item["path"])
+                if relative_path.is_absolute() or ".." in relative_path.parts:
+                    raise SystemExit(f"资产路径不安全：{item['path']}")
+                source = Path(temp) / relative_path
                 if not source.exists():
                     raise SystemExit(f"压缩包里缺少 {item['path']}，清单与包不一致。")
                 actual_file = file_sha256(source)
@@ -125,7 +133,7 @@ def main() -> int:
                         f"{item['path']} 的 sha256 不匹配，拒绝写入。\n"
                         f"  期望 {item['sha256']}\n  实际 {actual_file}"
                     )
-                target = ROOT / item["path"]
+                target = ROOT / relative_path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(source.read_bytes())
                 print(f"[写入] {item['path']}")

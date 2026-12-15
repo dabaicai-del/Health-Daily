@@ -35,6 +35,8 @@ runs/behavior/
 runs/avatar3d/
 # 复现资产：清单进版本库，压缩包传 Release
 assets/*.zip
+!assets/edge-experimental/
+!assets/edge-experimental/manifest.json
 venv/
 *.egg-info/
 .pytest_cache/
