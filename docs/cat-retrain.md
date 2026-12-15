@@ -263,7 +263,7 @@ AI 来源。门控阈值可由 `PAWNEWS_CAT_VETO_THRESHOLD` 配置，默认仍�
 返回当前门槛与规则说明。边车只把 `active/eating` 映射到现有产品行为码；`grooming/resting`
 只输出实验日志，不生成不受支持的产品事件。COCO 未检测到猫时，边车跳过提交。若端侧请求携带 `has_cat=false`，后端以 `4100 reason=no_animal` 拒绝生成行为事件，避免空场景被分类器强制判为 active/eating。
 
-边车仅支持猫。历史 PRS 狗样本的基准成绩见 [results.md](results.md)。三段公开视频的结果见本文末尾的端到端验收；自家猫、空场景和遮挡条件仍待复测。
+边车仅支持猫。历史 PRS 狗样本的基准成绩见 [results.md](results.md)。Pexels 舔毛/走动与 Coverr 碗边进食三段素材均已完成端到端验收，`has_cat` 门控下两条有效事件入库，舔毛未生成事件。此结果证明链路接通，自家猫、空场景和遮挡条件仍待复测。
 
 ```powershell
 python -m pip install -r backend/requirements-ml.txt
@@ -367,7 +367,7 @@ python scripts/eval_cat_clips.py --dir <素材目录> --max-frames 8
 舔毛片里"有 1 帧置信度 ≥ 0.7"不会真的建事件。
 
 **读结果时要知道的事**：
-- 阈值 0.7 是在公开素材上挑的；你的猫、你的机位下要重新看取舍——用 `--threshold` 扫，或设
-  `PAWNEWS_CAT_VETO_THRESHOLD` 让边车/服务端使用新值。
+- 阈值 0.7 是在公开素材上挑的；你的猫、你的机位下要重新看取舍。先用 `--threshold` 做离线扫描，
+  再用独立留出的片段复核；确定工作点后才设置 `PAWNEWS_CAT_VETO_THRESHOLD` 让边车/服务端使用新值。
 - `no_animal` 是"宁漏勿误"的门控：COCO 漏检猫（暗光/遮挡/侧脸）会连累真行为也被拒。
   看 `none` 与 `active` 两行的 `no_animal` 比例就知道误伤有多大。

@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -66,7 +67,7 @@ def simulate_submits(frames, threshold: float) -> int:
     submits = 0
     for behavior, confidence, has_cat, has_container in frames:
         product = product_behavior_if_cat_detected(behavior, has_cat)
-        if behavior != last_behavior:
+        if product != last_behavior:
             last_submitted = None
             rejected_without_container = False
         should_send = (product is not None and product != last_submitted) or (
@@ -81,8 +82,9 @@ def simulate_submits(frames, threshold: float) -> int:
         else:
             # 被门控/无猫挡住：记下"没容器被拒"，供后续出现容器时重试
             rejected_without_container = decision == "no_container"
-        last_submitted = behavior
-        last_behavior = behavior
+        if product is not None:
+            last_submitted = product
+            last_behavior = product
     return submits
 
 
@@ -95,8 +97,21 @@ def main() -> int:
     parser.add_argument("--threshold", type=float, default=behavior_veto.configured_threshold())
     args = parser.parse_args()
 
+    if not args.dir.is_dir():
+        parser.error(f"素材目录不存在：{args.dir}")
+    if not math.isfinite(args.fps) or args.fps <= 0:
+        parser.error("fps 必须是大于 0 的有限数")
+    if args.max_frames < 0:
+        parser.error("max-frames 不能小于 0")
+    if not math.isfinite(args.threshold) or not 0 <= args.threshold <= 1:
+        parser.error("threshold 必须在 0 到 1 之间")
+    if not args.model.is_file():
+        parser.error(f"猫模型文件不存在：{args.model}")
+
     infer = load_models(args.model, 0.35)
     ffmpeg = resolve_ffmpeg(None)
+    if not ffmpeg:
+        parser.error("找不到 ffmpeg，请安装桌面依赖或设置 PAWNEWS_FFMPEG")
 
     rows = []
     for label in LABELS:
