@@ -278,13 +278,15 @@
 
 `POST /events/detect`
 
-请求体：`{source?: SourceKind, hint?: BehaviorCode, confidence?: number, has_container?: boolean}`。
+请求体：普通模拟调用使用 `{hint?: BehaviorCode}`；实验性端侧调用需提供
+`{origin: 'edge', source: SourceKind, hint: BehaviorCode, confidence: number, has_container: boolean}`。
 `hint` 用于人工指定模拟事件，便于无设备时演示。
 
-**进食降级门控**（`docs/cat-retrain.md` 试验 F）：调用方可选传 `confidence` 与
-`has_container`。当 `hint='eating'` 且 `confidence < 0.7` 且 `has_container=false` 时，
+**进食降级门控**（`docs/cat-retrain.md` 试验 F）：端侧请求显式标记 `origin='edge'` 并传入
+置信度与容器检测结果。当 `hint='eating'` 且置信度低于 `PAWNEWS_CAT_VETO_THRESHOLD`
+（默认 `0.7`）且 `has_container=false` 时，
 不生成事件，返回 `4100` 且 `data: {reason: 'no_container', downgraded_from: 'eating', downgraded_to: 'none'}`。
-**不传这两个字段时保持旧行为**（没能力检测容器就不降级，比误降级安全）。
+端侧请求缺少来源、置信度或布尔检测结果时返回 `4001`；普通模拟调用继续走既有行为。
 `/ai/recognize` 同口径，认 `has_container`（置信度用模型返回值）。
 
 返回 `data: DetectedEvent`。证据不足时返回 `code: 4100`，`data: {reason: 'low_confidence', candidates: []}`。

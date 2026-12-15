@@ -18,6 +18,7 @@ from copy import deepcopy
 import asyncio
 from datetime import date as date_cls, datetime, timedelta, timezone
 import logging
+import math
 from pathlib import Path
 import os
 import time
@@ -824,10 +825,22 @@ def build_event(
 def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     """接收本机判定后的结构化事件，不接收画面。
 
-    hint 用于无设备时指定演示行为；证据不足返回 4100，不生成任务。
+    普通请求的 hint 用于演示行为。origin=edge 表示本机模型已完成推理，
+    必须携带来源、置信度与容器检测结果。证据不足返回 4100，不生成事件。
     """
     hint = payload.get("hint")
     behavior = _rule_behavior(hint)
+    edge_origin = payload.get("origin") == "edge"
+    source = payload.get("source")
+    if payload.get("origin") not in (None, "edge"):
+        return fail(4001, "事件来源参数不合法")
+    if edge_origin and (source not in SOURCE_VALUES or source == "simulated"):
+        return fail(4001, "端侧识别需要有效的真实画面来源")
+    if edge_origin and (not isinstance(payload.get("confidence"), (int, float))
+                        or not math.isfinite(float(payload["confidence"]))
+                        or not 0 <= float(payload["confidence"]) <= 1
+                        or not isinstance(payload.get("has_container"), bool)):
+        return fail(4001, "端侧识别需要置信度与容器检测结果")
     if behavior not in BEHAVIOR_LABEL:
         return fail(4001, "行为参数不合法")
     if behavior == "unknown":
@@ -840,25 +853,37 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if behavior == "eating" and isinstance(payload.get("confidence"), (int, float)) \
             and isinstance(payload.get("has_container"), bool):
         if behavior_veto.downgrade(
-            behavior, float(payload["confidence"]), has_container=payload["has_container"]
+            behavior, float(payload["confidence"]),
+            has_container=payload["has_container"],
+            threshold=behavior_veto.configured_threshold(),
         ) != behavior:
             STATE["event_counter"] += 1
             return fail(4100, "没有检测到食盆，进食判定已降级", {
                 "reason": "no_container",
                 "downgraded_from": behavior,
                 "downgraded_to": behavior_veto.DOWNGRADE_TO,
+                "threshold": behavior_veto.configured_threshold(),
             })
 
     # 同一行为刚刚记录过、且主人还没复核：合并成一条，不重复建单。
     # 连续帧判定本来就会反复报同一个行为，不合并的话用户会收到一串一模一样的提醒。
-    previous = next(
-        (e for e in STATE["events"] if e["behavior_code"] == behavior and not e.get("reviewed")),
-        None,
-    )
+    event_source = source if edge_origin else STATE["active_source"]
+    previous = next((
+        e for e in STATE["events"]
+        if e["behavior_code"] == behavior
+        and e.get("source") == event_source
+        and bool(e.get("ai_generated")) == edge_origin
+        and not e.get("reviewed")
+    ), None)
     if previous is not None and episode_service.should_merge(previous.get("detected_at")):
         return ok({**previous, "reused": True}, episode_service.merge_reason(behavior))
 
-    return ok(build_event(behavior))
+    return ok(build_event(
+        behavior,
+        confidence=float(payload["confidence"]) if edge_origin else None,
+        ai_generated=edge_origin,
+        source=source if edge_origin else None,
+    ))
 
 
 # ---------------------------------------------------------------- 大模型能力（统一网关）
@@ -866,7 +891,9 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
 @app.get(API + "/ai/status")
 def ai_status() -> dict[str, Any]:
     """当前 AI 服务状态：真实模型 or 规则降级（不泄露 Key）。"""
-    return ok(ai.provider_status())
+    status = ai.provider_status()
+    status["behavior_veto"] = behavior_veto.describe()
+    return ok(status)
 
 
 @app.post(API + "/ai/recognize")
@@ -939,8 +966,11 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
 
     # 与 /events/detect 同一条门控：VLM 判成进食、但调用方说画面里没有容器且置信度不足 → 不打扰。
     if behavior == "eating" and isinstance(payload.get("has_container"), bool):
-        if behavior_veto.downgrade(behavior, float(confidence),
-                                   has_container=payload["has_container"]) != behavior:
+        if behavior_veto.downgrade(
+            behavior, float(confidence),
+            has_container=payload["has_container"],
+            threshold=behavior_veto.configured_threshold(),
+        ) != behavior:
             if persist:
                 STATE["event_counter"] += 1
             return fail(4100, "没有检测到食盆，进食判定已降级", {

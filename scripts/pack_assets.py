@@ -64,10 +64,9 @@ def collect(dirs) -> list[dict]:
 
 
 def report_unbundled_models() -> None:
-    """提醒实验模型目录存在，但不把它们混入 headline 复现资产。"""
-    cat_model = ROOT / "models" / "behavior-cat4-cpu"
-    if cat_model.is_dir():
-        print("[提示] models/behavior-cat4-cpu 未纳入复现包；见 models/README.md 的实验模型说明")
+    """提醒端侧实验模型未打包，避免误以为该复现包可部署边车。"""
+    if (ROOT / "models" / "behavior-cat4-cpu").is_dir():
+        print("[提示] 实验猫模型 behavior-cat4-cpu 未纳入复现包；边车部署需单独分发")
 
 
 def main() -> int:

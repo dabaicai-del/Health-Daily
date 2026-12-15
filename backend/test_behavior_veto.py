@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import sys
 import unittest
+from copy import deepcopy
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from app import behavior_veto  # noqa: E402
+from app import behavior_veto, main  # noqa: E402
 
 
 class Downgrade(unittest.TestCase):
@@ -56,6 +58,45 @@ class Describe(unittest.TestCase):
         self.assertIn("0.7", text)
         self.assertIn("试验 F", text)
         self.assertIn("has_container=True", text)
+
+    def test_environment_threshold_is_validated_and_reported(self):
+        for raw, expected in (("0.8", 0.8), ("nan", 0.7), ("1.2", 0.7), ("bad", 0.7)):
+            with patch.dict("os.environ", {behavior_veto.THRESHOLD_ENV: raw}):
+                self.assertEqual(behavior_veto.configured_threshold(), expected)
+                self.assertEqual(behavior_veto.describe()["threshold"], expected)
+
+
+class EdgeEventContract(unittest.TestCase):
+    def setUp(self):
+        self.original = deepcopy(main.STATE)
+
+    def tearDown(self):
+        main.STATE.clear()
+        main.STATE.update(self.original)
+
+    def test_edge_detection_preserves_source_confidence_and_ai_provenance(self):
+        response = main.detect_event({
+            "origin": "edge", "source": "video", "hint": "eating",
+            "confidence": 0.82, "has_container": True,
+        })
+        self.assertEqual(response["code"], 0)
+        event = response["data"]
+        self.assertEqual(event["source"], "video")
+        self.assertEqual(event["confidence"], 0.82)
+        self.assertTrue(event["ai_generated"])
+        self.assertFalse(event["simulated"])
+
+    def test_edge_low_confidence_without_container_returns_no_container(self):
+        response = main.detect_event({
+            "origin": "edge", "source": "video", "hint": "eating",
+            "confidence": 0.52, "has_container": False,
+        })
+        self.assertEqual(response["code"], 4100)
+        self.assertEqual(response["data"]["reason"], "no_container")
+
+    def test_edge_request_requires_complete_origin_metadata(self):
+        response = main.detect_event({"origin": "edge", "source": "video", "hint": "eating"})
+        self.assertEqual(response["code"], 4001)
 
 
 if __name__ == "__main__":

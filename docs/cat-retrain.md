@@ -252,11 +252,25 @@
 
 **已落成代码**：`backend/app/behavior_veto.py` 的 `downgrade()`（纯函数，7 项单测，已进 CI）。
 它只做判定，容器检测由调用方提供——backend 是 stdlib-only，不把 torch 拖进去；
-没有检测能力时传 `has_container=True`（不降级），保持旧行为。
-**后端门控已接入，端侧供数闭环未完成**：`/events/detect` 与 `/ai/recognize` 接受可选
-`confidence` / `has_container`，命中门控返回 `4100 reason=no_container`；不传字段时行为不变。
-后端组合已验证，但当前桌面壳没有 PyTorch 推理运行时，离线回放也不负责产品实时事件上报，
-因此不能据此说产品识别链路已自动提供这两个值。
+没有检测能力时沿用旧客户端行为，不传门控字段就不降级。新端侧调用方必须明确上报
+`has_container`；门槛可由 `PAWNEWS_CAT_VETO_THRESHOLD` 配置，默认仍为 0.7，
+`GET /ai/status` 会返回当前门槛与规则说明。
+**后端门控与实验边车已实现，产品闭环仍待视频验收**：`scripts/edge_runner.py` 可读取视频文件或
+RTSP 流，在本机运行猫分类器与 COCO 检测器，默认 dry-run。加 `--post` 后会用 `origin=edge`
+调用 `/events/detect`，携带来源、置信度和容器检测结果。后端要求这些字段完整，并将事件标记为
+AI 来源。门控阈值可由 `PAWNEWS_CAT_VETO_THRESHOLD` 配置，默认仍为 0.7，`GET /ai/status`
+返回当前门槛与规则说明。边车只把 `active/eating` 映射到现有产品行为码；`grooming/resting`
+只输出实验日志，不生成不受支持的产品事件。
+
+边车验收命令见下方：先 dry-run 检查分类与容器检测，再显式加 `--post` 才写入事件。当前仓库未包含
+外部 Pexels 猫视频，COCO 检测器权重首次运行可能需联网下载；舔毛 `no_container` 与真实进食
+正常入库这两项仍需在可用样本上现场验证，不能仅凭边车实现宣称效果成立。
+
+```powershell
+python -m pip install -r backend/requirements-ml.txt
+python scripts/edge_runner.py --source <本地视频或 RTSP 地址> --max-frames 20
+python scripts/edge_runner.py --source <本地视频或 RTSP 地址> --post
+```
 
 ### 这个数的可信度边界（必须一起看）
 

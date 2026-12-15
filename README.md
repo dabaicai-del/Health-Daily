@@ -280,6 +280,7 @@ cd frontend && npm run fonts
 - `code: 4100` 表示事件不可信、不生成任务，界面展示「证据不足」与手动选任务入口，不弹错误。
 - 认证统一 `Authorization: Bearer {token}`，演示令牌由 `POST /auth/demo-login` 获取。
 - 画面来源仅 `dji` / `video` / `simulated` 三种，共用 `POST /events/detect`；常规事件接口不接收视频流与原始帧。
+- 实验性 Python 边车 `scripts/edge_runner.py` 可本机推理视频/RTSP；默认 dry-run，显式 `--post` 才提交事件。猫模型与跨域限制见 `docs/cat-retrain.md`。
 - `bucket` 由后端下发（`normal` / `watch` / `alert`），前端不自行换算；仅 `alert` 档触发推送，且须主人主动开启。
 - 照护动作来自固定动作库，返回库中不存在的 `action_id` 一律丢弃。
 - 字段契约以 [`docs/api.md`](docs/api.md) 为准，字段改动先改文档再改代码。

@@ -4,7 +4,8 @@
 [`assets/manifest.json`](../assets/manifest.json) 登记，用一条命令取回并校验 sha256：
 
 猫四分类实验模型 `behavior-cat4-cpu` 尚未纳入该复现包。它的标签口径与下方 PRS 跨域基线不同，
-且实验样本有限，不代表已开放的产品自动识别能力。
+且实验样本有限，不代表已开放的产品自动识别能力。端侧边车可从 `scripts/edge_runner.py` 运行，
+首次使用 COCO Faster R-CNN 权重时需要网络下载 torchvision 默认检测器权重。
 
 ```powershell
 python scripts/fetch_assets.py --base-url <发布地址>
@@ -21,6 +22,7 @@ python scripts/fetch_assets.py --from ./release-assets
 | `behavior-prs3-native` | 三分类单帧基线（mobilenet_v3_small @224，原生分辨率 5/12 帧） | [results.md](../docs/results.md) 2.1 单帧/投票、2.2 阈值扫描、2.4 episode、2.6 误报与校准 | ✅ |
 | `behavior-seq-gru` | 帧级主干冻结 + GRU 时序头 | 2.1 的「GRU 时序头 0.674」 | ✅ |
 | `behavior-seq-attn` | 帧级主干冻结 + 注意力池化头 | 2.1 的「注意力池化 0.692」 | ✅ |
+| `behavior-cat4-cpu` | 猫四分类实验模型（active / eating / grooming / resting） | `docs/cat-retrain.md` 小样本实验；供边车探索 | ❌ |
 | `behavior-prs3-final` | 早期 5 帧投票基线 | `behavior-baseline-2026-12-10.md` 里的 0.667；已被 native 取代 | ❌ |
 | `behavior-prs3-crop` / `-crop-m06` / `-crop-m12` | 主体裁剪对照实验 | `behavior-resolution-and-crop-2026-12-10.md` | ❌ |
 | `behavior-prs3-large320` | 更大主干 @320 | 实验 D：数据不够时大模型过拟合 | ❌ |

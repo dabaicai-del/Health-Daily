@@ -22,8 +22,24 @@
 
 from __future__ import annotations
 
+import math
+import os
+
 #: 低于这个置信度才允许降级；0.7 是从 744 帧扫出来的工作点，不是普适常数
 DOWNGRADE_BELOW = 0.7
+THRESHOLD_ENV = "PAWNEWS_CAT_VETO_THRESHOLD"
+
+
+def configured_threshold() -> float:
+    """读可选工作点配置；非法值安全回退到实验默认值。"""
+    raw = os.getenv(THRESHOLD_ENV, "").strip()
+    if not raw:
+        return DOWNGRADE_BELOW
+    try:
+        value = float(raw)
+    except ValueError:
+        return DOWNGRADE_BELOW
+    return value if math.isfinite(value) and 0 <= value <= 1 else DOWNGRADE_BELOW
 
 #: 只有这一类预测会被降级
 WATCHED = "eating"
@@ -37,7 +53,7 @@ def downgrade(
     confidence: float,
     *,
     has_container: bool,
-    threshold: float = DOWNGRADE_BELOW,
+    threshold: float | None = None,
 ) -> str:
     """返回应当采用的类别。不满足条件时原样返回。
 
@@ -48,16 +64,18 @@ def downgrade(
         return behavior
     if has_container:
         return behavior
-    if float(confidence) >= threshold:
+    working_threshold = configured_threshold() if threshold is None else threshold
+    if float(confidence) >= working_threshold:
         return behavior
     return DOWNGRADE_TO
 
 
-def describe(threshold: float = DOWNGRADE_BELOW) -> dict[str, object]:
+def describe(threshold: float | None = None) -> dict[str, object]:
     """给接口/日志用的口径说明，避免"为什么我的 eating 没了"变成玄学。"""
+    working_threshold = configured_threshold() if threshold is None else threshold
     return {
-        "rule": f"{WATCHED} 且无容器 且置信度 < {threshold} → {DOWNGRADE_TO}",
-        "threshold": threshold,
+        "rule": f"{WATCHED} 且无容器 且置信度 < {working_threshold} → {DOWNGRADE_TO}",
+        "threshold": working_threshold,
         "source": "docs/cat-retrain.md 试验 F（744 帧阈值扫描）",
         "cost": "留出片段舔毛误判 −85%；62 段真进食保留 88%（成本估计偏乐观）",
         "fallback": "没有容器检测能力时传 has_container=True，不降级",

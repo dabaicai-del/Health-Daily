@@ -43,6 +43,8 @@ jobs:
           python scripts/test_assets.py
           # 负例契约：静息片段不能产出事件
           python scripts/test_episodes_pipeline.py
+          # 端侧边车的行为映射、事件去重策略与容器框关联
+          python scripts/test_edge_runner.py
           # 能力契约：后端能力表与前端按钮清单必须是同一份
           python scripts/check_capabilities.py
 
