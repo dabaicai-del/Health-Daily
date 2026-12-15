@@ -306,8 +306,24 @@ python scripts/edge_runner.py --source <本地视频或 RTSP 地址> --post
 4. 要把 2 变成可交付的能力，缺的是**更多带容器差异的进食样本**（碗/盘子/地面/手喂）
    和**更多舔毛片段**——不是算法。
 
+## 端到端验收（2026-12-15，真实猫视频 + 边车 + 真后端）
 
+前置：演示账号的 `video` 来源需处于启用状态；若曾停用，只能 `POST /demo/reset` 复位
+（产品没有单独的恢复入口，提示文案已同步为「请先重置演示数据后再使用」）。
 
+```powershell
+$env:PYTHONIOENCODING = "utf-8"
+python scripts/edge_runner.py --source <视频.mp4> --post --max-frames 6
+```
 
+| 场景 | 视频来源 | 模型与容器检测 | 后端响应 | 结果 |
+|---|---|---|---|---|
+| **舔毛** | Pexels 855282 | eating 0.61–0.73，**无容器** | `4100 no_container` | **未生成事件** ✅ |
+| **走动** | Pexels 5991137 | active 0.79–0.90 | `0` | `ev_5002`（source=video, ai_generated=true） |
+| **进食（有碗）** | Coverr `coverr-a-cat-eats-food-from-the-bowl-695` | eating 0.93–0.97，**有容器** | `0` | `ev_5003`（source=video, ai_generated=true, confidence 0.944） |
 
+验收后 `/events/today` 恰好 2 条（active + eating），舔毛那条**没有**被记成进食。
+三条分支（拒绝 / 活动入库 / 进食入库）都走的是边车真实推理 + 真实 HTTP，不是 mock。
 
+边界：3 段素材、每段 6–8 帧；只能证明链路与门控接通，不代表跨域泛化；
+真机安装与真实摄像头仍未做。
