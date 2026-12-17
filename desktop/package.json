@@ -7,6 +7,7 @@
   "scripts": {
     "build:web": "npm --prefix ../frontend run build -- --mode api",
     "build:backend": "python ../backend/build_exe.py",
+    "prestart": "npm run build:web",
     "start": "electron .",
     "dev": "electron .",
     "verify": "node --check main.js && node --check preload.js && node --check lib/server.js && node --check lib/ffmpeg.js && node --check lib/sources.js && node --check lib/media_auth.js && node --check lib/media_host.js && node test_main_helpers.mjs",

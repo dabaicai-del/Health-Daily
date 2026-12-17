@@ -6,16 +6,19 @@
 
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const { createAppServer } = require('./lib/server.js')
 const { createMediaAuth } = require('./lib/media_auth.js')
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const DIST = path.join(here, '..', 'frontend', 'dist')
+// CI 的桌面壳任务不构建前端；这里自建一个最小产物目录，
+// 让“静态资源不受预览鉴权影响”只依赖当前测试，而不是碰巧有 dist。
+const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'pawnews-preview-auth-'))
+fs.writeFileSync(path.join(DIST, 'index.html'), '<!doctype html><title>preview auth</title>')
 
 function get(port, pathname) {
   return new Promise((resolve, reject) => {
@@ -84,6 +87,7 @@ try {
   })
 } finally {
   await appServer.close()
+  fs.rmSync(DIST, { recursive: true, force: true })
 }
 
 console.log(results.join('\n'))

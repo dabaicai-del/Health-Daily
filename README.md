@@ -75,9 +75,11 @@ Vite 已配置代理，`/api` 转发至 `127.0.0.1:8000`，无需处理跨域。
 `desktop/` 是 Electron 壳，**不改 `frontend/` 任何代码**。它做三件浏览器做不到的事：起本地服务加载构建产物、自动拉起后端、用 ffmpeg 抽 RTSP 帧。
 
 ```bash
-cd desktop
-npm install
-npm start        # 打开桌面窗口 → 拉起后端 → ffmpeg 就绪
+# 首次使用：前端、后端和桌面壳的依赖都要装
+cd frontend && npm install
+cd ../backend && python -m pip install -r requirements.txt
+cd ../desktop && npm install
+npm start        # 自动构建前端 → 打开桌面窗口 → 拉起后端 → ffmpeg 就绪
 npm run dist     # 打成单文件 exe（后端一并打包，目标机器不用装 Python）
 ```
 

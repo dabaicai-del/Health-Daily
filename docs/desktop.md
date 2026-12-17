@@ -25,11 +25,12 @@ desktop/
 
 学妹**永远只用第一条**。加壳对她们零影响，拉代码也不用装 Electron。
 
-首次使用需装依赖：
+首次使用需装依赖（桌面壳会在 `npm start` 前自动构建前端，所以前端依赖也要先装好）：
 
 ```bash
-cd desktop
-npm install
+cd frontend && npm install
+cd ../backend && python -m pip install -r requirements.txt
+cd ../desktop && npm install
 ```
 
 ## 二、为什么不用 `loadFile(dist/index.html)`
