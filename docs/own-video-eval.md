@@ -59,7 +59,7 @@ python scripts/fetch_assets.py --from <放压缩包的目录>
 
 ## 3. 录视频并分目录
 
-录 **15–25 段**视频，每段 **5–15 秒**，放在仓库外一个目录中，子目录名就是人工标签：
+先用 **10–15 段**视频跑通第一轮（每类 2–3 段），每段 **5–15 秒**；第一轮跑顺后可以扩到 15–25 段（每类 3–5 段）。放在仓库外一个目录中，子目录名就是人工标签：
 
 ```text
 <素材目录>/
@@ -70,7 +70,7 @@ python scripts/fetch_assets.py --from <放压缩包的目录>
   none/       画面里没有猫（空镜、只有人）
 ```
 
-每类先放 3–5 段，尽量覆盖不同机位、光照和距离。至少包含：
+每类先放 2–3 段，尽量覆盖不同机位、光照和距离。至少包含：
 
 - 一段「舔毛但没有碗」；
 - 一段「碗边进食」；
@@ -94,6 +94,16 @@ python scripts/eval_cat_clips.py --dir <素材目录> --max-frames 8
 - 低置信度真实进食是否被 `no_container` 拦掉；
 - `none` 和空场景是否产生 `post`。
 
+同一批片段可以用不同的阈值各跑一次，比较门控取舍。例如：
+
+```powershell
+python scripts/eval_cat_clips.py --dir <素材目录> --max-frames 8 --threshold 0.6
+python scripts/eval_cat_clips.py --dir <素材目录> --max-frames 8 --threshold 0.7
+python scripts/eval_cat_clips.py --dir <素材目录> --max-frames 8 --threshold 0.8
+```
+
+记录每个阈值下 `post`、`no_container`、`no_animal`、`experimental` 和“会建事件”的变化；这是为了看误报与漏报的取舍，不是挑一个最好看的数字。
+
 想先看单个视频或 RTSP 流时：
 
 ```powershell
@@ -106,11 +116,12 @@ python scripts/edge_runner.py --source <视频路径或 RTSP 地址> --max-frame
 
 请把以下内容发给维护者：
 
-- 使用的仓库提交号、模型包版本、是否人工复核；
+- 使用的仓库提交号、模型包版本、Python/torch/ffmpeg 版本、是否人工复核；
 - 五类各多少段，猫的品种/毛色、机位、光照、距离等条件；
 - `eval_cat_clips.py` 的完整输出，或每个片段的实际标签与模型判定/决策；
 - 典型误判片段名和对应帧数；
-- 空场景是否触发事件，以及 `no_animal` 或 `no_container` 的分布。
+- 空场景是否触发事件，以及 `no_animal` 或 `no_container` 的分布；
+- 如果做了阈值扫描，附每个阈值下的完整输出和对比表。
 
 不要回传原始视频，除非明确约定并确认隐私边界。第一轮样本量小，只能说明“这批视频上的表现和主要错误模式”，不能直接外推到所有猫和家庭。
 
