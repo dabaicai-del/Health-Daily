@@ -104,6 +104,8 @@ const BEHAVIOR_TO_ACTIONS: Record<BehaviorCode, string[]> = {
   drinking: ['care_water_refresh'],
   eating: ['care_feed'],
   active: ['care_play'],
+  grooming: [],
+  resting: [],
   low_activity: ['care_play', 'care_observe'],
   scratching: ['care_groom', 'care_observe'],
   near_hazard: ['care_window_check'],
@@ -115,6 +117,8 @@ const BEHAVIOR_REASON: Record<BehaviorCode, string> = {
   drinking: '在水碗区域停留 12 秒，头部接近碗口',
   eating: '在食盆区域停留超过 15 秒',
   active: '连续运动强度高于个人基线',
+  grooming: '实验模型观察到舔毛样动作，尚未验证为照护事件',
+  resting: '实验模型观察到休息样姿态，尚未验证为照护事件',
   low_activity: '连续 6 小时位移低于个人基线',
   scratching: '同一部位短时重复动作达到阈值',
   near_hazard: '越过阳台或窗台的虚拟警戒线',
@@ -319,47 +323,21 @@ export const mockApi = {
       ark: false,
       qwen: false,
       degraded: true,
-      capabilities: ['vision_recognize', 'care_advice'],
-      notice: '本地演示模式：行为识别与照护文案走固定规则；接入后端并配置 Key 后由大模型生成。',
+      vision: false,
+      vision_kind: 'none',
+      supported_behaviors: [],
+      disabled_behaviors: ['drinking', 'eating', 'active', 'low_activity', 'scratching', 'near_hazard', 'vomiting'],
+      abstain_behaviors: ['unknown'],
+      capabilities: ['care_advice'],
+      notice: '本地演示模式没有视觉识别能力；演示规则不会分析上传画面。',
+      recognition_notice: '当前没有视觉识别模型；规则演示不会分析上传画面。',
     })
   },
 
-  aiRecognize(frame: string | null, _species: 'cat' | 'dog', hint?: BehaviorCode): Promise<AiRecognizeResult> {
-    // 本地演示没有视觉模型：按固定规则给出演示判定，返回结构与真后端一致
-    const sequence: BehaviorCode[] = ['drinking', 'low_activity', 'near_hazard', 'eating']
-    const behavior = hint ?? sequence[store.eventCounter % sequence.length]
-    store.eventCounter += 1
-    if (behavior === 'unknown') {
-      throw new MockApiError(4100, '证据不足，未生成照护任务', { reason: 'low_confidence', candidates: [] })
-    }
-    const bucket: DetectedEvent['bucket'] =
-      behavior === 'near_hazard' || behavior === 'vomiting' ? 'alert' : 'watch'
-    const event: DetectedEvent = {
-      event_id: `ev_${store.eventCounter}`,
-      behavior_code: behavior,
-      original_behavior_code: behavior,
-      confidence: bucket === 'alert' ? 0.78 : 0.86,
-      bucket,
-      reason: `${BEHAVIOR_LABEL[behavior]}：${BEHAVIOR_REASON[behavior]}`,
-      evidence_ref: `frame_${store.eventCounter}`,
-      source: store.activeSource,
-      simulated: true,
-      ai_generated: false,
-      detected_at: new Date().toISOString(),
-      suggested_action_ids: BEHAVIOR_TO_ACTIONS[behavior],
-      reviewed: false,
-      corrected_behavior: null,
-      reviewed_at: null,
-    }
-    store.events.unshift(event)
-    return delay({
-      event,
-      degraded: true,
-      provider: 'demo',
-      notice: frame
-        ? '本地演示模式：已接收本机抓帧，但按固定规则给出演示判定；配置 Key 后由 VLM 读画面判定。'
-        : '本地演示模式：未提供抓帧，按固定规则给出演示判定。',
-    }, 500)
+  aiRecognize(_frame: string | null, _species: 'cat' | 'dog', _hint?: BehaviorCode): Promise<AiRecognizeResult> {
+    throw new MockApiError(4101, '当前演示模式没有视觉识别能力。请使用下方手动演示入口，或连接真实视觉模型。', {
+      reason: 'vision_unavailable',
+    })
   },
 
   careAdvice(): Promise<CareAdvice> {

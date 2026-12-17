@@ -2,7 +2,7 @@ import { BEHAVIOR_LABEL, BEHAVIOR_OPTIONS, isManualOnly } from '../behaviors'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, usingMock } from '../api/client'
-import type { BehaviorCode, BehaviorEpisode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
+import type { AiStatus, BehaviorCode, BehaviorEpisode, CareAction, DetectedEvent, MediaSourcesData, SourceKind } from '../api/types'
 import { Toast } from '../components/Common'
 import { EmptyState } from '../components/EmptyArt'
 import { ContinuousObservation } from '../components/ContinuousObservation'
@@ -53,6 +53,7 @@ export default function Events() {
   const [aiSource, setAiSource] = useState<SourceKind>('video')
   const [aiBusy, setAiBusy] = useState(false)
   const [species, setSpecies] = useState<'cat' | 'dog'>('cat')
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [confirmedTask, setConfirmedTask] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
@@ -79,6 +80,7 @@ export default function Events() {
     loadSources()
     api.careActions().then((r) => setActions(r.items)).catch(() => undefined)
     api.pet().then((p) => setSpecies(p.species)).catch(() => undefined)
+    api.aiStatus().then(setAiStatus).catch(() => setAiStatus(null))
     loadHistory()
     // 行为片段：只读展示。读失败按"没有片段"处理并说明，不让整页报错。
     api.episodes()
@@ -360,7 +362,7 @@ export default function Events() {
           </div>
           {/* 演示入口收进折叠区：这条页面的主线是看真实画面，不是造事件 */}
           <details className="demo-block">
-            <summary>无可用设备时，可生成演示事件</summary>
+            <summary>手动记录或演示流程</summary>
             <div className="hint">仅用于无设备演示，不读取真实画面。标「仅演示」的行为系统不会自动判定。</div>
             <div className="chips" style={{ marginTop: 8 }}>
               {BEHAVIOR_OPTIONS.map((b) => (
@@ -386,7 +388,7 @@ export default function Events() {
       <section className="section">
         <h2 className="section-title">行为片段</h2>
         <p className="hint" style={{ margin: '0 0 8px' }}>
-          把逐帧判定按时间拼成「一段」，规则见 docs/behavior-episode.md。这里只展示，不参与判定。
+          把短时间内连续的观察整理成一段，方便回看当天宠物的活动变化。
         </p>
         {episodes === null && <div className="empty">正在读取…</div>}
         {episodes !== null && episodes.length === 0 && (
@@ -412,8 +414,13 @@ export default function Events() {
       <section className="section">
         <h2 className="section-title">画面识别</h2>
         <div className="card">
+          <div className="hint" role="note" style={{ marginBottom: 10 }}>
+            {aiStatus?.recognition_notice ?? (aiStatus?.vision
+              ? `当前视觉通道：${aiStatus.vision_kind === 'local_baseline' ? '本机粗分类' : '视觉模型'}。已验证范围有限，休息、舔毛等未覆盖行为可能被误判。`
+              : '当前没有可用的视觉识别通道。演示规则不会分析真实画面。')}
+          </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            抓取一帧画面，或选择本机图片／视频。
+            抓取一帧画面，或选择本机图片／短视频。识别结果会先供你核对，确认前不会生成照护任务。
           </div>
           <div className="ai-frame-row" aria-label="单帧识别步骤">
             <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || observing}>

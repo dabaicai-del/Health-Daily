@@ -14,6 +14,73 @@ from app import behavior_veto, main  # noqa: E402
 
 
 class Downgrade(unittest.TestCase):
+    def test_edge_origin_cannot_create_unsupported_behavior_events(self):
+        original = deepcopy(main.STATE)
+        try:
+            for behavior in ("grooming", "resting"):
+                response = main.detect_event({
+                    "origin": "edge", "source": "video", "hint": behavior,
+                    "confidence": 0.99, "has_cat": True, "has_container": True,
+                })
+                self.assertEqual(response["code"], 4100)
+                self.assertEqual(response["data"]["reason"], "behavior_not_supported")
+            for behavior in ("vomiting", "drinking"):
+                response = main.detect_event({
+                    "origin": "edge", "source": "video", "hint": behavior,
+                    "confidence": 0.99, "has_cat": True, "has_container": True,
+                    "experimental": True,
+                })
+                self.assertEqual(response["code"], 4100)
+                self.assertEqual(response["data"]["reason"], "behavior_not_supported")
+            self.assertEqual(main.STATE["events"], original["events"])
+        finally:
+            main.STATE.clear()
+            main.STATE.update(original)
+
+    def test_manual_demo_can_still_walk_through_experimental_behavior(self):
+        original = deepcopy(main.STATE)
+        try:
+            response = main.detect_event({"hint": "active"})
+            self.assertEqual(response["code"], 0)
+            self.assertEqual(response["data"]["behavior_code"], "active")
+        finally:
+            main.STATE.clear()
+            main.STATE.update(original)
+
+    def test_experimental_edge_result_is_acknowledged_without_formal_event(self):
+        original = deepcopy(main.STATE)
+        try:
+            for behavior in ("grooming", "resting"):
+                response = main.detect_event({
+                    "origin": "edge", "source": "video", "hint": behavior,
+                    "confidence": 0.8, "has_cat": True, "has_container": False,
+                    "experimental": True,
+                })
+                self.assertEqual(response["code"], 0)
+                self.assertTrue(response["data"]["experimental"])
+                self.assertFalse(response["data"]["accepted"])
+                self.assertFalse(response["data"]["recorded"])
+                self.assertIn("未写入", response["message"])
+            self.assertEqual(main.STATE["events"], original["events"])
+            self.assertEqual(main.STATE.get("observations"), original.get("observations"))
+        finally:
+            main.STATE.clear()
+            main.STATE.update(original)
+
+    def test_low_confidence_edge_active_is_rejected_without_event(self):
+        original = deepcopy(main.STATE)
+        try:
+            response = main.detect_event({
+                "origin": "edge", "source": "video", "hint": "active",
+                "confidence": 0.2, "has_cat": True, "has_container": False,
+            })
+            self.assertEqual(response["code"], 4100)
+            self.assertEqual(response["data"]["reason"], "low_confidence")
+            self.assertEqual(main.STATE["events"], original["events"])
+        finally:
+            main.STATE.clear()
+            main.STATE.update(original)
+
     def test_low_confidence_eating_without_container_is_downgraded(self):
         self.assertEqual(
             behavior_veto.downgrade("eating", 0.52, has_container=False),

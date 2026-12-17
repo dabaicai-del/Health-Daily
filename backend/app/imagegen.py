@@ -54,7 +54,7 @@ SCRIPTS_DIR = scripts_dir()
 
 # 生成风格提示词：约束正面坐姿、纯白底、宝可梦风卡通，便于自动切片。
 STYLE_PROMPT = (
-    "A collectible Pokemon-style cute cartoon character of the SAME pet in the reference photo, "
+    "Create an original premium 3D cartoon collectible companion character of the SAME pet in the reference photo, "
     "keeping its exact fur colors, markings and face features. "
     "Sitting upright facing the camera, full body centered, simple pure white background, "
     "clean bold outlines, soft cel shading, game character concept art, no text, no watermark."
@@ -366,7 +366,7 @@ def _zhipu_generate(photo: Path, dest: Path, species: str) -> None:
     traits = _zhipu_describe(photo)
     kind = "dog" if species == "dog" else "cat"
     prompt = (
-        f"A collectible Pokemon-style cute cartoon character of a {kind}. {traits} "
+        f"An original premium 3D cartoon collectible companion character of a {kind}. {traits} "
         "Sitting upright and facing the camera, full body centered, head, body and tail "
         "all inside the frame with margin around them, simple pure white background, "
         "clean bold outlines, soft cel shading, flat game character concept art, "

@@ -1,7 +1,7 @@
 import type { BehaviorCode } from './api/types'
 
 export const BEHAVIOR_LABEL: Record<BehaviorCode, string> = {
-  drinking: '饮水', eating: '进食', active: '活动中', low_activity: '活动减少',
+  drinking: '饮水', eating: '进食', active: '活动中', grooming: '舔毛（实验观察）', resting: '休息（实验观察）', low_activity: '活动减少',
   scratching: '频繁挠抓', near_hazard: '靠近危险区', vomiting: '疑似呕吐', unknown: '未确认',
 }
 
@@ -27,7 +27,7 @@ export interface BehaviorOption {
 }
 
 export const BEHAVIOR_OPTIONS: BehaviorOption[] = (Object.keys(BEHAVIOR_LABEL) as BehaviorCode[])
-  .filter(code => code !== 'unknown')
+  .filter(code => code !== 'unknown' && code !== 'grooming' && code !== 'resting')
   .map(value => ({
     value,
     label: BEHAVIOR_LABEL[value],

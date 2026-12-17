@@ -3,12 +3,22 @@ import { api } from '../api/client'
 import type { PlanToday, ScheduleItem } from '../api/types'
 import { Toast } from '../components/Common'
 
-const PRESETS: ScheduleItem[] = [
-  { type: 'away', title: '主人外出', start: '09:00', end: '18:00' },
-  { type: 'alone', title: '宠物独处', start: '13:00', end: '17:00' },
-  { type: 'return', title: '回家照护', start: '18:30', end: '19:00' },
-  { type: 'care', title: '早间照护', start: '07:00', end: '07:30' },
-  { type: 'sleep', title: '夜间休息', start: '22:00', end: '06:00' },
+const SCENARIOS: { label: string; items: ScheduleItem[] }[] = [
+  { label: '工作日外出', items: [
+    { type: 'care', title: '出门前添好饮水', start: '07:30', end: '07:40' },
+    { type: 'away', title: '上班外出', start: '09:00', end: '18:00' },
+    { type: 'care', title: '回家后陪伴和喂食', start: '18:30', end: '19:00' },
+  ] },
+  { label: '白天在家', items: [
+    { type: 'care', title: '上午陪玩', start: '10:00', end: '10:15' },
+    { type: 'care', title: '补充饮水', start: '14:00', end: '14:05' },
+    { type: 'care', title: '晚间梳理与陪伴', start: '19:00', end: '19:20' },
+  ] },
+  { label: '晚归或轮班', items: [
+    { type: 'care', title: '出门前准备饮水和食物', start: '08:00', end: '08:10' },
+    { type: 'away', title: '外出工作', start: '09:00', end: '21:00' },
+    { type: 'care', title: '回家后检查状态', start: '21:15', end: '21:30' },
+  ] },
 ]
 
 export default function Schedule() {
@@ -29,14 +39,6 @@ export default function Schedule() {
 
   useEffect(() => { loadPlan() }, [])
 
-  function toggle(preset: ScheduleItem) {
-    setItems((prev) =>
-      prev.some((i) => i.title === preset.title)
-        ? prev.filter((i) => i.title !== preset.title)
-        : [...prev, preset],
-    )
-  }
-
   async function submit() {
     const nextErrors: Record<string, string> = {}
     if (!items.length) { setToast('请添加一项安排'); return }
@@ -54,12 +56,11 @@ export default function Schedule() {
     })
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
-    if (!window.confirm('提交后将覆盖今天已有的全部安排，继续吗？')) return
     setBusy(true)
     try {
       await api.createSchedule(items)
       setPlan(await api.plansToday())
-      setToast('已按安排排出今天的观察时段')
+      setToast('今天的计划已更新')
     } catch (error) {
       setToast(error instanceof Error ? error.message : '生成失败')
     } finally {
@@ -72,6 +73,10 @@ export default function Schedule() {
       <section className="section">
         <h2 className="section-title">今天，你怎么安排？</h2>
         <div className="card">
+          <p className="hint">按你今天的节奏安排就好。先选一个接近的日常，再改成适合自己的时间。</p>
+          <div className="chips" aria-label="日常安排模板">
+            {SCENARIOS.map(scenario => <button key={scenario.label} className="chip" onClick={() => setItems(scenario.items.map(item => ({ ...item })))}>{scenario.label}</button>)}
+          </div>
           <div className="schedule-editor">
           {items.map((item, index) => <div className="schedule-entry" key={index}>
             <label>安排<input value={item.title} maxLength={80} placeholder="比如：下班回家陪团子玩一会儿" onChange={event => setItems(previous => previous.map((entry, position) => position === index ? { ...entry, title: event.target.value } : entry))} />{errors[`${index}-title`] && <span role="alert">{errors[`${index}-title`]}</span>}</label>
@@ -84,19 +89,7 @@ export default function Schedule() {
           </div>)}
           <button className="btn-secondary" onClick={() => setItems(previous => [...previous, { type: 'care', title: '', start: '18:00', end: '18:30' }])}>＋ 添加一项安排</button>
           </div>
-          <details><summary>也可以从常见安排开始</summary>
-          <div className="chips">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.title}
-                className={`chip${items.some((i) => i.title === preset.title) ? ' active' : ''}`}
-                onClick={() => toggle(preset)}
-              >
-                {preset.title} {preset.start}
-              </button>
-            ))}
-          </div>
-          </details>
+          <div className="hint" style={{ marginTop: 10 }}>保存后会替换今天的安排，已有完成记录会保留。</div>
           <button className="btn-primary" style={{ width: '100%', marginTop: 14 }} onClick={submit} disabled={busy}>
             {busy ? '生成中…' : '生成今天的计划'}
           </button>

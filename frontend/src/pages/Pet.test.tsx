@@ -67,6 +67,7 @@ vi.mock('../api/client', () => ({
     reset: (...args: unknown[]) => reset(...args),
     clearRecords: vi.fn(),
     hatchAvatar: vi.fn(),
+    imagegenStatus: vi.fn().mockResolvedValue({ active: 'demo', degraded: true, free: false }),
   },
 }))
 

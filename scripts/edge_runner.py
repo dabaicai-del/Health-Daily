@@ -29,6 +29,7 @@ from app import behavior_veto  # noqa: E402
 from evaluate_behaviors import build_model, resolve_ffmpeg  # noqa: E402
 
 PRODUCT_BEHAVIOR = {"active": "active", "eating": "eating"}
+EXPERIMENTAL_LABELS = {"grooming", "resting"}
 BOWL_CLASSES = {"bowl", "cup"}
 ANIMAL_CLASSES = {"cat"}
 MIN_ANIMAL_BOWL_IOU = 0.02
@@ -57,9 +58,79 @@ def product_behavior_if_cat_detected(model_behavior: str, has_cat: bool) -> str 
     return event_behavior(model_behavior) if has_cat else None
 
 
-def should_submit(behavior: str | None, last_submitted: str | None) -> bool:
-    """Submit once when a supported behavior begins, then wait for a different class."""
-    return behavior is not None and behavior != last_submitted
+def should_submit(behavior: str | None, last_submitted: str | None, *, rearm: bool = False) -> bool:
+    """Submit once per behavior episode. A neutral frame rearms the same class."""
+    return behavior is not None and (behavior != last_submitted or rearm)
+
+
+class EpisodeGate:
+    """Require temporal evidence before an event and suppress brief class flicker."""
+
+    def __init__(self, *, min_frames: int = 3, gap_frames: int = 1):
+        self.min_frames = max(1, int(min_frames))
+        self.gap_frames = max(0, int(gap_frames))
+        self.candidate: str | None = None
+        self.candidate_frames = 0
+        self.gap = 0
+        self.current: str | None = None
+        self.last_submitted: str | None = None
+        self.last_finished: str | None = None
+        self.retry_pending: str | None = None
+
+    def observe(self, behavior: str | None) -> str | None:
+        if behavior is None:
+            if self.current is not None:
+                self.gap += 1
+                if self.gap > self.gap_frames:
+                    self.last_finished = self.current
+                    self.current = None
+                    self.gap = 0
+                    self.last_submitted = None
+            return None
+
+        if behavior == self.current:
+            self.gap = 0
+            self.candidate = None
+            self.candidate_frames = 0
+            if self.retry_pending == behavior:
+                self.retry_pending = None
+                self.last_submitted = behavior
+                return behavior
+            return None
+
+        if behavior == self.candidate:
+            self.candidate_frames += 1
+        else:
+            self.candidate = behavior
+            self.candidate_frames = 1
+
+        if self.candidate_frames < self.min_frames:
+            return None
+
+        previous = self.current
+        self.current = behavior
+        self.gap = 0
+        self.candidate = None
+        self.candidate_frames = 0
+        if previous is not None and previous != behavior:
+            self.last_finished = previous
+        if behavior == self.last_submitted:
+            return None
+        self.last_submitted = behavior
+        return behavior
+
+    def finish(self) -> None:
+        if self.current is not None:
+            self.last_finished = self.current
+        self.current = None
+        self.gap = 0
+        self.candidate = None
+        self.candidate_frames = 0
+
+    def rearm_after_rejection(self, behavior: str) -> None:
+        if self.last_submitted == behavior:
+            self.last_submitted = None
+            self.retry_pending = behavior
 
 
 def load_models(model_path: Path, detector_min_score: float):
@@ -192,10 +263,17 @@ def main() -> int:
     parser.add_argument("--model", type=Path, default=ROOT / "models/behavior-cat4-cpu/model.pt")
     parser.add_argument("--detector-min-score", type=float, default=0.35)
     parser.add_argument("--max-frames", type=int, default=0, help="测试时限制帧数，0 表示不限制")
+    parser.add_argument("--min-episode-frames", type=int, default=3,
+                        help="提交事件前同一行为至少连续出现的采样帧数，默认 3 帧")
+    parser.add_argument("--gap-frames", type=int, default=1,
+                        help="行为片段内允许的短暂拒识帧数，默认 1 帧")
+    parser.add_argument("--allow-experimental-events", action="store_true",
+                        help="允许上报舔毛/休息实验结果；仅限内部验证，默认关闭")
     parser.add_argument("--post", action="store_true", help="提交事件到后端，默认只推理并输出")
     args = parser.parse_args()
-    if args.fps <= 0 or not 0 <= args.detector_min_score <= 1:
-        parser.error("fps 必须大于 0，detector-min-score 必须在 0 到 1 之间")
+    if (args.fps <= 0 or not 0 <= args.detector_min_score <= 1
+            or args.min_episode_frames < 1 or args.gap_frames < 0):
+        parser.error("fps 必须大于 0，检测置信度需在 0 到 1 之间，最短片段至少 1 帧，gap 帧不能为负数")
     if not args.model.is_file():
         parser.error(f"猫模型文件不存在：{args.model}")
     ffmpeg = resolve_ffmpeg(None)
@@ -218,58 +296,77 @@ def main() -> int:
     elif os.getenv(behavior_veto.THRESHOLD_ENV):
         print(f"本地预览门控阈值 {behavior_veto.configured_threshold()}（提交时以服务端配置为准）")
 
-    last_behavior: str | None = None
-    last_submitted: str | None = None
+    gate = EpisodeGate(min_frames=args.min_episode_frames, gap_frames=args.gap_frames)
     rejected_without_container = False
     processed = 0
     for frame_path in ffmpeg_frames(args.source, ffmpeg, args.fps):
         behavior, confidence, has_cat, has_container = infer(frame_path)
         product_behavior = product_behavior_if_cat_detected(behavior, has_cat)
-        if behavior != last_behavior:
-            last_submitted = None
-            rejected_without_container = False
-        should_send = should_submit(product_behavior, last_submitted) or (
-            product_behavior == "eating" and rejected_without_container and has_container
+        candidate = product_behavior
+        if args.allow_experimental_events and behavior in EXPERIMENTAL_LABELS and has_cat:
+            candidate = behavior
+        if candidate == "eating" and not has_container and confidence < behavior_veto.configured_threshold():
+            candidate = None
+        if rejected_without_container and candidate == "eating" and not has_container:
+            candidate = None
+        if not has_cat:
+            candidate = None
+        submitted_behavior = gate.observe(candidate)
+        should_send = submitted_behavior is not None or (
+            candidate == "eating" and rejected_without_container and has_container
+            and gate.current == "eating" and gate.last_submitted is None
         )
+        if product_behavior != "eating" or candidate != "eating":
+            rejected_without_container = False
         decision = "状态持续，跳过重复提交"
         if not has_cat:
             decision = "no_animal，跳过提交"
+        elif behavior in EXPERIMENTAL_LABELS:
+            decision = (f"{behavior}（实验观察），默认不提交照护事件" if not args.allow_experimental_events
+                        else f"{behavior}（实验提交）")
         elif product_behavior is None:
-            decision = "仅实验标签，不提交"
+            decision = "当前类别不支持自动事件，不提交"
+
+        if candidate == "eating" and not has_container and confidence < behavior_veto.configured_threshold():
+            decision = "no_container，等待后续画面复核"
+            rejected_without_container = True
 
         if should_send:
             rejected_without_container = False
+            event_behavior = submitted_behavior or "eating"
             payload = {
                 "origin": "edge",
                 "source": source_kind,
-                "hint": product_behavior,
+                "hint": event_behavior,
                 "confidence": confidence,
                 "has_cat": has_cat,
                 "has_container": has_container,
+                "experimental": behavior in EXPERIMENTAL_LABELS,
             }
             if token:
                 try:
                     response = api_call(args.api, "/events/detect", token=token, body=payload)
                     data = response.get("data") or {}
                     decision = f"HTTP 业务码 {response.get('code')} · {data.get('reason', response.get('message', ''))}"
+                    if data.get("experimental"):
+                        decision = f"实验观察已接收（未写入记录） · {data.get('reason', '')}"
                     rejected_without_container = response.get("code") == 4100 and data.get("reason") == "no_container"
+                    if data.get("experimental"):
+                        rejected_without_container = False
+                    elif rejected_without_container:
+                        gate.rearm_after_rejection("eating")
+                    elif response.get("code") != 0:
+                        gate.rearm_after_rejection(event_behavior)
                 except (urllib.error.URLError, TimeoutError, OSError) as error:
                     decision = f"提交失败：{error}"
+                    gate.rearm_after_rejection(event_behavior)
             else:
-                vetoed = (
-                    product_behavior == "eating"
-                    and not has_container
-                    and confidence < behavior_veto.configured_threshold()
-                )
-                decision = "本地门控 no_container" if vetoed else "dry-run，未提交"
-                rejected_without_container = vetoed
-            last_submitted = behavior
+                decision = "dry-run，未提交"
 
         print(
             f"帧 {processed + 1:05d} · {behavior} {confidence:.3f} · "
             f"检测到猫={has_cat} · 邻近容器={has_container} · {decision}"
         )
-        last_behavior = behavior
         processed += 1
         if args.max_frames and processed >= args.max_frames:
             break
@@ -277,6 +374,7 @@ def main() -> int:
     if not processed:
         print("没有从输入中抽取到画面")
         return 1
+    gate.finish()
     print(f"完成：处理 {processed} 帧")
     return 0
 

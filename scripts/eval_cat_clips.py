@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import math
 import sys
 from collections import Counter, defaultdict
@@ -41,6 +42,11 @@ from edge_runner import (  # noqa: E402
 from app import behavior_veto  # noqa: E402
 
 LABELS = ("grooming", "eating", "active", "resting", "none")
+SOURCE_LICENSES = {
+    "pexels": "Pexels License; page/source URL must be retained per clip",
+    "coverr": "Coverr license; verify the individual asset and current license terms before reuse",
+    "mixkit": "Mixkit license; verify the individual asset and current license terms before reuse",
+}
 
 
 def classify(behavior: str, confidence: float, has_cat: bool, has_container: bool,
@@ -95,6 +101,7 @@ def main() -> int:
     parser.add_argument("--fps", type=float, default=2.0)
     parser.add_argument("--max-frames", type=int, default=8)
     parser.add_argument("--threshold", type=float, default=behavior_veto.configured_threshold())
+    parser.add_argument("--manifest", type=Path, help="可选素材清单 CSV，输出中记录来源和许可字段")
     args = parser.parse_args()
 
     if not args.dir.is_dir():
@@ -114,6 +121,10 @@ def main() -> int:
         parser.error("找不到 ffmpeg，请安装桌面依赖或设置 PAWNEWS_FFMPEG")
 
     rows = []
+    source_rows = {}
+    if args.manifest:
+        with args.manifest.open("r", encoding="utf-8-sig", newline="") as handle:
+            source_rows = {row.get("sample_id", ""): row for row in csv.DictReader(handle)}
     for label in LABELS:
         folder = args.dir / label
         if not folder.is_dir():
@@ -126,8 +137,11 @@ def main() -> int:
                 frames.append(infer(frame))
             decisions = Counter(classify(*f, args.threshold) for f in frames)
             submits = simulate_submits(frames, args.threshold)
-            rows.append((label, clip.name, decisions, submits))
+            source = source_rows.get(clip.stem, {})
+            rows.append((label, clip.name, decisions, submits, source))
             detail = ", ".join(f"{k}:{v}" for k, v in sorted(decisions.items()))
+            if source:
+                detail += f"  来源={source.get('source_url', '')}  许可={source.get('license', '')}  复核={source.get('reviewed', '')}"
             print(f"{label:<9} {clip.name:<28} {detail}  会建事件={submits}")
 
     if not rows:
@@ -138,7 +152,7 @@ def main() -> int:
     print(f"{'标签':<10}{'片段':>4}{'post帧':>7}{'no_container':>13}{'no_animal':>10}"
           f"{'experimental':>13}{'会建事件':>9}")
     by_label: dict[str, list[tuple[Counter, int]]] = defaultdict(list)
-    for label, _name, decisions, submits in rows:
+    for label, _name, decisions, submits, _source in rows:
         by_label[label].append((decisions, submits))
     for label in LABELS:
         items = by_label.get(label)

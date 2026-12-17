@@ -190,6 +190,7 @@ ACTION_MAP = {a["action_id"]: a for a in CARE_ACTIONS}
 
 BEHAVIOR_LABEL = {
     "drinking": "饮水", "eating": "进食", "active": "活动中", "low_activity": "活动减少",
+    "grooming": "舔毛（实验观察）", "resting": "休息（实验观察）",
     "scratching": "频繁挠抓", "near_hazard": "靠近危险区", "vomiting": "疑似呕吐", "unknown": "未确认",
 }
 
@@ -200,6 +201,8 @@ BEHAVIOR_REASON = {
     "drinking": "在水碗区域停留 12 秒，头部接近碗口",
     "eating": "在食盆区域停留超过 15 秒",
     "active": "连续运动强度高于个人基线",
+    "grooming": "实验模型观察到舔毛样动作，尚未验证为照护事件",
+    "resting": "实验模型观察到休息样姿态，尚未验证为照护事件",
     "low_activity": "连续 6 小时位移低于个人基线",
     "scratching": "同一部位短时重复动作达到阈值",
     "near_hazard": "越过阳台或窗台的虚拟警戒线",
@@ -211,12 +214,15 @@ BEHAVIOR_TO_ACTIONS: dict[str, list[str]] = {
     "drinking": ["care_water_refresh"],
     "eating": ["care_feed"],
     "active": ["care_play"],
+    "grooming": [],
+    "resting": [],
     "low_activity": ["care_play", "care_observe"],
     "scratching": ["care_groom", "care_observe"],
     "near_hazard": ["care_window_check"],
     "vomiting": ["care_observe"],
     "unknown": [],
 }
+EXPERIMENTAL_EDGE_BEHAVIORS = {"grooming", "resting"}
 
 ALERT_BEHAVIORS = {"near_hazard", "vomiting"}
 
@@ -850,6 +856,28 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         })
     if behavior not in BEHAVIOR_LABEL:
         return fail(4001, "行为参数不合法")
+    experimental_edge = edge_origin and behavior in EXPERIMENTAL_EDGE_BEHAVIORS
+    if edge_origin and behavior not in ("active", "eating") and not (
+        experimental_edge and payload.get("experimental") is True
+    ):
+        return fail(4100, "该行为类别目前不接受自动事件，请由主人复核后手动记录", {
+            "reason": "behavior_not_supported",
+            "behavior": behavior,
+        })
+    if experimental_edge:
+        return ok({
+            "accepted": False,
+            "experimental": True,
+            "recorded": False,
+            "behavior": behavior,
+            "reason": "实验观察已接收，但当前不写入观测或事件记录；仅确认提交链路。",
+        }, "实验观察已接收（未写入记录）")
+    if edge_origin and behavior == "active" and float(payload["confidence"]) < thresholds.min_confidence():
+        return fail(4100, "活动判定置信度不足，已忽略这次结果", {
+            "reason": "low_confidence",
+            "behavior": behavior,
+            "threshold": thresholds.min_confidence(),
+        })
     if behavior == "unknown":
         STATE["event_counter"] += 1
         return fail(4100, "证据不足，未生成照护任务", {"reason": "low_confidence", "candidates": []})
@@ -1298,7 +1326,7 @@ def event_episodes(date: str | None = None) -> dict[str, Any]:
         "date": day,
         "items": items,
         "observations": len(rows),
-        "notice": "片段由观测行按 docs/behavior-episode.md 的规则组装；unknown 不参与判定。",
+        "notice": "连续观察已按时间整理，供你回看当天宠物的活动变化。",
     })
 
 

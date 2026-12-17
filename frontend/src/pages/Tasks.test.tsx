@@ -94,7 +94,7 @@ describe('照护页的采纳与处理', () => {
     await user.click(await screen.findByRole('button', { name: '加入今日待办' }))
 
     expect(adoptTaskPlan).toHaveBeenCalledWith('care_feed', '今天还没进食记录')
-    expect(await screen.findByRole('button', { name: '已在待办' })).toBeTruthy()
+    expect(await screen.findByText('已加入今日待办', { selector: '.task-state' })).toBeTruthy()
     // 采纳成功后进入「今天要做的」，用户下一步就是完成或略过
     expect(await screen.findByText('今天要做的')).toBeTruthy()
     expect(screen.getByRole('button', { name: '完成' })).toBeTruthy()

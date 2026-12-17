@@ -12,6 +12,8 @@ export type BehaviorCode =
   | 'drinking'
   | 'eating'
   | 'active'
+  | 'grooming'
+  | 'resting'
   | 'low_activity'
   | 'scratching'
   | 'near_hazard'
@@ -314,6 +316,14 @@ export interface AiStatus {
   qwen: boolean
   degraded: boolean
   capabilities: string[]
+  supported_behaviors?: BehaviorCode[]
+  disabled_behaviors?: BehaviorCode[]
+  abstain_behaviors?: BehaviorCode[]
+  behaviors?: Array<{ code: BehaviorCode; label: string; status: 'measured' | 'manual_only' | 'abstain'; note: string }>
+  vision?: boolean
+  vision_kind?: string
+  confidence?: { mode: string; min_confidence: number; local_vision_min: number }
+  recognition_notice?: string
   notice: string
 }
 

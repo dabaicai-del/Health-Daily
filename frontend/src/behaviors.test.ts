@@ -20,9 +20,18 @@ describe('能力清单', () => {
     ])
   })
 
+  it('实验模型观察标签不能进入产品行为选择器', () => {
+    expect(BEHAVIOR_LABEL.grooming).toContain('实验观察')
+    expect(BEHAVIOR_LABEL.resting).toContain('实验观察')
+    expect(BEHAVIOR_OPTIONS.map(item => item.value)).not.toContain('grooming')
+    expect(BEHAVIOR_OPTIONS.map(item => item.value)).not.toContain('resting')
+  })
+
   it('两组合起来正好是除 unknown 之外的七类，不重不漏', () => {
     const all = [...MEASURED_BEHAVIORS, ...MANUAL_ONLY_BEHAVIORS].sort()
-    const expected = (Object.keys(BEHAVIOR_LABEL) as string[]).filter((code) => code !== 'unknown').sort()
+    const expected = (Object.keys(BEHAVIOR_LABEL) as string[])
+      .filter((code) => code !== 'unknown' && code !== 'grooming' && code !== 'resting')
+      .sort()
     expect(all).toEqual(expected)
     expect(new Set(all).size).toBe(all.length)
   })

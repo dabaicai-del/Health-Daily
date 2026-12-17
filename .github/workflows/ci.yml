@@ -1,6 +1,6 @@
 name: ci
 
-# 只跑不需要摄像头、不需要 Key、不需要权重的检查。
+# 只跑不需要摄像头、不需要 Key、不需要模型权重的检查。
 # 这也是"别人能不能跑起来"的最低标准：CI 绿了，说明干净 clone 至少能过单测。
 on:
   push:
@@ -36,6 +36,7 @@ jobs:
           python backend/test_episodes.py
           python backend/test_episode_service.py
           python backend/test_local_vision.py
+          python backend/test_single_instance.py
           python -m unittest discover -s backend -p test_vision_observation.py
       - name: 评测与工具
         run: |
@@ -48,6 +49,7 @@ jobs:
           python scripts/test_edge_runner.py
           # 自家猫素材批量评估：帧级分类与边车状态机模拟
           python scripts/test_eval_cat_clips.py
+          python scripts/test_prepare_public_pet_eval.py
           # 能力契约：后端能力表与前端按钮清单必须是同一份
           python scripts/check_capabilities.py
 

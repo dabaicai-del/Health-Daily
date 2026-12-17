@@ -35,6 +35,8 @@
 
 ## 快速开始
 
+想用自己家宠物的视频做行为评测：见 [`docs/own-video-eval.md`](docs/own-video-eval.md)（离线脚本，不需要启动前端）。
+
 ### 只跑前端（推荐先这样）
 
 默认使用本地演示数据，不需要后端、不需要任何 API Key。
@@ -335,6 +337,7 @@ cd frontend && npm run fonts
 | [`docs/behavior-episode.md`](docs/behavior-episode.md) | 片段级行为理解：episode 结构、八类时序规则、状态机与跟踪器、四种聚合方式实测 |
 | [`docs/edge-cloud.md`](docs/edge-cloud.md) | 端云协同：触发策略、上云预算、融合判定、`/metrics/edge` 与三档预算实测 |
 | [`docs/domain-dataset.md`](docs/domain-dataset.md) | 域内评测集：采集网格、标注工具用法、清单字段、四条命令出表 |
+| [`docs/own-video-eval.md`](docs/own-video-eval.md) | 用自己的视频做本地评测：依赖、模型包获取、录制与回收结果 |
 | [`docs/behavior-resolution-and-crop-2026-12-10.md`](docs/behavior-resolution-and-crop-2026-12-10.md) | 分辨率与主体裁剪对照：五组实验，以及「先检测再分类」为何被否掉 |
 | [`docs/design-system.md`](docs/design-system.md) | 工程选型、来源接入、配色与形象动画规范 |
 | [`docs/naming.md`](docs/naming.md) | 命名理由与候选池 |

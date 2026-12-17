@@ -8,7 +8,15 @@ vi.mock('./client', () => ({
     aiRecognize: async (_frame: string, _species: 'cat' | 'dog', _hint: unknown, options: { persist?: boolean }) =>
       options.persist === false
         ? { reliable: false, message: '连续观察需要连接真实后端，请切换到真实接口模式。', reason: 'mock_mode' }
-        : { reliable: true, result: await mockApi.aiRecognize(_frame, _species) },
+        : Promise.resolve().then(() => mockApi.aiRecognize(_frame, _species)).then(result => {
+          return { reliable: true, result }
+        }).catch((error: unknown) => {
+          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 4101) {
+            return { reliable: false, reason: 'vision_unavailable', message: '当前没有视觉识别能力。' }
+          }
+          throw error
+        }),
+    aiStatus: () => mockApi.aiStatus(),
   },
 }))
 import { api } from './client'
@@ -72,6 +80,21 @@ describe('mock API task contract', () => {
 
     if (!result.reliable) expect(result.reason).toBe('mock_mode')
     else throw new Error('Expected preview-only recognition to be unavailable in mock mode')
+    expect((await mockApi.eventsToday()).items.length).toBe(before)
+  })
+
+  it('mock AI status states that uploaded frames are not visually analyzed', async () => {
+    const status = await mockApi.aiStatus()
+    expect(status.vision).toBe(false)
+    expect(status.vision_kind).toBe('none')
+    expect(status.recognition_notice).toContain('不会分析上传画面')
+  })
+
+  it('does not turn an uploaded frame into a fabricated mock recognition', async () => {
+    const before = (await mockApi.eventsToday()).items.length
+    const recognition = Promise.resolve().then(() => mockApi.aiRecognize('data:image/jpeg;base64,demo', 'cat'))
+    await expect(recognition)
+      .rejects.toMatchObject({ code: 4101, data: { reason: 'vision_unavailable' } })
     expect((await mockApi.eventsToday()).items.length).toBe(before)
   })
 })

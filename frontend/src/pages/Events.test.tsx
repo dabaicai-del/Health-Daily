@@ -12,13 +12,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CareAction, DetectedEvent } from '../api/types'
 
-const { detectEvent, aiRecognize, mediaSources, confirmEvent, eventsToday, setMediaSource } = vi.hoisted(() => ({
+const { detectEvent, aiRecognize, mediaSources, confirmEvent, eventsToday, setMediaSource, aiStatus } = vi.hoisted(() => ({
   detectEvent: vi.fn(),
   aiRecognize: vi.fn(),
   mediaSources: vi.fn(),
   confirmEvent: vi.fn(),
   eventsToday: vi.fn(),
   setMediaSource: vi.fn(),
+  aiStatus: vi.fn(),
 }))
 
 const ACTIONS: CareAction[] = [
@@ -45,6 +46,7 @@ vi.mock('../api/client', () => ({
     mediaSources: (...args: unknown[]) => mediaSources(...args),
     careActions: vi.fn(async () => ({ items: ACTIONS, total: ACTIONS.length })),
     pet: vi.fn(async () => ({ species: 'cat' })),
+    aiStatus: (...args: unknown[]) => aiStatus(...args),
     eventsToday: vi.fn(async () => ({ items: [] })),
     // 行为片段是新增的只读区块：没有观测行时返回空列表 + 说明，页面照实显示空态
     episodes: vi.fn(async () => ({ date: '2026-12-13', items: [], observations: 0, notice: '没有观测行' })),
@@ -77,6 +79,7 @@ describe('观察页的确认流程', () => {
       active_source: 'simulated',
     })
     eventsToday.mockResolvedValue({ items: [] })
+    aiStatus.mockResolvedValue({ vision: true, vision_kind: 'local_baseline', notice: '' })
     aiRecognize.mockResolvedValue({
       reliable: true,
       result: { event: EVENT, degraded: false, provider: 'test', notice: '' },
@@ -93,7 +96,7 @@ describe('观察页的确认流程', () => {
     renderEvents()
 
     // 演示入口在折叠区里，先展开再选行为
-    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(await screen.findByText('手动记录或演示流程'))
     await user.click(screen.getByRole('button', { name: '进食' }))
     await user.click(screen.getByRole('button', { name: '生成演示事件' }))
 
@@ -120,7 +123,7 @@ describe('观察页的确认流程', () => {
     const user = userEvent.setup()
     renderEvents()
 
-    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(await screen.findByText('手动记录或演示流程'))
     await user.click(screen.getByRole('button', { name: '进食' }))
     await user.click(screen.getByRole('button', { name: '生成演示事件' }))
 
@@ -140,13 +143,35 @@ describe('观察页的确认流程', () => {
     const user = userEvent.setup()
     renderEvents()
 
-    await user.click(await screen.findByText('无可用设备时，可生成演示事件'))
+    await user.click(await screen.findByText('手动记录或演示流程'))
     await user.click(screen.getByRole('button', { name: '进食' }))
     await user.click(screen.getByRole('button', { name: '生成演示事件' }))
 
     expect(await screen.findByText('证据不足，未生成照护任务')).toBeTruthy()
     expect(screen.queryByText('识别结果待确认')).toBeNull()
     expect(confirmEvent).not.toHaveBeenCalled()
+  })
+
+  it('当前没有视觉通道时明确说明不会分析真实画面', async () => {
+    aiStatus.mockResolvedValue({ vision: false, vision_kind: 'none', notice: '' })
+    renderEvents()
+    expect(await screen.findByText(/当前没有可用的视觉识别通道/)).toBeTruthy()
+  })
+
+  it('手动事件入口标明为记录或演示，避免和画面识别混为一谈', async () => {
+    renderEvents()
+    expect(await screen.findByText('手动记录或演示流程')).toBeTruthy()
+  })
+
+  it('显示服务端提供的识别范围说明', async () => {
+    aiStatus.mockResolvedValue({
+      vision: true,
+      vision_kind: 'vlm',
+      recognition_notice: '仅验证活动与合并进食/饮水',
+      notice: '',
+    })
+    renderEvents()
+    expect(await screen.findByText('仅验证活动与合并进食/饮水')).toBeTruthy()
   })
 
 })

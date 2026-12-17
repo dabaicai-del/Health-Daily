@@ -197,9 +197,11 @@ export default function Tasks() {
               <div className="task-actions">
                 {resolved
                   ? <span className={`task-state${resolved === 'done' ? ' is-done' : ''}`}>{resolved === 'done' ? '今天已完成' : '今天已略过'}</span>
+                  : adopted
+                    ? <span className="task-state">已加入今日待办</span>
                   : (
                     <button className="btn-primary" onClick={() => adopt(item)} disabled={adopted || busyId === item.action_id}>
-                      {adopted ? '已在待办' : busyId === item.action_id ? '加入中…' : '加入今日待办'}
+                      {busyId === item.action_id ? '加入中…' : '加入今日待办'}
                     </button>
                   )}
               </div>

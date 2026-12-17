@@ -59,12 +59,17 @@ type Props = {
 /** 姿态采集与专属形象。三种取图入口：摄像头 / 相册 / 监控视频截帧，画面只在本机处理。 */
 export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvatar, onToast }: Props) {
   const [photos, setPhotos] = useState<ReferencePhoto[]>(loadPhotos)
+  const [imagegenNotice, setImagegenNotice] = useState('正在检查形象制作服务…')
   const [hatching, setHatching] = useState(false)
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const lastReset = useRef(resetToken)
 
   useEffect(() => {
+    api.imagegenStatus().then(status => setImagegenNotice(status.degraded
+      ? '形象制作服务暂不可用，生成时会使用内置形象。'
+      : `${status.active === 'ark' ? '高品质图像生成服务已连接' : '图像生成服务已连接'}${status.free ? '（免费）' : '，可能产生费用'}`))
+      .catch(() => setImagegenNotice('暂时无法确认形象制作服务状态。'))
   }, [])
 
   // blob URL 不再使用时必须回收，否则每次换视频都占着一份内存
@@ -174,11 +179,11 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
       // 真实链路：后端接收本机照片 → 图生图服务生成卡通立绘 → 自动切片 → 返回 skin.prefix。
       // 前端只换贴图，骨架动画与状态映射完全复用。
       const result = await api.hatchAvatar(
-        photos.map((p) => p.url),
+        [photos[0].url],
         pet.species,
         `${pet.name}的专属形象`,
       )
-      onHatched(result.skin, '形象已更新')
+      onHatched(result.skin, result.degraded ? '暂时无法生成专属形象，已为你使用内置形象' : '专属卡通形象已做好')
     } catch (error) {
       onToast(error instanceof Error ? error.message : '形象生成失败，请重试')
     } finally {
@@ -188,10 +193,10 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
 
   return (
     <section className="section">
-      <h2 className="section-title">姿态采集与专属形象</h2>
+      <h2 className="section-title">制作{pet.name}的专属卡通形象</h2>
       <div className="card">
         <div className="hint" style={{ marginBottom: 12 }}>
-          虚拟形象由六个姿态组成：正面、侧面、背面、舔毛、转圈、睡眠。可用摄像头或从监控视频中截取宠物做出这些姿态的画面作为参考，最多收集 3 张。画面只在本机处理，不进入接口。
+          选一张光线充足、能看清脸和毛色的照片，效果会更像{pet.name}。照片会在本机预览，点击制作后发送给图像服务生成卡通形象。{imagegenNotice}
         </div>
         <div className="capture-grid">
           <label className="btn-secondary photo-upload">
@@ -207,11 +212,10 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
             />
           </label>
           <label className="btn-secondary photo-upload">
-            从相册选图
+            选择宠物照片
             <input
               type="file"
               accept="image/*"
-              multiple
               onChange={(e) => {
                 addPhotos(e.target.files)
                 e.target.value = ''
@@ -219,7 +223,7 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
             />
           </label>
           <label className="btn-secondary photo-upload">
-            选择监控视频
+            从视频截取
             <input
               type="file"
               accept="video/*"
@@ -233,10 +237,11 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
         {videoUrl && (
           <div className="video-capture">
             <video ref={videoRef} src={videoUrl} controls playsInline />
-            <button className="btn-secondary" onClick={captureFrame}>截取当前帧作为姿态参考</button>
+            <button className="btn-secondary" onClick={captureFrame}>截取这一帧</button>
           </div>
         )}
         {photos.length > 0 && (
+          <><div className="hint">{photos.length === 1 ? '将使用这张照片' : `已选 ${photos.length} 张，当前会使用第一张`}制作形象。发送前会先压缩图片；原始照片不会保存到服务端。</div>
           <div className="photo-grid">
             {photos.map((photo) => (
               <div key={photo.id} className="photo-thumb">
@@ -245,6 +250,7 @@ export function HatchSection({ pet, hatched, resetToken, onHatched, onResetAvata
               </div>
             ))}
           </div>
+          </>
         )}
         <div className="hatch-actions">
           <button className="btn-primary" onClick={hatchAvatar} disabled={hatching || photos.length === 0}>

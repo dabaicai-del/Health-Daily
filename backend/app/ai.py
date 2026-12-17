@@ -180,9 +180,10 @@ def provider_status() -> dict[str, Any]:
     active = _detect_provider()
     # 视觉能力必须如实反映：DeepSeek 是纯文本端点，配了它也不代表能看图；
     # 本机基线是三分类粗判，也不能冒充完整画面识别。状态接口撒谎，答辩现场一测就穿。
-    vlm_vision = bool(_endpoint()[2])
+    endpoint = _endpoint()
+    vlm_vision = bool(endpoint[1] and endpoint[2])
     local = bool(local_vision_url())
-    vision = vlm_vision or local
+    vision = (active != "demo" and vlm_vision) or local
     vision_kind = "vlm" if vlm_vision else ("local_baseline" if local else "none")
     capabilities = ["care_advice", "anomaly_note", "pet_line", "task_plan"]
     if vlm_vision:
@@ -193,7 +194,7 @@ def provider_status() -> dict[str, Any]:
     if active == "demo" and local:
         notice = "画面识别由本机基线提供三分类粗判，其余能力按演示口径可用"
     elif active == "demo":
-        notice = "行为识别与照护建议可用，判定偏保守（演示口径）"
+        notice = "当前没有视觉识别模型；照护建议按演示规则生成，不会分析上传画面"
     elif vlm_vision:
         notice = "画面识别、照护建议与任务建议均可用"
     else:
@@ -210,11 +211,22 @@ def provider_status() -> dict[str, Any]:
         "degraded": active == "demo",
         "capabilities": capabilities,
         "notice": notice,
+        "recognition_notice": _recognition_notice(vision_kind, vision, active),
         # 能力口径与工作点：让「能识别几类」和「闸门是多少」变成接口里的事实，
         # 而不是散落在文档、.env 与三个硬编码的 0.5 里。
         **capability_table.summary(),
         "confidence": thresholds.describe(),
     }
+
+
+def _recognition_notice(vision_kind: str, vision: bool, active: str) -> str:
+    if not vision:
+        return "当前没有视觉识别模型；规则演示不会分析上传画面"
+    if vision_kind == "local_baseline":
+        return "本机三分类基线只对活动行为作粗判；进食/饮水、休息和其他行为均不自动判定。"
+    if active == "demo":
+        return "当前没有可用视觉识别端点；规则演示不会分析上传画面。"
+    return "自动识别仅在有限跨域样本上验证：活动中与合并进食/饮水。休息和舔毛可能被误判，结果需主人核对。"
 
 
 def _detect_provider() -> str:

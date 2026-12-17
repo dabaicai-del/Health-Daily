@@ -37,6 +37,10 @@ class CapabilityTable(unittest.TestCase):
             ["drinking", "low_activity", "scratching", "near_hazard", "vomiting"],
         )
 
+    def test_experimental_grooming_and_resting_are_separate_from_product_codes(self):
+        self.assertEqual(capabilities.status_of("grooming"), "manual_only")
+        self.assertEqual(capabilities.status_of("resting"), "manual_only")
+
     def test_unknown_is_abstain_not_a_result(self):
         self.assertEqual(capabilities.abstain(), ["unknown"])
 
@@ -144,6 +148,69 @@ class Delegation(unittest.TestCase):
         self.assertIn("model_version", status)
         # 旧的 capabilities 字符串数组必须还在，前端在用它
         self.assertIsInstance(status["capabilities"], list)
+
+    def test_provider_status_explains_no_visual_channel(self):
+        saved = {key: os.environ.get(key) for key in ("ARK_API_KEY", "DASHSCOPE_API_KEY", "DEEPSEEK_API_KEY", "AI_PROVIDER", ai.LOCAL_VISION_ENV, "PAWNEWS_LOCAL_VISION_URL")}
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            status = ai.provider_status()
+            self.assertFalse(status["vision"])
+            self.assertIn("不会分析上传画面", status["recognition_notice"])
+        finally:
+            for key, value in saved.items():
+                os.environ.pop(key, None)
+                if value is not None:
+                    os.environ[key] = value
+
+    def test_provider_status_warns_about_limited_visual_coverage(self):
+        saved = {key: os.environ.get(key) for key in ("ARK_API_KEY", "DASHSCOPE_API_KEY", "DEEPSEEK_API_KEY", "AI_PROVIDER", ai.LOCAL_VISION_ENV, "PAWNEWS_LOCAL_VISION_URL")}
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            os.environ["ARK_API_KEY"] = "test-key"
+            os.environ["AI_PROVIDER"] = "ark"
+            status = ai.provider_status()
+            self.assertTrue(status["vision"])
+            self.assertIn("有限跨域样本", status["recognition_notice"])
+        finally:
+            for key, value in saved.items():
+                os.environ.pop(key, None)
+                if value is not None:
+                    os.environ[key] = value
+
+    def test_text_provider_without_vision_model_is_not_reported_as_visual(self):
+        saved = {key: os.environ.get(key) for key in ("ARK_API_KEY", "DASHSCOPE_API_KEY", "DEEPSEEK_API_KEY", "DEEPSEEK_VLM_MODEL", "AI_PROVIDER", ai.LOCAL_VISION_ENV, "PAWNEWS_LOCAL_VISION_URL")}
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            os.environ["DEEPSEEK_API_KEY"] = "test-key"
+            os.environ["AI_PROVIDER"] = "deepseek"
+            status = ai.provider_status()
+            self.assertFalse(status["vision"])
+            self.assertEqual(status["vision_kind"], "none")
+            self.assertIn("不会分析上传画面", status["recognition_notice"])
+        finally:
+            for key, value in saved.items():
+                os.environ.pop(key, None)
+                if value is not None:
+                    os.environ[key] = value
+
+    def test_demo_provider_does_not_claim_vision_from_an_unselected_provider_key(self):
+        saved = {key: os.environ.get(key) for key in ("ARK_API_KEY", "DASHSCOPE_API_KEY", "DEEPSEEK_API_KEY", "AI_PROVIDER", ai.LOCAL_VISION_ENV, "PAWNEWS_LOCAL_VISION_URL")}
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            os.environ["AI_PROVIDER"] = "demo"
+            os.environ["ARK_API_KEY"] = "configured-but-unselected"
+            status = ai.provider_status()
+            self.assertFalse(status["vision"])
+            self.assertEqual(status["vision_kind"], "none")
+        finally:
+            for key, value in saved.items():
+                os.environ.pop(key, None)
+                if value is not None:
+                    os.environ[key] = value
 
     def test_cat_model_labels_are_documented_as_a_separate_experimental_scope(self):
         note = capabilities.DETAIL["eating"]["note"]
