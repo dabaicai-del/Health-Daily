@@ -11,12 +11,14 @@
 
 ## 装了什么（都在用户目录，不污染仓库）
 
+下面路径中的 `<你的用户名>` 需要替换成自己的 Windows 用户名。
+
 | 组件 | 位置 | 来源 |
 |---|---|---|
-| JDK 21（必需） | `C:\Users\lzc07\jdk21\jdk21.0.13_1` | Corretto，`corretto.aws` 直链 |
-| Android cmdline-tools 12.0 | `C:\Users\lzc07\android-sdk\cmdline-tools\latest` | `dl.google.com` |
-| platform-tools / platforms;android-34 / build-tools;34.0.0 | `C:\Users\lzc07\android-sdk` | sdkmanager |
-| Gradle 9.8.2（bin） | `C:\Users\lzc07\gradle-9.8.2-bin.zip` | 腾讯镜像 |
+| JDK 21（必需） | `C:\Users\<你的用户名>\jdk21\jdk21.0.13_1` | Corretto，`corretto.aws` 直链 |
+| Android cmdline-tools 12.0 | `C:\Users\<你的用户名>\android-sdk\cmdline-tools\latest` | `dl.google.com` |
+| platform-tools / platforms;android-34 / build-tools;34.0.0 | `C:\Users\<你的用户名>\android-sdk` | sdkmanager |
+| Gradle 9.8.2（bin） | `C:\Users\<你的用户名>\gradle-9.8.2-bin.zip` | 腾讯镜像 |
 
 > **JDK 版本别搞错**：Capacitor 9 的 `build.gradle` 里写的是 `VERSION_21`。
 > 用 JDK 17 会直接报「无效的源发行版: 21」，我第一次就踩了这个坑。
@@ -38,13 +40,13 @@
 ```powershell
 # 1. JDK 21
 curl.exe -L -o $env:TEMP\corretto21.zip https://corretto.aws/downloads/latest/amazon-corretto-21-x64-windows-jdk.zip
-mkdir C:\Users\lzc07\jdk21; tar -xf $env:TEMP\corretto21.zip -C C:\Users\lzc07\jdk21
+mkdir C:\Users\<你的用户名>\jdk21; tar -xf $env:TEMP\corretto21.zip -C C:\Users\<你的用户名>\jdk21
 
 # 2. Android SDK
 curl.exe -L -o $env:TEMP\cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip
-mkdir C:\Users\lzc07\android-sdk\cmdline-tools; tar -xf $env:TEMP\cmdline-tools.zip -C C:\Users\lzc07\android-sdk\cmdline-tools
-Rename-Item C:\Users\lzc07\android-sdk\cmdline-tools\cmdline-tools latest
-$env:JAVA_HOME="C:\Users\lzc07\jdk21\jdk21.0.13_1"; $env:ANDROID_HOME="C:\Users\lzc07\android-sdk"
+mkdir C:\Users\<你的用户名>\android-sdk\cmdline-tools; tar -xf $env:TEMP\cmdline-tools.zip -C C:\Users\<你的用户名>\android-sdk\cmdline-tools
+Rename-Item C:\Users\<你的用户名>\android-sdk\cmdline-tools\cmdline-tools latest
+$env:JAVA_HOME="C:\Users\<你的用户名>\jdk21\jdk21.0.13_1"; $env:ANDROID_HOME="C:\Users\<你的用户名>\android-sdk"
 "y`n"*30 | & $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat --sdkmanager_root 2>$null
 "y`n"*30 | & $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat --licenses
 & $env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat "platform-tools" "platforms;android-34" "build-tools;34.0.0"
@@ -64,7 +66,7 @@ $env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
 ## 装上之后要注意的三件事
 
 1. **后端必须监听局域网**：默认 APK 使用构建时的 `VITE_API_BASE`，仓库当前 Android 配置指向
-   `http://172.16.63.163:8000/api/v1`。换地址时重新 `npm run build` + `cap sync` + 打包。
+   `http://<构建时填写的局域网IP>:8000/api/v1`（不是固定地址）。换地址时重新 `npm run build` + `cap sync` + 打包。
    如需在同一网络迭代前端，也可在 `cap sync` 前设置 `$env:CAPACITOR_SERVER_URL="http://<电脑局域网IP>:5173"`，
    让 APK 运行时加载开发服务器；同时以 `--host 0.0.0.0` 启动 Vite，并设置
    `$env:VITE_DEV_API_PROXY="http://127.0.0.1:8000"` 后运行 `npm run dev:api -- --host 0.0.0.0`，
@@ -79,19 +81,19 @@ $env:JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT"
 - **最简单**：把 `artifacts/pawnews-debug.apk` 传到手机（微信/网盘/数据线均可），
   在手机上点开安装，第一次要允许「安装未知来源应用」。
 - **有线调试**：`adb install -r artifacts/pawnews-debug.apk`（adb 在
-  `C:\Users\lzc07\android-sdk\platform-tools\adb.exe`，需要手机开 USB 调试）。
+  `C:\Users\<你的用户名>\android-sdk\platform-tools\adb.exe`，需要手机开 USB 调试）。
 
 ## 发布包（release）
 
 ```powershell
 # 1. 生成 keystore（只做一次，存在仓库外）
-$env:JAVA_HOME="C:\Users\lzc07\jdk21\jdk21.0.13_1"
-& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore C:\Users\lzc07\pawnews-release.keystore `
+$env:JAVA_HOME="C:\Users\<你的用户名>\jdk21\jdk21.0.13_1"
+& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore C:\Users\<你的用户名>\pawnews-release.keystore `
   -alias pawnews -keyalg RSA -keysize 2048 -validity 10000 `
   -storepass <密码> -keypass <密码> -dname "CN=Pawnews, OU=Dev, O=Pawnews, C=CN"
 
 # 2. 用环境变量喂给 Gradle（密码不进仓库）
-$env:PAWNEWS_KEYSTORE="C:\Users\lzc07\pawnews-release.keystore"
+$env:PAWNEWS_KEYSTORE="C:\Users\<你的用户名>\pawnews-release.keystore"
 $env:PAWNEWS_KEYSTORE_PASS="<密码>"
 $env:PAWNEWS_KEY_ALIAS="pawnews"
 cd frontend\android
