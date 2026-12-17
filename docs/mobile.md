@@ -15,8 +15,8 @@
 ## 已经做的：PWA
 
 `frontend/public/manifest.webmanifest` + `public/pwa-192.png` / `pwa-512.png` /
-`pwa-maskable-512.png`（由 `frontend/scripts/make_pwa_icons.py` 生成，和托盘图标同一套形状），
-`index.html` 里加了 manifest 与 Apple touch 图标。
+`pwa-maskable-512.png`（由 `frontend/scripts/make_pwa_icons.py` 从 `frontend/src/assets/brand/` 的品牌主图生成），
+`index.html` 里加了 manifest、favicon 与 Apple touch 图标。浏览器标签页、主屏幕快捷方式和桌面快捷方式使用同一套爪印图形。
 
 **怎么用**：
 

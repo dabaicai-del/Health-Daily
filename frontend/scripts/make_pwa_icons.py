@@ -1,48 +1,43 @@
-"""生成 PWA 图标（一次性脚本，产物 frontend/public/pwa-*.png 入库）。
+"""Generate the web/PWA icon files from the brand masters.
 
-用和托盘图标同一套形状（墨绿圆角底 + 象牙色肉垫），保证任务栏、托盘、主屏幕上是同一个标识。
-跑法：`python frontend/scripts/make_pwa_icons.py`
+Run from the repository root (or any directory):
+    python frontend/scripts/make_pwa_icons.py
+
+Sources are ``src/assets/brand/pawnews-icon-master.png`` and
+``pawnews-mark-master.png``; the generated files in ``public/`` are committed.
 """
+from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-BG = (28, 51, 43, 255)      # --ink
-FG = (242, 237, 226, 255)   # --bg
-OUT = Path(__file__).resolve().parent.parent / "public"
+from icon_assets import (
+    MASKABLE_SAFE_RADIUS,
+    compose_mark,
+    load_icon,
+)
 
-
-def draw_icon(size: int, padding_ratio: float) -> Image.Image:
-    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    pad = int(size * padding_ratio)
-    # Android 的 maskable 图标会被裁成圆形/方形，内容必须留在中间安全区
-    draw.rounded_rectangle(
-        [pad, pad, size - 1 - pad, size - 1 - pad],
-        radius=int((size - 2 * pad) * 0.22),
-        fill=BG,
-    )
-    # 肉垫：一个掌心 + 三个脚趾，按比例缩放
-    inner = size - 2 * pad
-    cx, cy = size / 2, size / 2
-
-    def rel(x: float, y: float) -> tuple[float, float]:
-        return cx + (x - 0.5) * inner, cy + (y - 0.5) * inner
-
-    def ellipse(x0, y0, x1, y1):
-        a, b = rel(x0, y0)
-        c, d = rel(x1, y1)
-        draw.ellipse([a, b, c, d], fill=FG)
-
-    ellipse(0.34, 0.50, 0.66, 0.80)   # 掌心
-    ellipse(0.20, 0.30, 0.38, 0.48)   # 左趾
-    ellipse(0.42, 0.24, 0.58, 0.42)   # 中趾
-    ellipse(0.62, 0.30, 0.80, 0.48)   # 右趾
-    return image
+ROOT = Path(__file__).resolve().parent.parent
+PUBLIC = ROOT / "public"
 
 
-for size, pad in ((192, 0.08), (512, 0.08), (512, 0.22)):
-    name = f"pwa-{size}.png" if pad < 0.1 else f"pwa-maskable-{size}.png"
-    draw_icon(size, pad).save(OUT / name)
-    print(f"{(OUT / name).name} {(OUT / name).stat().st_size} bytes")
+def main() -> int:
+    icon = load_icon()
+    for size in (192, 512):
+        icon.resize((size, size), Image.LANCZOS).save(PUBLIC / f"pwa-{size}.png")
+
+    # Maskable and iOS touch icons must be full-bleed: the OS is responsible for masking.
+    compose_mark(512, MASKABLE_SAFE_RADIUS).save(PUBLIC / "pwa-maskable-512.png")
+    compose_mark(180, MASKABLE_SAFE_RADIUS).save(PUBLIC / "apple-touch-icon.png")
+
+    for size in (16, 32, 48):
+        icon.resize((size, size), Image.LANCZOS).save(PUBLIC / f"favicon-{size}.png")
+    # Multi-resolution .ico for browser tabs and older Windows shells.
+    icon.save(PUBLIC / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
+    print("wrote PWA, touch and favicon assets to", PUBLIC)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

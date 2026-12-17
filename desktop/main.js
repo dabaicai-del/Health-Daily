@@ -357,6 +357,7 @@ function createWindow() {
     minWidth: 920,
     minHeight: 640,
     title: '爪讯 Pawnews',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: '#f7f3ec',
     show: false,
     autoHideMenuBar: true,
@@ -428,7 +429,7 @@ function focusWindow() {
 /**
  * 托盘：赛题 2 的「系统级」最便宜的实证 —— 关掉窗口也还能从任务栏角落找到它。
  *
- * 图标必须是 png/ico 而不是从立绘缩，16 px 下立绘会糊成一团（见 assets/make_tray_icon.py）。
+ * 图标必须是 png/ico 而不是从立绘缩，16 px 下立绘会糊成一团（见 assets/make_desktop_icons.py）。
  * 找不到图标时**跳过托盘而不是崩**：少一个入口不能让整个桌面版起不来。
  */
 function createTray() {

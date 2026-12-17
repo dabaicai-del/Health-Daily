@@ -145,7 +145,7 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 单击图标也能唤回窗口。"今日任务"先 `focusWindow()`，再向渲染进程发 `app:navigate`，
 由 `App.tsx` 订阅后切路由（浏览器里没有这条消息，页面代码靠 `window.pawnews?.onNavigate` 判空）。
 
-图标是 `desktop/assets/tray.png`（32×32，由 `assets/make_tray_icon.py` 生成）。
+图标是 `desktop/assets/tray.png`（32×32），exe/快捷方式用 `desktop/assets/icon.ico`，窗口用 `desktop/assets/icon.png`。三者都由品牌主图经 `assets/make_desktop_icons.py` 生成。
 **它必须出现在打包白名单里**（`package.json` 的 `build.files` 已加 `assets/**/*`）——
 漏了的话开发态有托盘、装完的 exe 里没有，而且只是静默跳过，不会报错。
 

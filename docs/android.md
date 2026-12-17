@@ -111,7 +111,7 @@ cd frontend\android
 
 - `artifacts/` 里有 **debug 包**（自带调试签名，只适合开发）和 **release 包**（自己的 keystore 签名）。
   debug 包不能上应用商店；release 包可以分发，但**签名密钥要妥善保管**（丢了就没法更新）。
-- 图标已换成爪讯的（`frontend/scripts/make_android_icons.py` 从 `public/pwa-512.png` 生成
-  5 个密度 × 3 个文件，覆盖 Capacitor 默认图标）。
+- 图标已换成爪讯的（`frontend/scripts/make_android_icons.py` 从 `frontend/src/assets/brand/` 的两张主图生成
+  5 个密度 × 3 个文件，覆盖 Capacitor 默认图标；自适应图标用透明前景 + 深墨绿底色）。
 - 手机端**不能直连 RTSP**（没有 ffmpeg），只能看后端/网关转好的流。
 - iOS 这条没做，Windows 上出不了 ipa。

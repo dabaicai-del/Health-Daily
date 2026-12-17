@@ -364,6 +364,7 @@ cd backend && python test_store_tables.py    # 16 项：查询镜像表与 JSON 
 cd backend && python test_single_instance.py # 3 项：数据库排他锁
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
 python scripts/test_assets.py                # 7 项：复现资产清单与 sha256
+python scripts/test_app_icons.py             # 6 项：Web/PWA/Android/桌面图标资产与快捷方式配置
 python scripts/test_episodes_pipeline.py     # 7 项：负例契约（静息片段不能产出事件）
 python scripts/check_capabilities.py         # 后端能力表与前端按钮清单一致，否则退出 1
 cd frontend && npm test          # 59 项：任务状态 3 + mock 契约 5 + 错误映射 8 + 页面交互 12 + 摄像头 18 + 感知链路 6 + 能力清单 5 + 通用组件 2
