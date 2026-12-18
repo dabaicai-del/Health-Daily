@@ -33,6 +33,12 @@ cd ../backend && python -m pip install -r requirements.txt
 cd ../desktop && npm install
 ```
 
+打包成 exe 还需要 PyInstaller（`requirements.txt` 不含构建工具）：
+
+```bash
+python -m pip install "pyinstaller>=6.11"
+```
+
 ## 二、为什么不用 `loadFile(dist/index.html)`
 
 两个硬原因，都会直接白屏或废掉摄像头：
@@ -170,21 +176,17 @@ Windows 上要弹得出来，三件齐：`app.setAppUserModelId('cn.pawnews.desk
 ```
 frontend/dist            → resources/web        前端静态站点
 backend/dist/pawnews-server → resources/backend  Python 后端（PyInstaller 单目录产物）
-backend/.env             → resources/backend/.env           随包配置（有就带，装完即用）
-backend/.env.example     → resources/backend/.env.example   没有 .env 时的兜底模板
+backend/.env.example     → resources/backend/.env.example   配置模板
 ```
 
-首次启动时，壳按优先级把配置释放到用户数据目录：
-
-1. 随包的 `.env`（打正式版时会把本机配置一起带上，**装完直接能用真模型**）；
-2. 没有就退回 `.env.example`（只有模板，用户得自己填 Key，否则降级 demo）。
+**分发包不包含本机 `backend/.env`**，避免 exe 被解包后泄露 API Key。首次启动时，壳把 `.env.example` 复制到用户数据目录：
 
 ```
 %APPDATA%/pawnews-desktop/.env
 %APPDATA%/pawnews-desktop/data/…      立绘图层等可写数据
 ```
 
-**注意**：随包的 `.env` 含真实密钥，拿到 exe 的人解包就能读到。所以这个 exe 只适合本机答辩用，不要外传；要公开分发就把 `desktop/package.json` 里 extraResources 的 `.env` 项去掉，只留 `.env.example`。
+用户需要真模型时，在这个 `.env` 里填好自己的 Key 后重启；不填也能以 demo 降级运行。打包前请确认 `desktop/package.json` 的 extraResources 没有把 `.env` 加回来。
 
 启动顺序是**先等后端就绪，再开窗口**——否则首屏请求打在一个还没起来的服务上，用户会看到「正在读取…」停住，分不清是壳的问题还是后端的问题。
 

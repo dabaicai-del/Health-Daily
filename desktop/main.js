@@ -106,11 +106,10 @@ function probeBackend(base, timeoutMs = 1500) {
   return checkBackend(http, base, timeoutMs)
 }
 
-/** 首启动把配置复制到 userData，用户之后可直接在这个文件里改 Key。
+/** 首启动把 `.env.example` 模板复制到 userData，用户之后可直接在这个文件里改 Key。
  *  只在打包态做：源码态的配置本来就在 backend/.env。
  *
- *  优先级：随包的 `.env`（打正式版时会把本机配置一起带上，装完即用）
- *        > `.env.example`（只有模板，用户得自己填 Key，否则降级 demo）。
+ *  打包只带模板，不带本机 `.env`，避免分发包夹带 API Key。
  *  落点是 userData 而不是安装目录：安装目录可能只读，且升级会覆盖；
  *  放 userData 后用户改一次就长期有效，卸载重装也不丢。 */
 function ensureEnvTemplate() {
@@ -118,20 +117,14 @@ function ensureEnvTemplate() {
   const target = path.join(app.getPath('userData'), '.env')
   if (fs.existsSync(target)) return
 
-  const bundled = path.join(process.resourcesPath, 'backend', '.env')
   const example = path.join(process.resourcesPath, 'backend', '.env.example')
-  const source = fs.existsSync(bundled) ? bundled : example
-  if (!fs.existsSync(source)) {
-    log('[env] 未随包携带 .env / .env.example，跳过快进')
+  if (!fs.existsSync(example)) {
+    log('[env] 未随包携带 .env.example，跳过快进')
     return
   }
   try {
-    fs.copyFileSync(source, target)
-    log(
-      source === bundled
-        ? `[env] 已释放随包配置 ${target}（含 Key，装完即可用）`
-        : `[env] 已生成配置模板 ${target}（填好 Key 后重启生效）`,
-    )
+    fs.copyFileSync(example, target)
+    log(`[env] 已生成配置模板 ${target}（填好 Key 后重启生效）`)
   } catch (e) {
     log(`[env] 配置复制失败：${e.message}`)
   }

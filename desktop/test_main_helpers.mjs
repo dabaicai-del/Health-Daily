@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const { fail, ok, probeBackend, registerIpcHandler } = require('./lib/main_helpers.js')
@@ -41,4 +44,15 @@ const fakeHttp = {
 assert.equal(await probeBackend(fakeHttp, 'http://localhost:8000', 100), true)
 assert.equal(await probeBackend({ get: () => { throw new Error('bad URL') } }, 'invalid'), false)
 
-console.log('main helper tests passed')
+// 分发包不能把本机 .env 一起带走；只允许带 .env.example。
+const here = path.dirname(fileURLToPath(import.meta.url))
+const pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'))
+const backendCopy = pkg.build.extraResources.find((item) => item.from === '../backend')
+assert.ok(backendCopy, 'backend extraResources entry missing')
+assert.ok(backendCopy.filter.includes('.env.example'))
+assert.ok(!backendCopy.filter.includes('.env'))
+const main = fs.readFileSync(path.join(here, 'main.js'), 'utf8')
+assert.ok(!main.includes("path.join(process.resourcesPath, 'backend', '.env')"))
+assert.ok(main.includes("path.join(process.resourcesPath, 'backend', '.env.example')"))
+
+console.log('main helper tests passed (packaging excludes .env)')
