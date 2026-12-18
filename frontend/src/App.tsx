@@ -42,8 +42,8 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1 className="app-title">
-          <span className="issue-mark">PawNews · 每天多懂它一点</span>
-          爪讯<span className="brand-subtitle">照护手记</span>
+          <span className="issue-mark">Pawlogue · 每天多懂它一点</span>
+          微光·独白<span className="brand-subtitle">照护手记</span>
         </h1>
         <div className="app-date">
           {new Date(`${businessToday()}T00:00:00Z`).toLocaleDateString('zh-CN', {

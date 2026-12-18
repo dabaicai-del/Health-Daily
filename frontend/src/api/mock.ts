@@ -531,7 +531,7 @@ export const mockApi = {
       notice: '准确率以主人复核结果为代理，不等同于医学或实验室准确率；样本越多越有参考价值。',
       comparison: {
         camera_only: { label: '普通摄像头', actionable_events: 0, traceability: 0, description: '提供画面与回放，不把行为整理成可执行任务。' },
-        pawnews: { label: '爪讯', actionable_events: store.events.filter((e) => linkedEventIds.has(e.event_id)).length, traceability: linkedEventIds.size ? 1 : 0, description: '事件带依据、可被主人纠正，并能回溯到照护任务。' },
+        pawnews: { label: '微光·独白', actionable_events: store.events.filter((e) => linkedEventIds.has(e.event_id)).length, traceability: linkedEventIds.size ? 1 : 0, description: '事件带依据、可被主人纠正，并能回溯到照护任务。' },
       },
     })
   },
@@ -788,7 +788,7 @@ export const mockApi = {
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Pawnews//演示//CN',
+      'PRODID:-//Pawlogue//演示//CN',
       'BEGIN:VEVENT',
       `UID:${taskId}@pawnews.local`,
       'DTSTAMP:20260101T000000Z',

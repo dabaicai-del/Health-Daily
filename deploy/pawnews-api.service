@@ -6,7 +6,7 @@
 # 需要扩容时先把状态搬到共享存储，再来谈多 worker。
 
 [Unit]
-Description=PawNews API (single process)
+Description=Pawlogue API (single process)
 After=network-online.target
 Wants=network-online.target
 

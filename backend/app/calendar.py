@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 CN_TZ = timezone(timedelta(hours=8))
 TZID = "Asia/Shanghai"
 #: 产品时区固定 UTC+8（见 docs/api.md「时间」一节），导出与之一致
-PRODID = "-//Pawnews//宠物远程照护//CN"
+PRODID = "-//Pawlogue//宠物远程照护//CN"
 
 MAX_OCTETS = 75
 

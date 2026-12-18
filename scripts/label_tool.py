@@ -224,7 +224,7 @@ def resolve_inside(root: Path, relative: str) -> Path | None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PawnewsLabel/1.0"
+    server_version = "PawlogueLabel/1.0"
 
     # 由 serve() 注入
     clips_root: Path

@@ -62,7 +62,7 @@ def main() -> int:
         target = clips_dir / f"{row['sample_id']}.mp4"
         if args.download and not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-            request = Request(row["source_url"], headers={"User-Agent": "PawnewsEvaluation/1.0"})
+            request = Request(row["source_url"], headers={"User-Agent": "PawlogueEvaluation/1.0"})
             try:
                 with urlopen(request, timeout=30) as response, target.open("wb") as output:
                     while chunk := response.read(1024 * 1024):

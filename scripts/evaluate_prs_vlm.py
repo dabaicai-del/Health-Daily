@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run local PRS regression frames through the configured Pawnews VLM API."""
+"""Run local PRS regression frames through the configured Pawlogue VLM API."""
 
 from __future__ import annotations
 

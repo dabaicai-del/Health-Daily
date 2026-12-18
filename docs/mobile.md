@@ -49,7 +49,7 @@ winget install EclipseAdoptium.Temurin.17.JDK
 cd frontend
 npm i -D @capacitor/cli
 npm i @capacitor/core @capacitor/android
-npx cap init "爪讯" cn.pawnews.app --web-dir dist
+npx cap init "微光·独白" cn.pawnews.app --web-dir dist
 npm run build -- --mode api      # 必须先有 dist
 npx cap add android
 npx cap sync android

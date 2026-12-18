@@ -154,9 +154,9 @@
 
 ### 4.6 应用图标
 
-![爪讯应用图标](../frontend/public/pwa-512.png)
+![Pawlogue｜微光·独白应用图标](../frontend/public/pwa-512.png)
 
-深墨绿圆角底 + 象牙白爪印；掌垫同时处理成对话气泡，右上角绯红圆点表示「爪讯」的消息。浏览器标签页、PWA、Android 桌面和 Windows 快捷方式共用同一套主图。
+深墨绿圆角底 + 象牙白爪印；掌垫同时处理成对话气泡，右上角绯红圆点表示「微光·独白」的消息。浏览器标签页、PWA、Android 桌面和 Windows 快捷方式共用同一套主图。
 
 主图和生成方式见 [`frontend/src/assets/brand/README.md`](../frontend/src/assets/brand/README.md)；不在图标里放文字、立绘或场景，保证 16px 下仍能辨认出爪印。
 

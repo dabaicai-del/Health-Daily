@@ -1450,7 +1450,7 @@ def quality_insights() -> dict[str, Any]:
                 "description": "提供画面与回放，不把行为整理成可执行任务。",
             },
             "pawnews": {
-                "label": "爪讯",
+                "label": "微光·独白",
                 "actionable_events": len([e for e in events if e["event_id"] in linked_event_ids]),
                 "traceability": 1 if linked_event_ids else 0,
                 "description": "事件带依据、可被主人纠正，并能回溯到照护任务。",

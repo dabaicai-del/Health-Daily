@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在服务器上幂等地把爪讯跑成 HTTPS 常驻服务。
+# 在服务器上幂等地把微光·独白跑成 HTTPS 常驻服务。
 # 用法：PAWNEWS_DOMAIN=api.example.com sudo -E bash deploy/setup_server.sh
 #
 # 前置：Ubuntu/Debian + 已解析到本机的域名 + Caddy 已安装（脚本会提示，不擅自装系统包）。

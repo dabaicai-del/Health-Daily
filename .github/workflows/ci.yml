@@ -51,6 +51,7 @@ jobs:
           python scripts/test_eval_cat_clips.py
           python scripts/test_prepare_public_pet_eval.py
           python scripts/test_app_icons.py
+          python scripts/test_brand_names.py
           # 能力契约：后端能力表与前端按钮清单必须是同一份
           python scripts/check_capabilities.py
 

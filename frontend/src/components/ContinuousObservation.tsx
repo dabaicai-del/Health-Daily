@@ -95,7 +95,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
               }).catch(() => undefined)
             }
           } else {
-            setNotice('暂时还看不清它的动作，爪讯会继续留意。')
+            setNotice('暂时还看不清它的动作，微光·独白会继续留意。')
           }
           failures = 0
           api.activityTrend().then(setTrend).catch(() => undefined)
@@ -127,7 +127,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
     <section className="section">
       <h2 className="section-title">陪它待一会儿</h2>
       <div className="card observation-card">
-        <p className="hint">把镜头对准它，爪讯会留意画面里的变化。请保持页面前台显示。</p>
+        <p className="hint">把镜头对准它，微光·独白会留意画面里的变化。请保持页面前台显示。</p>
         <button className="btn-secondary" onClick={running ? stop : start}>
           {running ? '停止连续观察' : '开启手机摄像头观察'}
         </button>

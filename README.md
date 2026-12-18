@@ -1,8 +1,8 @@
-# 爪讯 · 宠物远程照护助手
+# Pawlogue｜微光·独白
 
 > 你上班的时候，它一个人在家。这个原型把摄像头里能看见的行为，翻译成此刻该做的一件照护，再把结果反馈到一只会动、能转圈的虚拟形象上。
 
-**爪讯 Pawnews** —— 爪子发来的讯息。取名理由与备选池见 [`docs/naming.md`](docs/naming.md)。界面刊头用「照护手记」，与产品名解耦：刊头是内容栏目的名字，不该随品牌改名而变。
+**Pawlogue｜微光·独白** —— 把它的一举一动，写成温柔的照护。取名与品牌说明见 [`docs/naming.md`](docs/naming.md)。界面刊头用「照护手记」，与产品名解耦：刊头是内容栏目的名字，不该随品牌改名而变。
 
 ![React](https://img.shields.io/badge/React-18-1c332b?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-1c332b?style=flat-square&logo=typescript&logoColor=white)
@@ -365,6 +365,7 @@ cd backend && python test_single_instance.py # 3 项：数据库排他锁
 python scripts/test_label_tool.py           # 24 项：片段发现、导出校验、Range 解析
 python scripts/test_assets.py                # 7 项：复现资产清单与 sha256
 python scripts/test_app_icons.py             # 6 项：Web/PWA/Android/桌面图标资产与快捷方式配置
+python scripts/test_brand_names.py           # 4 项：Pawlogue｜微光·独白的各端显示名与旧名清理
 python scripts/test_episodes_pipeline.py     # 7 项：负例契约（静息片段不能产出事件）
 python scripts/check_capabilities.py         # 后端能力表与前端按钮清单一致，否则退出 1
 cd frontend && npm test          # 59 项：任务状态 3 + mock 契约 5 + 错误映射 8 + 页面交互 12 + 摄像头 18 + 感知链路 6 + 能力清单 5 + 通用组件 2

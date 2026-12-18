@@ -338,7 +338,7 @@ function registerIpc() {
       if (!Notification.isSupported()) {
         return ok({ shown: false, reason: '系统不支持桌面通知' })
       }
-      const title = String((payload && payload.title) || '爪讯').slice(0, 64)
+      const title = String((payload && payload.title) || '微光·独白').slice(0, 64)
       const body = String((payload && payload.body) || '').slice(0, 200)
       const notification = new Notification({ title, body })
       notification.on('click', focusWindow)
@@ -356,7 +356,7 @@ function createWindow() {
     height: 840,
     minWidth: 920,
     minHeight: 640,
-    title: '爪讯 Pawnews',
+    title: 'Pawlogue｜微光·独白',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: '#f7f3ec',
     show: false,
@@ -441,9 +441,9 @@ function createTray() {
   }
   icon = icon.resize({ width: 16, height: 16 })
   tray = new Tray(icon)
-  tray.setToolTip('爪讯 Pawnews')
+  tray.setToolTip('Pawlogue｜微光·独白')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开爪讯', click: focusWindow },
+    { label: '打开微光·独白', click: focusWindow },
     {
       label: '今日任务',
       click: () => {
@@ -467,7 +467,7 @@ async function bootstrap() {
   } catch {
     logFile = ''
   }
-  log(`=== PawNews desktop v${app.getVersion()} ===`)
+  log(`=== Pawlogue desktop v${app.getVersion()} ===`)
 
   // Windows 通知的稳定性依赖它：不设或与打包 appId 不一致时，通知可能不显示或点了不回到应用。
   // 必须与 package.json 的 build.appId 保持一致（cn.pawnews.desktop）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把爪讯图标写进 Android 的 mipmap，替换 Capacitor 默认图标。
+"""把微光·独白图标写进 Android 的 mipmap，替换 Capacitor 默认图标。
 
 跑法：python frontend/scripts/make_android_icons.py
 来源：frontend/src/assets/brand/pawnews-icon-master.png（完整图标）

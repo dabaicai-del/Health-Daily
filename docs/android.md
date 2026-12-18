@@ -1,6 +1,6 @@
 # Android 安装包：怎么出的、怎么装、怎么改
 
-**产物**：`artifacts/pawnews-debug.apk`（11.2 MB，包名 `cn.pawnews.app`，标签「爪讯」）
+**产物**：`artifacts/pawnews-debug.apk`（11.2 MB，包名 `cn.pawnews.app`，标签「微光·独白」）
 → 由 `frontend/android/app/build/outputs/apk/debug/app-debug.apk` 复制而来。
 `*.apk` 与 `artifacts/` 都在 `.gitignore` 里，不进版本库。
 
@@ -105,13 +105,13 @@ cd frontend\android
 默认配置构建但签名缺失，`apksigner verify` 会报未签名。
 
 用 `apksigner verify --print-certs app-release.apk` 可确认签名者 DN（本机为
-`CN=Pawnews, OU=Dev, O=Pawnews`）。
+`CN=Pawnews, OU=Dev, O=Pawnews`）。这是既有签名证书里的历史 DN，不随品牌改名重签，否则无法覆盖安装。
 
 ## 已知限制
 
 - `artifacts/` 里有 **debug 包**（自带调试签名，只适合开发）和 **release 包**（自己的 keystore 签名）。
   debug 包不能上应用商店；release 包可以分发，但**签名密钥要妥善保管**（丢了就没法更新）。
-- 图标已换成爪讯的（`frontend/scripts/make_android_icons.py` 从 `frontend/src/assets/brand/` 的两张主图生成
+- 图标已换成微光·独白的（`frontend/scripts/make_android_icons.py` 从 `frontend/src/assets/brand/` 的两张主图生成
   5 个密度 × 3 个文件，覆盖 Capacitor 默认图标；自适应图标用透明前景 + 深墨绿底色）。
 - 手机端**不能直连 RTSP**（没有 ffmpeg），只能看后端/网关转好的流。
 - iOS 这条没做，Windows 上出不了 ipa。

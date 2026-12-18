@@ -15,7 +15,7 @@ function notifyNewTask(label: string, minutes: number) {
   const bridge = window.pawnews
   if (!bridge?.notify) return
   void bridge.notify({
-    title: '爪讯 · 今日照护已安排',
+    title: '微光·独白 · 今日照护已安排',
     body: `${label} · 预计 ${minutes} 分钟`,
   }).catch(() => undefined)
 }

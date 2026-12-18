@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // 保留控制台栈，便于定位；不把错误详情渲染给用户
-    console.error('[Pawnews] 页面渲染异常', error, info.componentStack)
+    console.error('[Pawlogue] 页面渲染异常', error, info.componentStack)
   }
 
   private reset = () => {

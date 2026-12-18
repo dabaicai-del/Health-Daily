@@ -141,7 +141,7 @@ RTSP 摄像头 ──ffmpeg 子进程──▶ MJPEG 帧（本机内存）
 
 赛题 2 要"系统级"。网页再顺，也只是浏览器里的一个标签页；托盘图标和系统通知是壳才能做的事。
 
-**托盘**（`desktop/main.js` 的 `createTray()`）：菜单三项 —— 打开爪讯 / 今日任务 / 退出。
+**托盘**（`desktop/main.js` 的 `createTray()`）：菜单三项 —— 打开微光·独白 / 今日任务 / 退出。
 单击图标也能唤回窗口。"今日任务"先 `focusWindow()`，再向渲染进程发 `app:navigate`，
 由 `App.tsx` 订阅后切路由（浏览器里没有这条消息，页面代码靠 `window.pawnews?.onNavigate` 判空）。
 
