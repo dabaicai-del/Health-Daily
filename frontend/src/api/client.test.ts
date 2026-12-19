@@ -54,7 +54,7 @@ describe('真实接口模式的错误映射', () => {
     await expect(api.today()).rejects.toMatchObject({ code: 502, message: '请求失败（HTTP 502）' })
   })
 
-  it('连不上后端（fetch 抛 TypeError）时提示检查后端，而不是抛英文异常', async () => {
+  it('连不上服务（fetch 抛 TypeError）时给用户可读提示，而不是抛英文异常', async () => {
     globalThis.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch')
     }) as unknown as typeof fetch
@@ -62,7 +62,7 @@ describe('真实接口模式的错误映射', () => {
 
     await expect(api.today()).rejects.toMatchObject({
       code: 503,
-      message: '暂时无法连接服务，请检查后端是否启动后重试',
+      message: '暂时无法连接服务，请检查网络后重试',
     })
   })
 

@@ -47,7 +47,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
 
   async function start() {
     if (usingMock) {
-      setNotice('当前为演示模式，连接真实接口后才能启动连续观察。')
+      setNotice('当前为演示模式，暂不支持连续观察。')
       return
     }
     stop()

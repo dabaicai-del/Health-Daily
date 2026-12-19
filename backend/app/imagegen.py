@@ -139,7 +139,7 @@ def provider_status() -> dict[str, Any]:
                if configured == "zhipu"
                else "按参考照片生成专属立绘")
             if configured != "demo"
-            else "未配置图像服务密钥，当前使用内置示例形象演示「换皮不换骨」流程"
+            else "当前使用内置示例形象；完成形象制作服务配置后，可按真实照片生成专属形象。"
         ),
     }
 
@@ -669,7 +669,7 @@ def hatch(photos: list[str], species: str, label: str = "照片专属形象") ->
             "skin": {"prefix": prefix, "label": label},
             "provider": "demo",
             "degraded": True,
-            "notice": "未配置图像服务密钥，已用内置示例形象演示换皮流程；配置 Key 后即可按真实照片生成。",
+            "notice": "当前使用内置示例形象；完成形象制作服务配置后，可按真实照片生成专属形象。",
         }
 
     # 真实服务：解码第一张照片 → 生成立绘 → 自动切片 → 注册皮肤

@@ -274,7 +274,8 @@ class Ingest(unittest.TestCase):
         eg.LATEST.clear()
         state = eg.latest()
         self.assertFalse(state["available"])
-        self.assertIn("还没有上报", state["notice"])
+        self.assertIn("画面分析", state["notice"])
+        self.assertNotIn("scripts", state["notice"])
 
     def test_reset_clears_previous_run(self):
         """演示重置后不能还挂着上一场的数字。"""

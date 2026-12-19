@@ -127,7 +127,7 @@ export function createFrameSource(
     case 'file':
       throw new CaptureError('not_supported', '视频文件请用文件选择器直接传入', '选择视频后由播放器截帧，不需要建来源')
     case 'simulated':
-      throw new CaptureError('not_supported', '模拟来源由后端生成事件', '不需要取帧，直接调用事件检测接口')
+      throw new CaptureError('not_supported', '模拟来源不会读取真实画面', '选择模拟行为即可生成演示事件')
     default:
       throw new CaptureError('not_supported', '未知的画面来源', '')
   }

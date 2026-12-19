@@ -93,7 +93,7 @@ async function ensureToken(): Promise<string> {
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError) throw error
-        throw new ApiError(503, '暂时无法连接服务，请检查后端是否启动后重试')
+        throw new ApiError(503, '暂时无法连接服务，请检查网络后重试')
       })
       .finally(() => {
         tokenPromise = null
@@ -121,7 +121,7 @@ async function requestRaw<T>(path: string, init: RequestInit = {}): Promise<ApiE
     } catch (error) {
       if (error instanceof ApiError) throw error
       const message = error instanceof TypeError
-        ? '暂时无法连接服务，请检查后端是否启动后重试'
+        ? '暂时无法连接服务，请检查网络后重试'
         : '网络请求失败，请稍后重试'
       throw new ApiError(503, message, { path })
     }
@@ -238,7 +238,7 @@ export const api = {
   ): Promise<AiRecognizeResponse> {
     if (USE_MOCK) {
       if (options.persist === false) {
-        return { reliable: false, message: '连续观察需要连接真实后端，请切换到真实接口模式。', reason: 'mock_mode' }
+        return { reliable: false, message: '当前为演示模式，暂不支持连续观察。', reason: 'mock_mode' }
       }
       try {
         return { reliable: true, result: await mockApi.aiRecognize(Array.isArray(frame) ? (frame[0] ?? null) : frame, species, hint) }
@@ -278,7 +278,7 @@ export const api = {
 
   activityTrend(): Promise<{ hours: { hour: string; samples: number; active: number; uncertain: number }[]; notice: string }> {
     return USE_MOCK
-      ? Promise.resolve({ hours: [], notice: '演示模式，连续观察记录请在真实接口模式查看。' })
+      ? Promise.resolve({ hours: [], notice: '当前为演示模式，暂无连续观察记录。' })
       : request('/insights/activity')
   },
 

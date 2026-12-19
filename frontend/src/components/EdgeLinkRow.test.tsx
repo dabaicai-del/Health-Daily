@@ -43,21 +43,23 @@ describe('没有上报时', () => {
   it('读取过程中有可见的占位，而不是整行消失', async () => {
     edgeMetrics.mockReturnValue(new Promise(() => {}))
     render(<EdgeLinkRow />)
-    expect(screen.getByText('正在读取端侧上报…')).toBeTruthy()
+    expect(screen.getByText('正在读取画面分析状态…')).toBeTruthy()
   })
 
-  it('显示空态与启动方式，不显示任何数字', async () => {
-    edgeMetrics.mockResolvedValue({ available: false, notice: '端侧循环还没有上报。' })
+  it('显示空态，不显示任何数字，也不提示用户去跑脚本', async () => {
+    edgeMetrics.mockResolvedValue({ available: false, notice: '当前为演示模式，暂无画面分析数据。' })
     render(<EdgeLinkRow />)
-    expect(await screen.findByText('端侧循环还没有上报。')).toBeTruthy()
+    expect(await screen.findByText('当前为演示模式，暂无画面分析数据。')).toBeTruthy()
+    expect(screen.getByText('画面分析')).toBeTruthy()
     expect(screen.queryByText(/fps/)).toBeNull()
-    expect(screen.queryByText(/上云/)).toBeNull()
+    expect(screen.queryByText(/计划上传/)).toBeNull()
+    expect(screen.queryByText(/scripts\//)).toBeNull()
   })
 
   it('读取失败时给重试入口', async () => {
     edgeMetrics.mockRejectedValueOnce(new Error('502'))
     render(<EdgeLinkRow />)
-    expect(await screen.findByText('读取失败，稍后重试')).toBeTruthy()
+    expect(await screen.findByText('暂时读取不到画面分析状态，请稍后重试。')).toBeTruthy()
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
   })
 })
@@ -66,29 +68,29 @@ describe('有上报时', () => {
   it('折起来只给一行摘要', async () => {
     edgeMetrics.mockResolvedValue(LIVE)
     render(<EdgeLinkRow />)
-    expect(await screen.findByText(/端侧 2\.1 fps/)).toBeTruthy()
-    expect(screen.getByText(/上云 6 帧/)).toBeTruthy()
-    expect(screen.getByText(/云端最长静默 45 秒/)).toBeTruthy()
+    expect(await screen.findByText(/本机 2\.1 帧\/秒/)).toBeTruthy()
+    expect(screen.getByText(/计划上传 6 帧/)).toBeTruthy()
+    expect(screen.getByText(/云端最长间隔 45 秒/)).toBeTruthy()
   })
 
   it('展开后给完整指标，并写清"没有真的调用云端"', async () => {
     const user = userEvent.setup()
     edgeMetrics.mockResolvedValue(LIVE)
     render(<EdgeLinkRow />)
-    await user.click(await screen.findByText(/端侧 2\.1 fps/))
+    await user.click(await screen.findByText(/本机 2\.1 帧\/秒/))
     // p50 / p95 在同一个 dd 里是多个文本节点，按 dt 定位它的兄弟更稳
-    const latency = screen.getByText('端侧推理 p50 / p95').nextElementSibling
+    const latency = screen.getByText('识别耗时（中位 / 95%）').nextElementSibling
     expect(latency?.textContent).toBe('50.0 / 70.8 ms')
     expect(screen.getByText('106 次')).toBeTruthy()
     expect(screen.getByText('behavior-prs3-native:224')).toBeTruthy()
-    expect(screen.getByText(/没有真的调用云端/)).toBeTruthy()
+    expect(screen.getByText(/当前版本尚未实际调用云端/)).toBeTruthy()
   })
 
   it('刷新会重新取数', async () => {
     const user = userEvent.setup()
     edgeMetrics.mockResolvedValue(LIVE)
     render(<EdgeLinkRow />)
-    await user.click(await screen.findByText(/端侧 2\.1 fps/))
+    await user.click(await screen.findByText(/本机 2\.1 帧\/秒/))
     await user.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(edgeMetrics).toHaveBeenCalledTimes(2))
   })

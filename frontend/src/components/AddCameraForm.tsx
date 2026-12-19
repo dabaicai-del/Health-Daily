@@ -86,8 +86,8 @@ export function AddCameraForm({ onAdded, onClose }: Props) {
     >
       <p className="live-cam-add-title">添加网络摄像头</p>
       <p className="live-cam-add-note">
-        地址与账号只保存在本机（<code>desktop/sources.json</code>），不上传、不进后端。
-        不知道地址时先看 <code>docs/capture.md</code> 里的品牌对照表。
+        地址与账号只保存在本机，不会上传。
+        不知道地址时，可以先查看对应品牌的摄像头说明。
       </p>
 
       <label className="live-cam-add-row">

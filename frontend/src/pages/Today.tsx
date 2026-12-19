@@ -83,8 +83,8 @@ export default function Today() {
     <section className="section">
       <div className="card">
         <div className="empty">今天的数据暂时没能读出来。</div>
-        <div className="hint" style={{ marginTop: 8 }}>可能是后端还在启动，也可能是网络短暂中断。</div>
-        <button className="btn-secondary" style={{ marginTop: 12 }} onClick={() => load().catch(() => setToast('重试失败，请检查后端'))}>重新读取</button>
+        <div className="hint" style={{ marginTop: 8 }}>可能是网络短暂中断，请稍后再试。</div>
+        <button className="btn-secondary" style={{ marginTop: 12 }} onClick={() => load().catch(() => setToast('重试失败，请稍后再试'))}>重新读取</button>
       </div>
     </section>
   )
@@ -153,19 +153,21 @@ export default function Today() {
           )}
         </div>
         <figure className="cover-stage">
-          {customSkin || avatar.decorations.length > 0 ? (
-            // 专属皮肤与装扮只存在于骨架贴图上，这时回退，避免"换装扮没反应"
-            <AvatarSprite
-              state={avatar.state}
-              species={data.pet.species}
-              decorations={avatar.decorations}
-              skin={customSkin}
-              size={260}
-            />
-          ) : (
-            <AvatarStage3D state={avatar.state} species={data.pet.species} size={260} />
-          )}
-          <figcaption className="fig-caption">FIG. 01 — 它的形象</figcaption>
+          <div className="cover-stage-frame">
+            {customSkin || avatar.decorations.length > 0 ? (
+              // 专属皮肤与装扮只存在于骨架贴图上，这时回退，避免"换装扮没反应"
+              <AvatarSprite
+                state={avatar.state}
+                species={data.pet.species}
+                decorations={avatar.decorations}
+                skin={customSkin}
+                size={260}
+              />
+            ) : (
+              <AvatarStage3D state={avatar.state} species={data.pet.species} size={260} />
+            )}
+          </div>
+          <figcaption className="fig-caption">{data.pet.name}的当前形象</figcaption>
         </figure>
       </section>
 

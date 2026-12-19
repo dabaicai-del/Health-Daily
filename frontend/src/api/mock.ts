@@ -131,7 +131,7 @@ const SOURCES: MediaSourcesData = {
   items: [
     { source: 'camera', label: '本机 / 手机摄像头', availability: 'available', note: '浏览器授权后按需抓取单帧' },
     { source: 'dji', label: '大疆 UVC 摄像头', availability: 'available', note: '支持 Webcam 模式的设备按普通摄像头接入' },
-    { source: 'rtsp', label: '网络监控摄像头', availability: 'available', note: '需桌面版与本机 ffmpeg，浏览器版会给出降级提示' },
+    { source: 'rtsp', label: '网络监控摄像头', availability: 'available', note: '需使用桌面版；浏览器版会给出降级提示' },
     { source: 'video', label: '本地视频文件', availability: 'available', note: '用于开发与回放，不接入实时画面' },
     { source: 'simulated', label: '模拟事件', availability: 'available', note: '脚本生成事件，界面标注「演示数据」' },
   ],
@@ -301,7 +301,7 @@ export const mockApi = {
       wanxiang: false,
       degraded: true,
       free: false,
-      notice: '本地演示模式，使用内置示例形象展示换皮流程；接入后端并配置 Key 后按真实照片生成。',
+      notice: '当前为示例模式，使用内置示例形象展示换装效果；正式服务可根据真实照片生成专属形象。',
     })
   },
 
@@ -313,7 +313,7 @@ export const mockApi = {
       skin: { prefix: 'pokemon-calico', label },
       provider: 'demo',
       degraded: true,
-      notice: '本地演示模式：已用内置示例形象演示换皮流程。',
+      notice: '当前为示例模式，已用内置示例形象展示换装效果。',
     }, 900)
   },
 
@@ -329,13 +329,13 @@ export const mockApi = {
       disabled_behaviors: ['drinking', 'eating', 'active', 'low_activity', 'scratching', 'near_hazard', 'vomiting'],
       abstain_behaviors: ['unknown'],
       capabilities: ['care_advice'],
-      notice: '本地演示模式没有视觉识别能力；演示规则不会分析上传画面。',
-      recognition_notice: '当前没有视觉识别模型；规则演示不会分析上传画面。',
+      notice: '当前为演示模式，暂不支持画面识别；示例规则不会分析上传画面。',
+      recognition_notice: '当前为演示模式，暂不支持画面识别；示例规则不会分析上传画面。',
     })
   },
 
   aiRecognize(_frame: string | null, _species: 'cat' | 'dog', _hint?: BehaviorCode): Promise<AiRecognizeResult> {
-    throw new MockApiError(4101, '当前演示模式没有视觉识别能力。请使用下方手动演示入口，或连接真实视觉模型。', {
+    throw new MockApiError(4101, '当前为演示模式，暂不支持画面识别。请使用下方手动记录入口，或完成服务配置后重试。', {
       reason: 'vision_unavailable',
     })
   },
@@ -348,7 +348,7 @@ export const mockApi = {
       model: 'rules',
       provider: 'demo',
       degraded: true,
-      notice: '本地演示模式：当前展示固定规则文案；接入后端并配置 Key 后按今日数据生成个性化手记。',
+      notice: '当前展示示例手记；正式服务会根据今日数据生成个性化内容。',
     })
   },
 
@@ -375,7 +375,7 @@ export const mockApi = {
       model: 'rules',
       provider: 'demo',
       degraded: true,
-      notice: '本地演示模式：当前用规则汇总异常记录；接入后端并配置 Key 后由模型写成趋势叙述。',
+      notice: '当前展示示例趋势说明；正式服务会结合记录生成更完整的趋势说明。',
     })
   },
 
@@ -395,7 +395,7 @@ export const mockApi = {
       model: 'rules',
       provider: 'demo',
       degraded: true,
-      notice: '本地演示模式：当前展示固定台词；接入后端并配置 Key 后按当日状态生成。',
+      notice: '当前展示示例台词；正式服务会根据当日状态生成。',
     })
   },
 
@@ -427,7 +427,7 @@ export const mockApi = {
       items,
       degraded: true,
       provider: 'demo',
-      notice: '本地演示模式：任务由规则按事件分档匹配；接入后端并配置 Key 后由模型从同一动作库挑选。',
+      notice: '当前为示例任务；正式服务会根据事件生成照护建议。',
     })
   },
 
@@ -545,7 +545,7 @@ export const mockApi = {
       date: new Date().toISOString().slice(0, 10),
       items: [],
       observations: 0,
-      notice: '演示模式没有观测行：接上摄像头，或运行 scripts/run_edge_loop.py --post 后这里才有片段。',
+      notice: '当前没有可显示的观察片段；连接摄像头并开启观察后，这里会显示分析结果。',
     })
   },
 
@@ -776,7 +776,7 @@ export const mockApi = {
   edgeMetrics(): Promise<EdgeMetricsSnapshot> {
     return delay({
       available: false,
-      notice: '演示模式没有端侧循环。运行 scripts/run_edge_loop.py --post 后这里才有数字。',
+      notice: '当前为演示模式，暂无画面分析数据。',
     })
   },
 

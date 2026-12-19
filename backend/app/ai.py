@@ -194,7 +194,7 @@ def provider_status() -> dict[str, Any]:
     if active == "demo" and local:
         notice = "画面识别由本机基线提供三分类粗判，其余能力按演示口径可用"
     elif active == "demo":
-        notice = "当前没有视觉识别模型；照护建议按演示规则生成，不会分析上传画面"
+        notice = "当前暂不支持画面识别；照护建议按演示规则生成，不会分析上传画面。"
     elif vlm_vision:
         notice = "画面识别、照护建议与任务建议均可用"
     else:
@@ -221,12 +221,12 @@ def provider_status() -> dict[str, Any]:
 
 def _recognition_notice(vision_kind: str, vision: bool, active: str) -> str:
     if not vision:
-        return "当前没有视觉识别模型；规则演示不会分析上传画面"
+        return "当前暂不支持画面识别；示例规则不会分析上传画面。"
     if vision_kind == "local_baseline":
-        return "本机三分类基线只对活动行为作粗判；进食/饮水、休息和其他行为均不自动判定。"
+        return "当前只对活动行为做粗略识别；进食、饮水、休息和其他行为不会自动判定。"
     if active == "demo":
-        return "当前没有可用视觉识别端点；规则演示不会分析上传画面。"
-    return "自动识别仅在有限跨域样本上验证：活动中与合并进食/饮水。休息和舔毛可能被误判，结果需主人核对。"
+        return "当前暂不支持画面识别；示例规则不会分析上传画面。"
+    return "自动识别仍在持续验证中；休息、舔毛等未覆盖行为可能被误判，结果请以主人的核对为准。"
 
 
 def _detect_provider() -> str:

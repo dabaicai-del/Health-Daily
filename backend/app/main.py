@@ -229,7 +229,7 @@ ALERT_BEHAVIORS = {"near_hazard", "vomiting"}
 MEDIA_SOURCES = [
     {"source": "camera", "label": "本机 / 手机摄像头", "availability": "available", "note": "浏览器授权后按需抓取单帧"},
     {"source": "dji", "label": "大疆 UVC 摄像头", "availability": "available", "note": "支持 Webcam 模式的设备按普通摄像头接入"},
-    {"source": "rtsp", "label": "网络监控摄像头", "availability": "available", "note": "需桌面版与本机 ffmpeg，浏览器版会给出降级提示"},
+    {"source": "rtsp", "label": "网络监控摄像头", "availability": "available", "note": "需使用桌面版；浏览器版会给出降级提示"},
     {"source": "video", "label": "本地视频文件", "availability": "available", "note": "用于开发与回放，不接入实时画面"},
     {"source": "simulated", "label": "模拟事件", "availability": "available", "note": "脚本生成事件，界面标注「演示数据」"},
 ]
@@ -241,7 +241,7 @@ SOURCE_NOTES = {s["source"]: s["note"] for s in MEDIA_SOURCES}
 SOURCE_VALUES = {
     "dji": "大疆设备",
     "camera": "本机摄像头或免驱设备",
-    "rtsp": "网络摄像头，需桌面版本机转码",
+    "rtsp": "网络摄像头，需使用桌面版",
     "video": "本地视频文件",
     "simulated": "模拟事件",
 }
@@ -841,13 +841,13 @@ def detect_event(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     if payload.get("origin") not in (None, "edge"):
         return fail(4001, "事件来源参数不合法")
     if edge_origin and (source not in SOURCE_VALUES or source == "simulated"):
-        return fail(4001, "端侧识别需要有效的真实画面来源")
+        return fail(4001, "这次识别缺少真实画面来源，请先开启摄像头或选择图片后再试")
     if edge_origin and (not isinstance(payload.get("confidence"), (int, float))
                         or not math.isfinite(float(payload["confidence"]))
                         or not 0 <= float(payload["confidence"]) <= 1
                         or not isinstance(payload.get("has_container"), bool)
                         or not isinstance(payload.get("has_cat"), bool)):
-        return fail(4001, "端侧识别需要置信度、猫检测与容器检测结果")
+        return fail(4001, "这次识别的画面信息不完整，请重新抓取画面后再试")
     if edge_origin and not payload["has_cat"]:
         return fail(4100, "没有检测到猫，已忽略本次行为判断", {
             "reason": "no_animal",
@@ -977,7 +977,7 @@ def ai_recognize(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         if status.get("degraded"):
             return fail(
                 4101,
-                "当前没有可用的视觉模型，暂时无法识别画面；可以先在「观察」页用模拟事件走一遍流程，或在「记录」页手动记一条。",
+                "当前暂不支持画面识别；可以先在「观察」页选择模拟事件，或在「记录」页手动记录。",
                 {"reason": "vision_unavailable", "degraded": True,
                  "vision_kind": status.get("vision_kind", "none")},
             )

@@ -172,7 +172,7 @@ class Delegation(unittest.TestCase):
             os.environ["AI_PROVIDER"] = "ark"
             status = ai.provider_status()
             self.assertTrue(status["vision"])
-            self.assertIn("有限跨域样本", status["recognition_notice"])
+            self.assertIn("持续验证", status["recognition_notice"])
         finally:
             for key, value in saved.items():
                 os.environ.pop(key, None)

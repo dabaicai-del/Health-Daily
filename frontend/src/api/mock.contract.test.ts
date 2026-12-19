@@ -7,7 +7,7 @@ vi.mock('./client', () => ({
   api: {
     aiRecognize: async (_frame: string, _species: 'cat' | 'dog', _hint: unknown, options: { persist?: boolean }) =>
       options.persist === false
-        ? { reliable: false, message: '连续观察需要连接真实后端，请切换到真实接口模式。', reason: 'mock_mode' }
+        ? { reliable: false, message: '当前为演示模式，暂不支持连续观察。', reason: 'mock_mode' }
         : Promise.resolve().then(() => mockApi.aiRecognize(_frame, _species)).then(result => {
           return { reliable: true, result }
         }).catch((error: unknown) => {

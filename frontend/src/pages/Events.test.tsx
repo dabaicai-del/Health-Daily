@@ -155,7 +155,7 @@ describe('观察页的确认流程', () => {
   it('当前没有视觉通道时明确说明不会分析真实画面', async () => {
     aiStatus.mockResolvedValue({ vision: false, vision_kind: 'none', notice: '' })
     renderEvents()
-    expect(await screen.findByText(/当前没有可用的视觉识别通道/)).toBeTruthy()
+    expect(await screen.findByText(/当前暂不支持画面识别/)).toBeTruthy()
   })
 
   it('手动事件入口标明为记录或演示，避免和画面识别混为一谈', async () => {

@@ -303,7 +303,7 @@ def latest() -> dict:
     if not LATEST:
         return {
             "available": False,
-            "notice": "端侧循环还没有上报。启动 scripts/run_edge_loop.py 后这里才会有数字。",
+            "notice": "暂时还没有画面分析数据。开启摄像头观察后，这里会显示当前状态。",
         }
     return dict(LATEST)
 

@@ -104,7 +104,7 @@ function proxyApi(req, res, apiBase) {
     if (res.headersSent) return res.destroy()
     sendJson(res, 502, {
       code: 5020,
-      message: '后端未启动或无法连接',
+      message: '服务暂时无法连接，请稍后重试',
       detail: String(err && err.message ? err.message : err),
       data: null,
     })
@@ -166,7 +166,7 @@ function createAppServer({
 
     // SPA 回退：深链接一律交还给前端路由
     if (serveFile(req, res, indexPath)) return
-    sendJson(res, 500, { code: 5000, message: '前端产物缺失，请先 npm run build', data: null })
+    sendJson(res, 500, { code: 5000, message: '页面暂时无法加载，请重新打开应用', data: null })
   })
 
   return new Promise((resolve, reject) => {

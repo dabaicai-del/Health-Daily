@@ -198,7 +198,7 @@ export default function Pet() {
 
   if ((!pet || !avatar) && loadError) return <section className="section"><div className="card">
     <div className="empty">宠物档案暂时没能读出来。</div>
-    <div className="hint" style={{ marginTop: 8 }}>请确认后端已启动，再重试一次。</div>
+    <div className="hint" style={{ marginTop: 8 }}>请检查网络后再试。</div>
     <button className="btn-secondary" style={{ marginTop: 12 }} onClick={load}>重新读取</button>
   </div></section>
   if (!pet || !avatar) return <div className="empty" aria-live="polite">正在读取…</div>

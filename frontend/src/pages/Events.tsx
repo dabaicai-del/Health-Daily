@@ -216,7 +216,7 @@ export default function Events() {
 
   async function captureFrame() {
     if (!sources) return
-    if (usingMock) { setCaptureNotice('当前为演示模式，请在下方演示区选择一种行为进行演示。'); return }
+    if (usingMock) { setCaptureNotice('当前为演示模式，请在下方选择一种行为进行演示。'); return }
     const active = sources.active_source
     if (active === 'video') {
       document.getElementById('event-frame-file')?.click()
@@ -237,7 +237,7 @@ export default function Events() {
         if (!bridge) throw new CaptureError('not_supported', '浏览器不能直接读取 RTSP', '请使用桌面版并配置网络摄像头')
         const candidates = await bridge.listSources()
         const selected = candidates.find((item) => item.kind === 'rtsp' && item.available)
-        if (!selected) throw new CaptureError('no_device', '没有可用的 RTSP 来源', '请在 desktop/sources.json 中配置并启用摄像头')
+        if (!selected) throw new CaptureError('no_device', '没有可用的网络摄像头', '请在桌面版中配置并启用摄像头')
         source = createFrameSource('rtsp', { sourceId: selected.id })
       } else {
         source = createFrameSource('webcam', { facingMode: 'environment' })
@@ -322,7 +322,7 @@ export default function Events() {
       <section className="section">
         <div className="card">
           <div className="empty">画面来源读取失败。</div>
-          <div className="hint" style={{ marginTop: 8 }}>请确认后端服务已启动后重试。</div>
+          <div className="hint" style={{ marginTop: 8 }}>请检查网络后重试。</div>
           <button className="btn-secondary" style={{ marginTop: 12 }} onClick={loadSources}>重试</button>
         </div>
       </section>
@@ -416,8 +416,8 @@ export default function Events() {
         <div className="card">
           <div className="hint" role="note" style={{ marginBottom: 10 }}>
             {aiStatus?.recognition_notice ?? (aiStatus?.vision
-              ? `当前视觉通道：${aiStatus.vision_kind === 'local_baseline' ? '本机粗分类' : '视觉模型'}。已验证范围有限，休息、舔毛等未覆盖行为可能被误判。`
-              : '当前没有可用的视觉识别通道。演示规则不会分析真实画面。')}
+              ? `当前识别方式：${aiStatus.vision_kind === 'local_baseline' ? '本机粗分类' : '画面识别'}。已验证范围有限，休息、舔毛等未覆盖行为可能被误判。`
+              : '当前暂不支持画面识别；示例规则不会分析真实画面。')}
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
             抓取一帧画面，或选择本机图片／短视频。识别结果会先供你核对，确认前不会生成照护任务。
