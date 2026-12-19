@@ -56,6 +56,12 @@ const todayStr = businessToday
 const dayOf = businessDayOf
 const delay = <T>(data: T, ms = 160): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(data), ms))
 const isoAfter = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString()
+const clockOf = (iso: string) => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime())
+    ? '时间未知'
+    : date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
 
 const CARE_ACTIONS: CareAction[] = [
   {
@@ -185,7 +191,7 @@ const INITIAL_STORE = JSON.parse(JSON.stringify(store)) as typeof store
 
 const actionById = (id: string) => CARE_ACTIONS.find((a) => a.action_id === id) ?? CARE_ACTIONS[0]
 
-function makeTask(actionId: string, reason: string, eventId: string | null, bucket: DetectedEvent['bucket']): Task {
+function makeTask(actionId: string, reason: string, eventId: string | null, bucket: DetectedEvent['bucket'], detail = ''): Task {
   const action = actionById(actionId)
   store.taskCounter += 1
   return {
@@ -193,6 +199,7 @@ function makeTask(actionId: string, reason: string, eventId: string | null, buck
     action_id: actionId,
     label: action.title,
     reason,
+    detail,
     source_event_id: eventId,
     visibility: action.checkable ? 'checkable' : 'timer_only',
     duration_min: action.duration_min,
@@ -341,8 +348,15 @@ export const mockApi = {
   },
 
   careAdvice(): Promise<CareAdvice> {
+    const observations = store.events.slice(-4).map((event) =>
+      `${clockOf(event.detected_at)} ${BEHAVIOR_LABEL[event.behavior_code]}${event.simulated ? '（演示）' : ''}`,
+    )
     return delay({
       headline: `${store.pet.name}今天有 ${todayTasks().length} 件照护待办`,
+      observations: observations.length ? observations : ['今天还没有可确认的行为记录'],
+      missing: observations.length
+        ? ['饮水、活动减少等行为尚未自动覆盖，不能只凭没有记录下判断']
+        : ['今天还没有有效观察记录'],
       advice: todayTasks().length ? '先完成排在最上面的那件照护任务，做完再看它的状态变化。' : '今天没有待办，可以继续留意它的日常。',
       note: '今天记录的每一件事都写明了依据，形象的变化也有据可查。没有异常就照常陪它，一次只调整一处，继续观察就好。',
       model: 'rules',
@@ -413,10 +427,17 @@ export const mockApi = {
     }
     const items = ids.slice(0, 3).map((id, i) => {
       const action = actionById(id)
+      const related = store.events.find((event) => BEHAVIOR_TO_ACTIONS[event.behavior_code].includes(id))
+      const evidence = store.events
+        .filter((event) => BEHAVIOR_TO_ACTIONS[event.behavior_code].includes(id))
+        .slice(0, 2)
+        .map((event) => `${clockOf(event.detected_at)} ${BEHAVIOR_LABEL[event.behavior_code]}${event.simulated ? '（演示）' : ''}`)
       return {
         action_id: id,
         title: action.title,
-        reason: recent ? `今天记录了「${BEHAVIOR_LABEL[recent.behavior_code]}」` : '日常保持，选一件基础照护',
+        reason: related ? `今天记录了「${BEHAVIOR_LABEL[related.behavior_code]}」，先安排这项照护` : '今天没有新的可确认记录，先做基础照护',
+        detail: action.steps.slice(0, 2).join('；').slice(0, 90),
+        evidence,
         duration_min: action.duration_min,
         points: action.points,
         priority: i + 1,
@@ -431,7 +452,7 @@ export const mockApi = {
     })
   },
 
-  adoptTaskPlan(actionId: string, reason?: string): Promise<AdoptResult> {
+  adoptTaskPlan(actionId: string, reason?: string, detail?: string): Promise<AdoptResult> {
     const existing = todayTasks().find((t) => t.action_id === actionId)
     if (existing) return delay({ task: existing, reused: true })
     // 今天做过的动作不再重复建单，与真后端保持一致的积分口径。
@@ -444,7 +465,7 @@ export const mockApi = {
       (t) => t.action_id === actionId && t.status === 'skipped' && dayOf(t.created_at) === todayStr(),
     )
     if (skipped) return delay({ task: skipped, reused: true })
-    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch')
+    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch', (detail ?? '').slice(0, 120))
     store.tasks.push(task)
     return delay({ task, reused: false })
   },

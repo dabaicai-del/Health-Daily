@@ -63,6 +63,7 @@ LOCAL_CLASS_MAP = {"active": "active"}
 
 # 触发降级的诊断类措辞：模型一旦越界谈病因/用药，就不采信它的输出。
 FORBIDDEN_TERMS = ("确诊", "诊断为", "病因是", "处方", "服用", "喂药", "打针", "静脉", "手术")
+INTERNAL_SUMMARY_TERMS = ("系统记录", "事件列表", "异常记录为空", "生成小结时", "待办数量", "字段")
 
 ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 QWEN_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -90,16 +91,18 @@ low_activity 需要长期个人活动基线，本接口未提供该基线，休�
 
 RECOGNIZE_USER = "请判断这一帧里宠物的行为，并严格按系统要求输出 JSON。"
 
-CARE_SYSTEM = """你是宠物远程照护助手的文案编辑。输入是一段结构化的今日照护数据，
-你要把它写成给主人看的简短中文文案。必须只输出一个 JSON 对象，
-不要输出任何解释文字或 Markdown 围栏，字段如下：
-{"headline": string, "advice": string, "note": string}
-headline：一句今日概括，不超过 24 字。
-advice：一条最值得先做的照护建议，不超过 46 字，必须落在输入给出的动作范围内，
-不要凭空发明新动作。
-note：一段"每日手记"口吻的收口文字，不超过 90 字，温和、具体、有画面感。
-硬性禁止：不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言、
-不得建议立即就医以外的医疗处置。只能描述观察到的变化和照护动作。"""
+CARE_SYSTEM = """你是宠物远程照护助手的今日小结编辑。输入是结构化的今日观察、异常、照护动作与任务完成情况。
+必须只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 围栏，字段如下：
+{"headline": string, "observations": [string], "missing": [string], "advice": string, "note": string}
+headline：一句今日小结，不超过 30 字，必须落到今天最具体的一条观察上；没有事件时写“今天还没有可确认的记录”。
+observations：1–4 条，每条不超过 42 字。只写主人看得见的观察，按时间写“时间 + 行为或记录 + 可见依据或来源”，只能引用输入里出现过的事实；没有事件时只写一条“今天还没有可确认的行为记录”。不要把输入字段、系统记录、生成过程、待办数量、异常记录为空等后台信息写进观察。
+missing：0–3 条，每条不超过 36 字，写今天缺什么记录、哪些行为没有自动识别、哪些结论还不能下，用主人能看懂的话。
+advice：一条最值得先做的照护建议，不超过 60 字，只能使用输入给出的动作名称，并说明针对哪条记录或哪项缺口。
+note：一段每日手记口吻的收口文字，不超过 120 字，温和、具体，写出今天和接下来要注意的事。
+硬性禁止：不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言；
+不得把“没有记录”说成“没有发生”；输入标为演示的数据必须写明“演示”，没有事件时不能虚构记录。
+所有输出都必须是给主人看的自然中文，不得出现“系统记录”“事件列表”“异常记录为空”“生成小结时”等实现口径。
+只有输入里已经出现需要线下确认的明确线索时，才可以在建议里用“联系兽医”这类保守表述。"""
 
 TREND_FORBIDDEN = ("已证实", "已确认", "已经好转", "已痊愈", "明显改善", "病情", "疗程")
 
@@ -144,19 +147,24 @@ LINE_USER_TEMPLATE = """宠物：{pet}
 
 
 CARE_USER_TEMPLATE = """宠物档案：{pet}
+当前时间：{now}
+自动识别覆盖：{coverage}
 
-今日事件（行为码 / 分档 / 依据）：
+今日事件（时间 / 行为 / 来源 / 置信度 / 是否演示 / 画面依据）：
 {events}
 
-异常记录：
+异常记录（行为 / 程度 / 日期）：
 {anomalies}
 
-任务情况：待办 {pending} 项，已完成 {done} 项
-{actions}
+今日照护：待办 {pending} 项，已完成 {done} 项，已略过 {skipped} 项
+已完成动作：{done_actions}
+已略过动作：{skipped_actions}
+最近几天照护反馈：
+{recent_feedback}
 
+可用照护动作：{actions}
 
-请按系统要求输出 JSON。注意：没有事件时也要给一条常规照护建议，
-不要把"演示数据"写成真实检测结果。"""
+请按系统要求输出 JSON。没有事件时也要如实写“没有可确认的记录”，不要把演示数据写成真实检测结果。"""
 
 
 # ---------------------------------------------------------------- provider 探测
@@ -279,17 +287,25 @@ def _endpoint() -> tuple[str, str, str, str]:
 
 # ---------------------------------------------------------------- OpenAI 兼容调用
 
-def _chat(messages: list[dict[str, Any]], *, vision: bool, timeout: int = 25) -> str:
+def _chat(
+    messages: list[dict[str, Any]],
+    *,
+    vision: bool,
+    timeout: int = 25,
+    max_tokens: int = 400,
+) -> str:
     """调用 OpenAI 兼容 /chat/completions，返回 assistant 的文本内容。
 
     只依赖标准库 urllib，与 imagegen.py 一致，不新增第三方依赖。
+    max_tokens 默认给视觉判断留 400；任务编排和小结结构更长时由调用方显式抬高，
+    否则模型会在 JSON 中间被截断，看起来像“模型没接好”，实际是输出额度不够。
     """
     base_url, api_key, vlm_model, llm_model = _endpoint()
     payload: dict[str, Any] = {
         "model": vlm_model if vision else llm_model,
         "messages": messages,
         "temperature": 0.2,
-        "max_tokens": 400,
+        "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
     req = urllib.request.Request(
@@ -469,53 +485,79 @@ def recognize(frame: str | None, species: str, hint: str | None = None) -> dict[
 # ---------------------------------------------------------------- 能力二：照护建议 / 每日手记
 
 def care_advice(context: dict[str, Any]) -> dict[str, Any] | None:
-    """把今日结构化数据写成三段个性化文案。失败或降级返回 None。"""
+    """把今日结构化数据写成有时间、有依据的今日小结。失败或降级返回 None。"""
     if _detect_provider() == "demo":
         return None
 
     pet = context.get("pet") or {}
-    events = context.get("events") or []
-    anomalies = context.get("anomalies") or []
+    events = [event for event in (context.get("events") or []) if isinstance(event, dict)]
+    anomalies = [item for item in (context.get("anomalies") or []) if isinstance(item, dict)]
     actions = context.get("actions") or []
 
     event_lines = "\n".join(
-        f"- {e.get('behavior_code', '?')} / {e.get('bucket', '?')} / {_safe_text(e.get('reason'), 50)}"
-        for e in events[:12]
+        f"- {e.get('when') or '时间未知'} / {e.get('behavior_label') or e.get('behavior_code', '?')} / "
+        f"{e.get('source_label') or '来源未知'} / 置信度 {_confidence_text(e.get('confidence'))} / "
+        f"{'演示数据' if e.get('simulated') else '真实记录'} / {_safe_text(e.get('reason'), 80)}"
+        for e in events[:16]
     ) or "（今天还没有事件记录）"
     anomaly_lines = "\n".join(
-        f"- {a.get('behavior_code', '?')} 程度 {a.get('level', '?')}（{a.get('date', '')}）"
+        f"- {a.get('behavior_label') or a.get('behavior_code', '?')} / 程度 {a.get('level', '?')} / {a.get('date', '')}"
         for a in anomalies[:8]
     ) or "（今天还没有异常记录）"
-    action_lines = "可用照护动作：" + "、".join(str(a) for a in actions[:10]) if actions else "可用照护动作：见固定动作库"
+    action_lines = "、".join(str(a) for a in actions[:10]) or "见固定动作库"
+    done_actions = "、".join(str(a) for a in (context.get("done_actions") or [])[:6]) or "（无）"
+    skipped_actions = "、".join(str(a) for a in (context.get("skipped_actions") or [])[:6]) or "（无）"
+    feedback = "\n".join(f"- {item}" for item in (context.get("recent_feedback") or [])[:8]) or "（最近没有照护反馈）"
 
     user = CARE_USER_TEMPLATE.format(
         pet=f"{pet.get('name', '宠物')}，{'猫' if pet.get('species') == 'cat' else '狗'}，{pet.get('breed', '未知品种')}，{pet.get('age_years', '?')} 岁",
+        now=context.get("now") or "当前时间未知",
+        coverage=context.get("coverage") or "自动识别覆盖范围未知",
         events=event_lines,
         anomalies=anomaly_lines,
         pending=context.get("pending", 0),
         done=context.get("done", 0),
+        skipped=context.get("skipped", 0),
+        done_actions=done_actions,
+        skipped_actions=skipped_actions,
+        recent_feedback=feedback,
         actions=action_lines,
     )
     try:
         parsed = _parse_json(_chat(
             [{"role": "system", "content": CARE_SYSTEM}, {"role": "user", "content": user}],
             vision=False,
+            max_tokens=900,
         ))
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError,
             ValueError, RuntimeError, KeyError, OSError):
         return None
 
-    headline = _safe_text(parsed.get("headline"), 24)
-    advice = _safe_text(parsed.get("advice"), 46)
-    note = _safe_text(parsed.get("note"), 90)
-    if not headline or not advice or not note:
+    headline = _safe_text(parsed.get("headline"), 30)
+    advice = _safe_text(parsed.get("advice"), 60)
+    note = _safe_text(parsed.get("note"), 120)
+    observations = _text_list(parsed.get("observations"), limit=42, max_items=4)
+    missing = _text_list(parsed.get("missing", []), limit=36, max_items=3)
+    if not headline or not advice or not note or missing is None:
         return None
-    joined = headline + advice + note
+    if observations is None:
+        return None
+    if not events:
+        # 没有事件时，模型有时把“事件列表为空/系统记录”当观察写出来。
+        # 这类内容不该给主人看；保留 AI 的 conclusion/advice/note，观察固定为一句真话。
+        observations = ["今天还没有可确认的行为记录"]
+    if not observations:
+        return None
+    joined = " ".join([headline, advice, note, *observations, *missing])
     if any(term in joined for term in FORBIDDEN_TERMS):
+        return None
+    if any(term in joined for term in INTERNAL_SUMMARY_TERMS):
         return None
 
     return {
         "headline": headline,
+        "observations": observations,
+        "missing": missing,
         "advice": advice,
         "note": note,
         "model": "llm",
@@ -613,93 +655,173 @@ def pet_line(context: dict[str, Any]) -> dict[str, Any] | None:
 
 # ---------------------------------------------------------------- 能力五：任务编排（LLM 从固定库挑选）
 
-PLAN_SYSTEM = """你是宠物远程照护助手的任务编排。输入是今日事件、异常记录、待办情况
-与一份固定照护动作库。你要从动作库里挑选 2–3 个今天最该做的动作。
+PLAN_SYSTEM = """你是宠物远程照护助手的任务编排。输入是今日事件、异常记录、照护动作库、今日已处理动作与最近照护反馈。
+你要从动作库里挑选 2–3 个今天最该做的动作，并给出具体执行提示。
 必须只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 围栏：
-{"tasks": [{"action_id": string, "reason": string, "priority": integer}]}
+{"tasks": [{"action_id": string, "reason": string, "detail": string, "priority": integer, "evidence_event_ids": [string]}]}
 硬性规则：
-- action_id 必须严格取自输入给出的动作库，不得发明、不得改写、不得拼接新 id。
-- reason 说明为什么做这件事，不超过 40 字，只能引用输入里出现过的事实。
+- action_id 必须严格取自输入给出的动作库，不得发明、改写或拼接新 id。
+- reason 说明为什么现在做这件事，不超过 64 字；必须引用输入里具体的时间、行为、待办或缺口，不能只写“今天需要照护”“日常保持”。
+- detail 是给主人的具体执行提示，不超过 90 字；只能基于输入事实和该动作的步骤，不能编造观察结论，不能改变动作本身。
+- evidence_event_ids 只能引用输入事件里的编号，最多 2 个；没有合适事件时给空数组，不能编造编号。
 - priority 是 1–3 的整数，1 表示最先做，同一批里不能重复。
-- 已在当前待办里的动作不要重复选。
-- 不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言。
-- 今日没有任何事件与异常时，选日常基础照护，reason 写「日常保持」。"""
+- 今日待办、已完成、已略过的动作都不要重复选；最近经常略过的动作除非今天出现明确新证据，否则不要优先选。
+- 今日没有事件与异常时，可以选基础照护，reason 要写明“今天没有可确认的记录，先做基础照护”，不能假装看到行为。
+- 未自动覆盖的行为（例如饮水、挠抓）没有记录不代表没有发生，不能据此下结论或制造焦虑。
+- 不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言。"""
 
 PLAN_USER_TEMPLATE = """宠物：{pet}
-今日事件：{events}
-异常记录：{anomalies}
-当前待办 {pending} 项，已完成 {done} 项
+当前时间：{now}
+自动识别覆盖：{coverage}
 
-固定动作库（action_id / 标题 / 时长 / 标签）：
+今日事件（编号 / 时间 / 行为 / 来源 / 置信度 / 是否演示 / 画面依据）：
+{events}
+
+异常记录（行为 / 程度 / 日期）：
+{anomalies}
+
+今日任务：待办 {pending} 项，已完成 {done} 项，已略过 {skipped} 项
+已完成动作：{done_actions}
+已略过动作：{skipped_actions}
+最近几天照护反馈：
+{recent_feedback}
+
+固定动作库（action_id / 标题 / 时长 / 标签 / 执行步骤）：
 {library}
 
 请按系统要求输出 JSON。"""
 
 
-def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """让 LLM 从固定动作库里挑选 2–3 个任务。
+def _confidence_text(value: Any) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "未知"
+    if not math.isfinite(number):
+        return "未知"
+    return f"{round(max(0.0, min(1.0, number)) * 100)}%"
 
-    只做「挑选 + 说明理由」，**不创造新动作、不改积分与时长**：
-    返回的 action_id 必须命中传入的动作库白名单，否则整批丢弃。
-    这样既用上了大模型的上下文判断，又保住幂等与可回溯。
+
+def _text_list(value: Any, *, limit: int, max_items: int) -> list[str] | None:
+    if not isinstance(value, list):
+        return None
+    items: list[str] = []
+    for entry in value:
+        text = _safe_text(entry, limit)
+        if text:
+            items.append(text)
+    return items[:max_items]
+
+
+def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """让 LLM 从固定动作库里挑选 2–3 个任务，并生成具体执行提示。
+
+    只做「挑选 + 说明理由 + 补充做法」，**不创造新动作、不改积分与时长**：
+    返回的 action_id 必须命中传入的动作库白名单，证据编号必须来自今天的输入事件。
     """
     if _detect_provider() == "demo":
         return None
 
-    library = context.get("library") or []
+    library = [item for item in (context.get("library") or []) if isinstance(item, dict)]
     if not library:
         return None
     valid = {str(a.get("action_id")) for a in library}
+    by_action = {str(a.get("action_id")): a for a in library}
 
     pet = context.get("pet") or {}
-    events = context.get("events") or []
-    anomalies = context.get("anomalies") or []
+    events = [event for event in (context.get("events") or []) if isinstance(event, dict)]
+    anomalies = [item for item in (context.get("anomalies") or []) if isinstance(item, dict)]
+    valid_events = {str(e.get("event_id")) for e in events if e.get("event_id")}
+
+    event_lines = "\n".join(
+        f"- {e.get('event_id', '?')} / {e.get('when') or '时间未知'} / "
+        f"{e.get('behavior_label') or e.get('behavior_code', '?')} / "
+        f"{e.get('source_label') or '来源未知'} / 置信度 {_confidence_text(e.get('confidence'))} / "
+        f"{'演示数据' if e.get('simulated') else '真实记录'} / {_safe_text(e.get('reason'), 80)}"
+        for e in events[:12]
+    ) or "（今天还没有事件记录）"
+    anomaly_lines = "\n".join(
+        f"- {a.get('behavior_label') or a.get('behavior_code', '?')} / 程度 {a.get('level', '?')} / {a.get('date', '')}"
+        for a in anomalies[:6]
+    ) or "（今天还没有异常记录）"
     lib_lines = "\n".join(
-        f"- {a.get('action_id')} / {a.get('title')} / {a.get('duration_min')} 分钟 / {'、'.join(a.get('tags') or [])}"
+        f"- {a.get('action_id')} / {a.get('title')} / {a.get('duration_min')} 分钟 / "
+        f"{'、'.join(a.get('tags') or [])} / 步骤：{'；'.join(str(step) for step in (a.get('steps') or [])[:3])}"
         for a in library
     )
     user = PLAN_USER_TEMPLATE.format(
         pet=f"{pet.get('name', '宠物')}（{'猫' if pet.get('species') == 'cat' else '狗'}，{pet.get('age_years', '?')} 岁）",
-        events="、".join(str(e) for e in events[:8]) or "（今天还没有事件记录）",
-        anomalies="、".join(str(a) for a in anomalies[:6]) or "（今天还没有异常记录）",
+        now=context.get("now") or "当前时间未知",
+        coverage=context.get("coverage") or "自动识别覆盖范围未知",
+        events=event_lines,
+        anomalies=anomaly_lines,
         pending=context.get("pending", 0),
         done=context.get("done", 0),
+        skipped=context.get("skipped", 0),
+        done_actions="、".join(str(a) for a in (context.get("done_actions") or [])[:6]) or "（无）",
+        skipped_actions="、".join(str(a) for a in (context.get("skipped_actions") or [])[:6]) or "（无）",
+        recent_feedback="\n".join(f"- {item}" for item in (context.get("recent_feedback") or [])[:8]) or "（最近没有照护反馈）",
         library=lib_lines,
     )
     try:
-        parsed = _parse_json(_chat(
+        raw_text = _chat(
             [{"role": "system", "content": PLAN_SYSTEM}, {"role": "user", "content": user}],
             vision=False,
-        ))
+            max_tokens=1400,
+        )
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError,
             ValueError, RuntimeError, KeyError, OSError):
+        return None
+    try:
+        parsed = _parse_json(raw_text)
+    except (ValueError, RuntimeError, KeyError):
         return None
 
     raw = parsed.get("tasks")
     if not isinstance(raw, list):
         return None
 
-    pending_actions = set(context.get("pending_actions") or [])
+    unavailable = set(context.get("unavailable_actions") or context.get("pending_actions") or [])
     picked: list[tuple[int, dict[str, Any]]] = []
     seen: set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
             continue
         aid = _safe_text(item.get("action_id"), 60)
-        if aid not in valid or aid in seen or aid in pending_actions:
+        if aid not in valid or aid in seen or aid in unavailable:
             continue
-        reason = _safe_text(item.get("reason"), 40)
+        reason = _safe_text(item.get("reason"), 64)
         if not reason:
             continue
-        if any(term in reason for term in FORBIDDEN_TERMS):
+        detail = _safe_text(item.get("detail"), 90)
+        if not detail:
+            # 模型没给具体做法时，退回动作库自己的步骤，避免只给一句空泛理由。
+            detail = "；".join(str(step) for step in (by_action.get(aid, {}).get("steps") or [])[:2])[:90]
+        if not detail:
+            continue
+        if any(term in reason or term in detail for term in FORBIDDEN_TERMS):
             # 一条越界就整批不采信，避免把诊断口径漏进任务说明
             return None
+
+        raw_evidence = item.get("evidence_event_ids")
+        evidence_ids: list[str] = []
+        if isinstance(raw_evidence, list):
+            for raw_id in raw_evidence[:4]:
+                event_id = _safe_text(raw_id, 40)
+                if event_id in valid_events and event_id not in evidence_ids:
+                    evidence_ids.append(event_id)
+
         try:
             priority = int(item.get("priority", len(picked) + 1))
         except (TypeError, ValueError):
             priority = len(picked) + 1
         seen.add(aid)
-        picked.append((priority, {"action_id": aid, "reason": reason}))
+        picked.append((priority, {
+            "action_id": aid,
+            "reason": reason,
+            "detail": detail,
+            "evidence_event_ids": evidence_ids[:2],
+        }))
 
     if not picked:
         return None

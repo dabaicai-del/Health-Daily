@@ -1019,6 +1019,42 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   line-height: 1.4;
   color: var(--text);
 }
+.ai-journal-facts {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+.ai-journal-facts li {
+  position: relative;
+  padding-left: 14px;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  color: var(--text);
+}
+.ai-journal-facts li::before {
+  content: '·';
+  position: absolute;
+  left: 3px;
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.ai-journal-missing {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-left: 2px solid var(--line);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text-sub);
+}
+.ai-journal-missing-label {
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+}
+.ai-journal-missing-label::after { content: '：'; }
+.ai-journal-facts + .ai-journal-advice { margin-top: 14px; }
 .ai-journal-advice {
   margin-top: 8px;
   font-size: var(--fs-base);
@@ -1553,6 +1589,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .task-state.is-done { color: var(--accent-ink); }
 .task-state.is-done::before { content: '✓'; margin-right: 6px; }
+
+.plan-detail {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text);
+}
+.task-detail {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  color: var(--text-sub);
+}
+.plan-evidence {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+.plan-evidence-label {
+  margin-right: 8px;
+  letter-spacing: 0.06em;
+}
 
 .task-actions {
   display: flex;

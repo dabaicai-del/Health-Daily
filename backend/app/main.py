@@ -57,8 +57,8 @@ from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import (ai, avatar_state, behavior_veto, calendar, episode_service, edge, imagegen,
-                 metrics, ratelimit, security, store, thresholds)
+from app import (ai, avatar_state, behavior_veto, calendar, capabilities, episode_service, edge,
+                 imagegen, metrics, ratelimit, security, store, thresholds)
 
 app = FastAPI(
     title="宠物远程照护助手 API",
@@ -243,6 +243,14 @@ SOURCE_VALUES = {
     "camera": "本机摄像头或免驱设备",
     "rtsp": "网络摄像头，需使用桌面版",
     "video": "本地视频文件",
+    "simulated": "模拟事件",
+}
+
+SOURCE_AI_LABEL = {
+    "dji": "大疆 UVC",
+    "camera": "本机或手机摄像头",
+    "rtsp": "网络监控摄像头",
+    "video": "本地视频",
     "simulated": "模拟事件",
 }
 
@@ -495,7 +503,7 @@ def pending_tasks() -> list[dict[str, Any]]:
     ]
 
 
-def make_task(action_id: str, reason: str, event_id: str | None, bucket: str) -> dict[str, Any]:
+def make_task(action_id: str, reason: str, event_id: str | None, bucket: str, detail: str = "") -> dict[str, Any]:
     action = ACTION_MAP[action_id]
     STATE["task_counter"] += 1
     return {
@@ -503,6 +511,7 @@ def make_task(action_id: str, reason: str, event_id: str | None, bucket: str) ->
         "action_id": action_id,
         "label": action["title"],
         "reason": reason,
+        "detail": detail,
         "source_event_id": event_id,
         "visibility": "checkable" if action["checkable"] else "timer_only",
         "duration_min": action["duration_min"],
@@ -1055,30 +1064,153 @@ def activity_insights() -> dict[str, Any]:
                "notice": "最近7天按小时统计有效模型采样；未知及低置信度单列，采样间隔不推算活动时长。"})
 
 
+def _local_clock(iso_ts: str | None) -> str:
+    """把 UTC 时间戳转成页面使用的本地时刻；解析失败时不猜时间。"""
+    try:
+        at = datetime.fromisoformat(str(iso_ts or "").replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return "时间未知"
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return at.astimezone(CN_TZ).strftime("%H:%M")
+
+
+def _event_ai_view(event: dict[str, Any]) -> dict[str, Any]:
+    behavior = event.get("behavior_code", "?")
+    return {
+        "event_id": event.get("event_id", ""),
+        "when": _local_clock(event.get("detected_at")),
+        "behavior_code": behavior,
+        "behavior_label": BEHAVIOR_LABEL.get(behavior, str(behavior)),
+        "bucket": event.get("bucket", "?"),
+        "source_label": SOURCE_AI_LABEL.get(event.get("source"), event.get("source") or "来源未知"),
+        "confidence": event.get("confidence"),
+        "simulated": bool(event.get("simulated")),
+        "reason": event.get("reason") or "",
+        "suggested_action_ids": list(event.get("suggested_action_ids") or []),
+    }
+
+
+def _event_evidence(event: dict[str, Any]) -> str:
+    label = f"{event.get('when') or '时间未知'} {event.get('behavior_label') or event.get('behavior_code', '?')}"
+    return label + ("（演示）" if event.get("simulated") else "")
+
+
+def _task_state_for_day(day: str) -> dict[str, Any]:
+    tasks = [
+        task for task in STATE["tasks"]
+        if day_of(task.get("created_at") or task.get("due_at")) == day
+    ]
+    pending = [task for task in tasks if task.get("status") == "pending"]
+    done = [task for task in tasks if task.get("status") == "done"]
+    skipped = [task for task in tasks if task.get("status") == "skipped"]
+    return {
+        "pending": len(pending),
+        "done": len(done),
+        "skipped": len(skipped),
+        "pending_actions": [task.get("action_id") for task in pending if task.get("action_id")],
+        "done_actions": [str(task.get("label") or "") for task in done if task.get("label")],
+        "skipped_actions": [str(task.get("label") or "") for task in skipped if task.get("label")],
+        "unavailable_actions": sorted({
+            task.get("action_id") for task in tasks
+            if task.get("status") in ("pending", "done", "skipped") and task.get("action_id")
+        }),
+    }
+
+
+def _recent_task_feedback(day: str, days: int = 3) -> list[str]:
+    """把最近几天的完成/略过次数收成短句，让模型知道哪些动作试过、哪些总被跳过。"""
+    try:
+        current = date_cls.fromisoformat(day)
+    except ValueError:
+        return []
+    cutoff = current - timedelta(days=days)
+    counts: dict[str, dict[str, int]] = {}
+    for task in STATE["tasks"]:
+        status = task.get("status")
+        if status not in ("done", "skipped"):
+            continue
+        created = task.get("created_at") or task.get("due_at")
+        if not created:
+            continue
+        try:
+            task_day = date_cls.fromisoformat(day_of(created))
+        except ValueError:
+            continue
+        if not cutoff <= task_day < current:
+            continue
+        label = str(task.get("label") or task.get("action_id") or "").strip()
+        if not label:
+            continue
+        bucket = counts.setdefault(label, {"done": 0, "skipped": 0})
+        bucket[status] += 1
+    ordered = sorted(counts.items(), key=lambda item: -(item[1]["done"] + item[1]["skipped"]))
+    return [f"{label}：完成 {value['done']} 次，略过 {value['skipped']} 次" for label, value in ordered[:8]]
+
+
+def _coverage_note() -> str:
+    measured = "、".join(BEHAVIOR_LABEL[code] for code in capabilities.measured() if code in BEHAVIOR_LABEL)
+    manual = "、".join(BEHAVIOR_LABEL[code] for code in capabilities.manual_only() if code in BEHAVIOR_LABEL)
+    return (
+        f"自动识别只覆盖：{measured or '无'}；"
+        f"未自动覆盖：{manual or '无'}。"
+        "未覆盖的行为没有记录，不代表没有发生。"
+    )
+
+
 def _ai_context() -> dict[str, Any]:
     """把今日结构化数据组装成 LLM 输入；不传原始画面、不传用户隐私。"""
     day = today_str()
+    events = sorted(
+        (event for event in STATE["events"] if day_of(event["detected_at"]) == day),
+        key=lambda event: event.get("detected_at") or "",
+    )
+    task_state = _task_state_for_day(day)
+    anomalies = [
+        {
+            "behavior_code": anomaly.get("behavior_code"),
+            "behavior_label": BEHAVIOR_LABEL.get(anomaly.get("behavior_code"), anomaly.get("behavior_code")),
+            "level": anomaly.get("level"),
+            "date": anomaly.get("date"),
+        }
+        for anomaly in STATE["anomalies"]
+        if anomaly.get("date") == day
+    ]
+    actions = [
+        action["title"] for action in CARE_ACTIONS
+        if STATE["pet"].get("species") in action.get("species", [])
+    ]
     return {
         "pet": STATE["pet"],
-        "events": [
-            {"behavior_code": e["behavior_code"], "bucket": e["bucket"], "reason": e["reason"]}
-            for e in STATE["events"] if day_of(e["detected_at"]) == day
-        ],
-        "recent_observations": [dict(row) for row in STATE.get("observations", [])
-                                if day_of(row["at"]) == day][-12:],
-        "anomalies": [dict(a) for a in STATE["anomalies"]],
-        "pending": len(pending_tasks()),
-        "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
-        "actions": [a["title"] for a in CARE_ACTIONS],
+        "now": _local_clock(now_iso()),
+        "coverage": _coverage_note(),
+        "events": [_event_ai_view(event) for event in events[-16:]],
+        "anomalies": anomalies,
+        "pending": task_state["pending"],
+        "done": task_state["done"],
+        "skipped": task_state["skipped"],
+        "done_actions": task_state["done_actions"],
+        "skipped_actions": task_state["skipped_actions"],
+        "recent_feedback": _recent_task_feedback(day),
+        "actions": actions,
     }
 
 
 @app.get(API + "/ai/care-advice")
 def ai_care_advice() -> dict[str, Any]:
-    """生成今日照护建议与每日手记；降级时返回固定规则文案。"""
-    result = ai.care_advice(_ai_context())
+    """生成今日照护小结；降级时仍把今天的观察摆清楚，不能变成空话。"""
+    context = _ai_context()
+    result = ai.care_advice(context)
     if result is None:
         pending = pending_tasks()
+        events = context.get("events") or []
+        observations = [
+            _event_evidence(event) for event in events[-4:]
+        ] or ["今天还没有可确认的行为记录"]
+        missing = (
+            ["其他行为尚未自动覆盖，不能只凭没有记录下判断"]
+            if events else ["今天还没有有效观察记录"]
+        )
         if pending:
             headline = f"{STATE['pet']['name']}今天有 {len(pending)} 件照护待办"
             advice = "先完成排在最上面的那件照护任务，做完再看它的状态变化。"
@@ -1088,6 +1220,8 @@ def ai_care_advice() -> dict[str, Any]:
             advice = "今天不用特意加做，照常陪它一会儿，留意状态变化就好。"
         return ok({
             "headline": headline,
+            "observations": observations,
+            "missing": missing,
             "advice": advice,
             "note": "今天记录的每一件事都写明了依据，形象的变化也有据可查。没有异常就照常陪它，一次只调整一处，继续观察就好。",
             "model": "rules",
@@ -1095,7 +1229,7 @@ def ai_care_advice() -> dict[str, Any]:
             "degraded": True,
             "notice": "按今天的记录与待办整理。",
         })
-    return ok({**result, "degraded": False, "notice": "依据今天的记录与待办整理。"})
+    return ok({**result, "degraded": False, "notice": "依据今天的观察、待办与完成情况整理。"})
 
 
 # 降级台词：按形象状态给一句固定的日常对白，不描述病痛、不催主人。
@@ -1185,12 +1319,22 @@ def ai_pet_line() -> dict[str, Any]:
     return ok({**result, "degraded": False, "notice": "按它今天的状态与记录给一句话。"})
 
 
-def _plan_item(action_id: str, reason: str, priority: int, source: str) -> dict[str, Any]:
+def _plan_item(
+    action_id: str,
+    reason: str,
+    priority: int,
+    source: str,
+    *,
+    detail: str = "",
+    evidence: list[str] | None = None,
+) -> dict[str, Any]:
     action = ACTION_MAP[action_id]
     return {
         "action_id": action_id,
         "title": action["title"],
         "reason": reason,
+        "detail": detail,
+        "evidence": list(evidence or []),
         "duration_min": action["duration_min"],
         "points": action["points"],
         "priority": priority,
@@ -1198,68 +1342,140 @@ def _plan_item(action_id: str, reason: str, priority: int, source: str) -> dict[
     }
 
 
+def _evidence_for_action(events: list[dict[str, Any]], action_id: str) -> list[str]:
+    return [
+        _event_evidence(event)
+        for event in events
+        if action_id in (event.get("suggested_action_ids") or [])
+    ][:2]
+
+
 @app.get(API + "/ai/task-plan")
 def ai_task_plan() -> dict[str, Any]:
-    """由大模型从**固定动作库**里挑选今日任务。
+    """由大模型从固定动作库里挑选今日任务，并补足证据与执行细节。
 
-    模型只做挑选与理由说明，动作标题、时长、积分一律取自库，
+    模型只做挑选、排序、说明和具体做法；动作标题、时长、积分一律取自库。
+    今日已处理的动作和最近反复略过的动作会在输入和校验两端被排除/降权。
     """
     day = today_str()
-    events = [e for e in STATE["events"] if day_of(e["detected_at"]) == day]
-    anomalies = [a for a in STATE["anomalies"] if a["date"] == day]
-    pending = pending_tasks()
+    events = sorted(
+        (event for event in STATE["events"] if day_of(event["detected_at"]) == day),
+        key=lambda event: event.get("detected_at") or "",
+    )
+    event_views = [_event_ai_view(event) for event in events[-12:]]
+    anomalies = [
+        {
+            "behavior_code": anomaly.get("behavior_code"),
+            "behavior_label": BEHAVIOR_LABEL.get(anomaly.get("behavior_code"), anomaly.get("behavior_code")),
+            "level": anomaly.get("level"),
+            "date": anomaly.get("date"),
+        }
+        for anomaly in STATE["anomalies"]
+        if anomaly.get("date") == day
+    ]
+    task_state = _task_state_for_day(day)
     library = [
         {
-            "action_id": a["action_id"],
-            "title": a["title"],
-            "duration_min": a["duration_min"],
-            "tags": a["tags"],
+            "action_id": action["action_id"],
+            "title": action["title"],
+            "duration_min": action["duration_min"],
+            "tags": action["tags"],
+            "steps": action["steps"],
         }
-        for a in CARE_ACTIONS
-        if STATE["pet"]["species"] in a["species"]
+        for action in CARE_ACTIONS
+        if STATE["pet"]["species"] in action["species"]
     ]
     context = {
         "pet": STATE["pet"],
-        "events": [BEHAVIOR_LABEL[e["behavior_code"]] for e in events],
-        "anomalies": [f"{BEHAVIOR_LABEL[a['behavior_code']]}（程度 {a['level']}）" for a in anomalies],
-        "pending": len(pending),
-        "done": len([t for t in STATE["tasks"] if t["status"] == "done" and day_of(t["due_at"]) == day]),
+        "now": _local_clock(now_iso()),
+        "coverage": _coverage_note(),
+        "events": event_views,
+        "anomalies": anomalies,
+        "pending": task_state["pending"],
+        "done": task_state["done"],
+        "skipped": task_state["skipped"],
+        "done_actions": task_state["done_actions"],
+        "skipped_actions": task_state["skipped_actions"],
+        "unavailable_actions": task_state["unavailable_actions"],
+        "recent_feedback": _recent_task_feedback(day),
         "library": library,
-        "pending_actions": [t["action_id"] for t in pending],
     }
     picked = ai.plan_tasks(context)
     if picked is None:
-        # 规则降级：按今日事件分档映射到固定动作库，不做任何推断
+        # 规则降级：按事件映射 + 基础照护兜底；今天已处理的动作不再重复推荐。
+        blocked = set(task_state["unavailable_actions"])
         ids: list[str] = []
-        for e in sorted(events, key=lambda x: 0 if x["bucket"] == "alert" else 1):
-            for aid in e.get("suggested_action_ids") or []:
-                if aid in ACTION_MAP and aid not in ids:
-                    ids.append(aid)
-        for aid in ("care_water_refresh", "care_play", "care_groom"):
+        for event in sorted(event_views, key=lambda item: 0 if item["bucket"] == "alert" else 1):
+            for action_id in event.get("suggested_action_ids") or []:
+                if (
+                    action_id in ACTION_MAP
+                    and STATE["pet"]["species"] in ACTION_MAP[action_id]["species"]
+                    and action_id not in blocked
+                    and action_id not in ids
+                ):
+                    ids.append(action_id)
+        for action_id in ("care_water_refresh", "care_play", "care_groom"):
             if len(ids) >= 3:
                 break
-            if aid in ACTION_MAP and aid not in ids:
-                ids.append(aid)
-        items = [
-            _plan_item(aid, "按今天记录的状态挑的", i + 1, "rules")
-            for i, aid in enumerate(ids[:3])
-        ]
+            if (
+                action_id in ACTION_MAP
+                and STATE["pet"]["species"] in ACTION_MAP[action_id]["species"]
+                and action_id not in blocked
+                and action_id not in ids
+            ):
+                ids.append(action_id)
+
+        items: list[dict[str, Any]] = []
+        for index, action_id in enumerate(ids[:3]):
+            action = ACTION_MAP[action_id]
+            matching = [
+                event for event in event_views
+                if action_id in (event.get("suggested_action_ids") or [])
+            ]
+            if matching:
+                reason = f"今天记录了{matching[0]['behavior_label']}，先安排这项照护"
+            else:
+                reason = "今天没有新的可确认记录，先做基础照护"
+            detail = "；".join(action["steps"][:2])[:90]
+            evidence = [_event_evidence(event) for event in matching[:2]]
+            items.append(_plan_item(
+                action_id, reason, index + 1, "rules",
+                detail=detail, evidence=evidence,
+            ))
         return ok({
             "items": items,
             "degraded": True,
             "provider": "demo",
-            "notice": "今天的建议按记录整理，做完一件再看下一件。",
+            "notice": (
+                "今天的建议按记录整理，做完一件再看下一件。"
+                if items else "今天的照护动作都处理过了，收到新的记录后再生成建议。"
+            ),
         })
 
-    items = [
-        _plan_item(p["action_id"], p["reason"], i + 1, "llm")
-        for i, p in enumerate(picked)
-    ]
+    evidence_by_id = {
+        str(event["event_id"]): event
+        for event in event_views
+        if event.get("event_id")
+    }
+    items = []
+    for index, item in enumerate(picked):
+        action_id = item["action_id"]
+        evidence = []
+        for event_id in item.get("evidence_event_ids") or []:
+            event = evidence_by_id.get(str(event_id))
+            if event:
+                evidence.append(_event_evidence(event))
+        if not evidence:
+            evidence = _evidence_for_action(event_views, action_id)
+        items.append(_plan_item(
+            action_id, item["reason"], index + 1, "llm",
+            detail=item.get("detail", ""), evidence=evidence[:2],
+        ))
     return ok({
         "items": items,
         "degraded": False,
         "provider": ai.provider_status()["active"],
-        "notice": "建议的顺序按今天的记录排定，动作内容保持一致。",
+        "notice": "建议按今天的时间、证据、待办和近期照护反馈排定，动作内容保持不变。",
     })
 
 
@@ -1291,8 +1507,9 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if task["status"] == "skipped":
             return ok({"task": task, "reused": True}, "今天这件已经略过了")
 
-    reason = str(payload.get("reason") or "").strip()[:60] or "根据今天的记录挑选"
-    task = make_task(action_id, reason, None, "watch")
+    reason = str(payload.get("reason") or "").strip()[:80] or "根据今天的记录挑选"
+    detail = str(payload.get("detail") or "").strip()[:120]
+    task = make_task(action_id, reason, None, "watch", detail=detail)
     STATE["tasks"].append(task)
     record_product(metrics.TASK_ACCEPTED, {"action_id": action_id})
     return ok({"task": task, "reused": False})

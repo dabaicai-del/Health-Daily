@@ -346,7 +346,7 @@
 
 `GET /tasks/recommend` → `data: {date, basis, options: Task[]}`。`options` 长度为 2–3，先过滤再排序；本接口绝不打开摄像头。
 
-**口径说明**：页面主线的「今日建议」走 `GET /ai/task-plan` + `POST /ai/task-plan/adopt`（模型从动作库里挑 2–4 件并说明理由，`action_id` 白名单校验，越界整条丢弃）。`/tasks/recommend` 是**确定性预览入口**：不调用模型、不产生副作用，供契约冒烟与离线核对选项顺序使用。前端 `api.recommend()` 保留但不在页面主链调用。两者都遵守「推荐在前、监督在后」，不打开摄像头、不生成动作库以外的 `action_id`，因此不是"文档写了却没做"的死接口。
+**口径说明**：页面主线的「今日建议」走 `GET /ai/task-plan` + `POST /ai/task-plan/adopt`（模型从动作库里挑 2–3 件，写清证据、理由和具体做法，`action_id` 白名单校验，越界整条丢弃）。`/tasks/recommend` 是**确定性预览入口**：不调用模型、不产生副作用，供契约冒烟与离线核对选项顺序使用。前端 `api.recommend()` 保留但不在页面主链调用。两者都遵守「推荐在前、监督在后」，不打开摄像头、不生成动作库以外的 `action_id`，因此不是"文档写了却没做"的死接口。
 
 `POST /tasks/{task_id}/complete` 请求体 `{duration_sec?: number, simulated?: boolean}`。
 
@@ -472,7 +472,7 @@
 
 **五条硬约束**（改动前务必读）：
 
-1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途只输出 `headline / advice / note`、`trend / note / advice` 或 `line / mood` 三组字段之一。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
+1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途输出今日小结（`headline / observations / missing / advice / note`）、任务编排（`action_id / reason / detail / priority / evidence_event_ids`）、`trend / note / advice` 或 `line / mood`。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
 2. **行为码白名单**。模型输出的行为码不在 3.5 枚举内一律丢弃并降级，防止「发明新行为」污染下游固定映射。
 4. **降级不翻车**。未配 Key / 无可用画面 / 超时 / HTTP 错误 / JSON 解析失败 / 字段不合法，全部收敛成规则结果，演示现场行为与接入大模型之前完全一致。
 5. **隐私口径一致**。LLM 只接收结构化事件文本，不接收原始画面；VLM 的本机抓帧作为 dataURL 传入，用完即弃、不落库、不写日志。
@@ -553,15 +553,17 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `headline` | string | 今日概括，≤24 字 |
-| `advice` | string | 一条最值得先做的照护建议，≤46 字，必须落在固定动作库范围内 |
-| `note` | string | 每日收口手记，≤90 字 |
+| `headline` | string | 今日小结，≤30 字，必须落到具体观察；没有事件时写“没有可确认记录” |
+| `observations` | string[] | 1–4 条今日观察，每条≤42 字，包含时间、行为或记录、依据/来源 |
+| `missing` | string[] | 0–3 条缺失记录或还不能下的结论，每条≤36 字 |
+| `advice` | string | 一条最值得先做的照护建议，≤60 字，必须落在固定动作库范围内 |
+| `note` | string | 每日收口手记，≤120 字 |
 | `model` | string | `llm`（模型生成）或 `rules`（降级） |
-| `provider` | string | `ark` / `qwen` / `demo` |
+| `provider` | string | `ark` / `qwen` / `deepseek` / `demo` |
 | `degraded` | boolean | 是否降级到固定规则文案 |
 | `notice` | string | 内部状态说明，不面向用户展示 |
 
-输入由后端组装：宠物档案、今日事件（行为码/分档/依据）、异常记录、任务完成情况、固定动作库标题。**只传结构化文本，不传原始画面与用户隐私**。前端在今日页以「今日照护手记」卡片展示；`notice` 只描述记录来源，不放实现层措辞。
+输入由后端组装：宠物档案、当前时间、自动识别覆盖范围、今日事件的时刻/行为/来源/置信度/是否演示/画面依据、异常记录、今日完成与略过的动作、最近几天照护反馈、固定动作库标题。**只传结构化文本，不传原始画面与用户隐私**。没有事件时 `observations` 仍会保留一条「没有可确认记录」的真实表述。前端在今日页以「今日照护手记」卡片展示；`notice` 只描述记录来源，不放实现层措辞。
 
 `GET /ai/anomaly-note` → `data: AnomalyNote`
 
@@ -586,23 +588,27 @@
 
 `GET /ai/task-plan` → `data: {items: PlanItem[], provider, degraded, notice}`
 
-由模型从**固定动作库**里挑今天的 2–4 件事，只做「挑选 + 说理由」，不生成动作本身。
+由模型从**固定动作库**里挑今天的 2–3 件事，写清证据、理由和具体做法，不生成动作本身。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `action_id` | string | **必须在动作库内**，越界项直接丢弃 |
 | `title` | string | 取自动作库，不采信模型输出 |
-| `reason` | string | 模型给出的挑选理由，≤60 字 |
+| `reason` | string | 模型给出的挑选理由，≤64 字；必须带具体时间/事件/待办/缺口 |
+| `detail` | string | 具体执行提示，≤90 字；只基于事件事实与动作步骤，禁止诊断和用药 |
+| `evidence` | string[] | 由模型返回的事件编号经白名单校验后映射成可读记录，最多 2 条 |
 | `duration_min` / `points` | number | 取自动作库 |
 | `priority` | number | 展示顺序，从 1 开始 |
 | `source` | string | `llm` 或 `rules` |
 
 约束与降级：
 - 模型返回的 `action_id` 若不在库内、或与当前物种不匹配，整条丢弃；全部丢弃时退回规则匹配（`source=rules`）。
-- 返回项数上限 4；已在待办中的动作会作为 `pending_actions` 传给模型，减少重复推荐。
-- 无 Key 时按事件分档规则给出同样结构，`degraded=true`；前端不区分展示，只呈现建议本身。
+- 输入提供动作步骤、今日事件的时间/来源/置信度/是否演示、待办/完成/略过状态、最近几天的完成与略过次数。
+- 返回项数上限 3；今日待办、已完成、已略过的动作统一从候选中排除；最近反复略过的动作会在提示中被降权。
+- 无 Key 或模型输出非法时，按事件映射和动作步骤给出同样结构，`degraded=true`；前端不区分展示，只呈现建议本身。
+- 模型输出被截断、JSON 非法、证据编号越界或命中诊断措辞时，不会把半截内容写入任务。
 
-`POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string}`。
+`POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string, detail?: string}`。
 
 返回 `data: {task: Task, reused: boolean}`。**幂等**：同一天、同一 `action_id` 且仍在待办中时，返回既有任务并置 `reused=true`，不重复建单；`action_id` 不在库内或与物种不匹配返回 `4001`。
 

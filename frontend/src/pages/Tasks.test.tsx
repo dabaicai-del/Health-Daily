@@ -25,7 +25,17 @@ const ACTIONS: CareAction[] = [
 
 const PLAN: TaskPlan = {
   items: [
-    { action_id: 'care_feed', title: '按量喂食', reason: '今天还没进食记录', duration_min: 3, points: 10, priority: 1, source: 'rules' },
+    {
+      action_id: 'care_feed',
+      title: '按量喂食',
+      reason: '14:20 记录了进食，先核对今天这一餐',
+      detail: '先确认食盆余量，再按平时份量喂食',
+      evidence: ['14:20 进食'],
+      duration_min: 3,
+      points: 10,
+      priority: 1,
+      source: 'rules',
+    },
   ],
   degraded: false,
   provider: 'rules',
@@ -91,9 +101,15 @@ describe('照护页的采纳与处理', () => {
     const user = userEvent.setup()
     render(<Tasks />)
 
+    expect(await screen.findByText(PLAN.items[0].detail)).toBeTruthy()
+    expect(screen.getByText('14:20 进食')).toBeTruthy()
     await user.click(await screen.findByRole('button', { name: '加入今日待办' }))
 
-    expect(adoptTaskPlan).toHaveBeenCalledWith('care_feed', '今天还没进食记录')
+    expect(adoptTaskPlan).toHaveBeenCalledWith(
+      'care_feed',
+      '14:20 记录了进食，先核对今天这一餐',
+      '先确认食盆余量，再按平时份量喂食',
+    )
     expect(await screen.findByText('已加入今日待办', { selector: '.task-state' })).toBeTruthy()
     // 采纳成功后进入「今天要做的」，用户下一步就是完成或略过
     expect(await screen.findByText('今天要做的')).toBeTruthy()

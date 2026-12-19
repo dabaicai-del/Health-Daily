@@ -211,6 +211,7 @@ export default function Today() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="task-title">{task.label}</div>
                   <div className="dish-meta">{task.reason}</div>
+                  {task.detail && <div className="task-detail">{task.detail}</div>}
                 </div>
                 <div className="task-points">+{task.points}<small>积分</small></div>
               </div>
@@ -270,9 +271,19 @@ export default function Today() {
           <h2 className="section-title">今日照护手记</h2>
           <div className="card ai-journal">
             <div className="ai-journal-headline">{advice.headline}</div>
+            {advice.observations?.length > 0 && (
+              <ul className="ai-journal-facts">
+                {advice.observations.map((line, index) => <li key={index}>{line}</li>)}
+              </ul>
+            )}
+            {advice.missing?.length > 0 && (
+              <div className="ai-journal-missing">
+                <span className="ai-journal-missing-label">还不能判断</span>
+                {advice.missing.join('；')}
+              </div>
+            )}
             <div className="ai-journal-advice">{advice.advice}</div>
             <p className="ai-journal-note">{advice.note}</p>
-
           </div>
         </section>
       )}

@@ -150,6 +150,7 @@ export interface Task {
   action_id: string
   label: string
   reason: string
+  detail?: string
   source_event_id: string | null
   visibility: Visibility
   duration_min: number
@@ -335,9 +336,11 @@ export interface AiRecognizeResult {
   notice: string
 }
 
-/** LLM 生成的今日概括 / 照护建议 / 每日手记 */
+/** LLM 生成的今日小结 / 观察依据 / 缺失数据 / 照护建议 / 每日手记 */
 export interface CareAdvice {
   headline: string
+  observations: string[]
+  missing: string[]
   advice: string
   note: string
   model: string
@@ -372,6 +375,8 @@ export interface TaskPlanItem {
   action_id: string
   title: string
   reason: string
+  detail: string
+  evidence: string[]
   duration_min: number
   points: number
   priority: number

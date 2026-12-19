@@ -27,6 +27,7 @@ jobs:
       - name: 后端
         run: |
           python backend/test_capabilities.py
+          python backend/test_ai_outputs.py
           python backend/test_avatar_state.py
           python backend/test_behavior_veto.py
           python backend/test_calendar.py
