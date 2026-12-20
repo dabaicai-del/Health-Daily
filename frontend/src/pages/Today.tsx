@@ -217,6 +217,7 @@ export default function Today() {
               </div>
               <div className="chips" style={{ marginTop: 10 }}>
                 <span className="badge">{task.visibility === 'checkable' ? '可判定' : '仅计时'}</span>
+                {task.window_label && <span className="badge">{task.window_label}</span>}
                 <span className="badge">{task.duration_min} 分钟</span>
                 {task.source_event_id && <span className="badge">来自事件 {task.source_event_id}</span>}
                 {task.simulated && <span className="badge warn">演示数据</span>}

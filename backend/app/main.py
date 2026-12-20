@@ -503,7 +503,15 @@ def pending_tasks() -> list[dict[str, Any]]:
     ]
 
 
-def make_task(action_id: str, reason: str, event_id: str | None, bucket: str, detail: str = "") -> dict[str, Any]:
+def make_task(
+    action_id: str,
+    reason: str,
+    event_id: str | None,
+    bucket: str,
+    detail: str = "",
+    window: str = "",
+    due_at: str | None = None,
+) -> dict[str, Any]:
     action = ACTION_MAP[action_id]
     STATE["task_counter"] += 1
     return {
@@ -512,12 +520,14 @@ def make_task(action_id: str, reason: str, event_id: str | None, bucket: str, de
         "label": action["title"],
         "reason": reason,
         "detail": detail,
+        "window": window,
+        "window_label": ai.TASK_WINDOWS.get(window, ""),
         "source_event_id": event_id,
         "visibility": "checkable" if action["checkable"] else "timer_only",
         "duration_min": action["duration_min"],
         "points": action["points"],
         "status": "pending",
-        "due_at": now_iso(5 if bucket == "alert" else 120),
+        "due_at": due_at or now_iso(5 if bucket == "alert" else 120),
         "created_at": now_iso(),
         "simulated": True,
     }
@@ -1158,6 +1168,58 @@ def _coverage_note() -> str:
     )
 
 
+def _recent_behavior_note(day: str, days: int = 7) -> str:
+    """最近几天的识别记录数量，用于让模型知道这只宠物的日常节奏和缺口。"""
+    try:
+        end = date_cls.fromisoformat(day)
+    except ValueError:
+        return "（最近 7 天没有可识别记录）"
+    start = end - timedelta(days=days - 1)
+    counts: dict[str, int] = {}
+    simulated = 0
+    for event in STATE["events"]:
+        try:
+            event_day = date_cls.fromisoformat(day_of(event.get("detected_at") or ""))
+        except (TypeError, ValueError):
+            continue
+        if not start <= event_day <= end:
+            continue
+        code = event.get("behavior_code")
+        label = BEHAVIOR_LABEL.get(code, str(code or "未确认"))
+        counts[label] = counts.get(label, 0) + 1
+        if event.get("simulated"):
+            simulated += 1
+    if not counts:
+        return "（最近 7 天没有可识别记录）"
+    parts = "、".join(f"{label} {count} 条" for label, count in sorted(counts.items(), key=lambda item: -item[1])[:6])
+    suffix = f"（其中演示记录 {simulated} 条）" if simulated else ""
+    return f"最近 7 天识别记录：{parts}{suffix}"
+
+
+def _window_due_at(window: str) -> str:
+    """把模型选择的时间窗换算成确定性的提醒时间。"""
+    now_local = datetime.now(CN_TZ)
+    if window == "now":
+        target = now_local + timedelta(minutes=5)
+    elif window == "soon":
+        target = now_local + timedelta(minutes=30)
+    elif window == "later":
+        target = now_local + timedelta(minutes=120)
+    elif window == "tonight":
+        target = now_local.replace(hour=21, minute=0, second=0, microsecond=0)
+        if target <= now_local:
+            target = now_local + timedelta(minutes=60)
+    elif window == "bedtime":
+        target = now_local.replace(hour=22, minute=30, second=0, microsecond=0)
+        if target <= now_local:
+            target = now_local + timedelta(minutes=30)
+    elif window == "tomorrow_morning":
+        target = (now_local + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
+    else:
+        target = now_local + timedelta(minutes=120)
+    return target.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def _ai_context() -> dict[str, Any]:
     """把今日结构化数据组装成 LLM 输入；不传原始画面、不传用户隐私。"""
     day = today_str()
@@ -1192,6 +1254,7 @@ def _ai_context() -> dict[str, Any]:
         "done_actions": task_state["done_actions"],
         "skipped_actions": task_state["skipped_actions"],
         "recent_feedback": _recent_task_feedback(day),
+        "recent_behaviors": _recent_behavior_note(day),
         "actions": actions,
     }
 
@@ -1327,6 +1390,7 @@ def _plan_item(
     *,
     detail: str = "",
     evidence: list[str] | None = None,
+    window: str = "",
 ) -> dict[str, Any]:
     action = ACTION_MAP[action_id]
     return {
@@ -1335,6 +1399,8 @@ def _plan_item(
         "reason": reason,
         "detail": detail,
         "evidence": list(evidence or []),
+        "window": window,
+        "window_label": ai.TASK_WINDOWS.get(window, ""),
         "duration_min": action["duration_min"],
         "points": action["points"],
         "priority": priority,
@@ -1398,6 +1464,7 @@ def ai_task_plan() -> dict[str, Any]:
         "skipped_actions": task_state["skipped_actions"],
         "unavailable_actions": task_state["unavailable_actions"],
         "recent_feedback": _recent_task_feedback(day),
+        "recent_behaviors": _recent_behavior_note(day),
         "library": library,
     }
     picked = ai.plan_tasks(context)
@@ -1438,9 +1505,10 @@ def ai_task_plan() -> dict[str, Any]:
                 reason = "今天没有新的可确认记录，先做基础照护"
             detail = "；".join(action["steps"][:2])[:90]
             evidence = [_event_evidence(event) for event in matching[:2]]
+            window = "now" if matching and matching[0]["bucket"] == "alert" else "soon"
             items.append(_plan_item(
                 action_id, reason, index + 1, "rules",
-                detail=detail, evidence=evidence,
+                detail=detail, evidence=evidence, window=window,
             ))
         return ok({
             "items": items,
@@ -1469,7 +1537,7 @@ def ai_task_plan() -> dict[str, Any]:
             evidence = _evidence_for_action(event_views, action_id)
         items.append(_plan_item(
             action_id, item["reason"], index + 1, "llm",
-            detail=item.get("detail", ""), evidence=evidence[:2],
+            detail=item.get("detail", ""), evidence=evidence[:2], window=item.get("window", ""),
         ))
     return ok({
         "items": items,
@@ -1509,7 +1577,11 @@ def adopt_task_plan(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
     reason = str(payload.get("reason") or "").strip()[:80] or "根据今天的记录挑选"
     detail = str(payload.get("detail") or "").strip()[:120]
-    task = make_task(action_id, reason, None, "watch", detail=detail)
+    window = str(payload.get("window") or "").strip()
+    if window not in ai.TASK_WINDOWS:
+        window = ""
+    due_at = _window_due_at(window) if window else None
+    task = make_task(action_id, reason, None, "watch", detail=detail, window=window, due_at=due_at)
     STATE["tasks"].append(task)
     record_product(metrics.TASK_ACCEPTED, {"action_id": action_id})
     return ok({"task": task, "reused": False})

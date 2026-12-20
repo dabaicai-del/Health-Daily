@@ -303,11 +303,11 @@ export const api = {
   },
 
   /** 采纳一条建议任务；同一天同一动作重复采纳会返回已有任务 */
-  adoptTaskPlan(actionId: string, reason?: string, detail?: string): Promise<AdoptResult> {
-    if (USE_MOCK) return mockApi.adoptTaskPlan(actionId, reason, detail)
+  adoptTaskPlan(actionId: string, reason?: string, detail?: string, window?: string): Promise<AdoptResult> {
+    if (USE_MOCK) return mockApi.adoptTaskPlan(actionId, reason, detail, window)
     return request<AdoptResult>('/ai/task-plan/adopt', {
       method: 'POST',
-      body: JSON.stringify({ action_id: actionId, reason, detail }),
+      body: JSON.stringify({ action_id: actionId, reason, detail, window }),
     })
   },
 

@@ -56,6 +56,15 @@ const todayStr = businessToday
 const dayOf = businessDayOf
 const delay = <T>(data: T, ms = 160): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(data), ms))
 const isoAfter = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString()
+const TASK_WINDOWS: Record<string, string> = {
+  now: '现在',
+  soon: '30 分钟内',
+  later: '2 小时内',
+  tonight: '今晚',
+  bedtime: '睡前',
+  tomorrow_morning: '明早',
+}
+const WINDOW_MINUTES: Record<string, number> = { now: 5, soon: 30, later: 120 }
 const clockOf = (iso: string) => {
   const date = new Date(iso)
   return Number.isNaN(date.getTime())
@@ -191,21 +200,24 @@ const INITIAL_STORE = JSON.parse(JSON.stringify(store)) as typeof store
 
 const actionById = (id: string) => CARE_ACTIONS.find((a) => a.action_id === id) ?? CARE_ACTIONS[0]
 
-function makeTask(actionId: string, reason: string, eventId: string | null, bucket: DetectedEvent['bucket'], detail = ''): Task {
+function makeTask(actionId: string, reason: string, eventId: string | null, bucket: DetectedEvent['bucket'], detail = '', window = ''): Task {
   const action = actionById(actionId)
   store.taskCounter += 1
+  const dueMinutes = window && WINDOW_MINUTES[window] ? WINDOW_MINUTES[window] : bucket === 'alert' ? 5 : 120
   return {
     task_id: `tk_${store.taskCounter}`,
     action_id: actionId,
     label: action.title,
     reason,
     detail,
+    window,
+    window_label: TASK_WINDOWS[window] ?? '',
     source_event_id: eventId,
     visibility: action.checkable ? 'checkable' : 'timer_only',
     duration_min: action.duration_min,
     points: action.points,
     status: 'pending',
-    due_at: isoAfter(bucket === 'alert' ? 5 : 120),
+    due_at: isoAfter(dueMinutes),
     created_at: isoAfter(0),
     simulated: true,
   }
@@ -438,6 +450,8 @@ export const mockApi = {
         reason: related ? `今天记录了「${BEHAVIOR_LABEL[related.behavior_code]}」，先安排这项照护` : '今天没有新的可确认记录，先做基础照护',
         detail: action.steps.slice(0, 2).join('；').slice(0, 90),
         evidence,
+        window: 'later',
+        window_label: TASK_WINDOWS.later,
         duration_min: action.duration_min,
         points: action.points,
         priority: i + 1,
@@ -452,7 +466,7 @@ export const mockApi = {
     })
   },
 
-  adoptTaskPlan(actionId: string, reason?: string, detail?: string): Promise<AdoptResult> {
+  adoptTaskPlan(actionId: string, reason?: string, detail?: string, window?: string): Promise<AdoptResult> {
     const existing = todayTasks().find((t) => t.action_id === actionId)
     if (existing) return delay({ task: existing, reused: true })
     // 今天做过的动作不再重复建单，与真后端保持一致的积分口径。
@@ -465,7 +479,7 @@ export const mockApi = {
       (t) => t.action_id === actionId && t.status === 'skipped' && dayOf(t.created_at) === todayStr(),
     )
     if (skipped) return delay({ task: skipped, reused: true })
-    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch', (detail ?? '').slice(0, 120))
+    const task = makeTask(actionId, (reason ?? '').slice(0, 60) || '今日照护', null, 'watch', (detail ?? '').slice(0, 120), (window ?? '').slice(0, 30))
     store.tasks.push(task)
     return delay({ task, reused: false })
   },

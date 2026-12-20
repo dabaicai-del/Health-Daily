@@ -95,7 +95,7 @@ export default function Tasks() {
     inFlight.current.add(item.action_id)
     setBusyId(item.action_id)
     try {
-      const result = await api.adoptTaskPlan(item.action_id, item.reason, item.detail)
+      const result = await api.adoptTaskPlan(item.action_id, item.reason, item.detail, item.window)
       /* 后端可能复用今天已有的任务：已完成、已略过的都不该再变回待办。
          两个分支都要按状态回填，否则界面会显示「已在待办」而实际没有。 */
       if (result.task.status === 'done') {
@@ -191,7 +191,10 @@ export default function Tasks() {
                   <span className="plan-no">{item.priority}</span>
                   {item.title}
                 </div>
-                <div className="dish-meta">{item.duration_min} 分钟 · +{item.points} 积分</div>
+                <div className="dish-meta">
+                  {item.window_label ? `${item.window_label} · ` : ''}
+                  {item.duration_min} 分钟 · +{item.points} 积分
+                </div>
               </div>
               <div className="dish-meta">{item.reason}</div>
               {item.detail && <div className="plan-detail">{item.detail}</div>}
@@ -230,7 +233,10 @@ export default function Tasks() {
             <div className="card task-card" key={task.task_id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                 <div style={{ fontSize: 15 }}>{task.label}</div>
-                <div className="dish-meta">{task.duration_min} 分钟 · +{task.points} 积分</div>
+                <div className="dish-meta">
+                  {task.window_label ? `${task.window_label} · ` : ''}
+                  {task.duration_min} 分钟 · +{task.points} 积分
+                </div>
               </div>
               <div className="dish-meta">{task.reason}</div>
               {task.detail && <div className="task-detail">{task.detail}</div>}

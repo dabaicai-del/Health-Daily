@@ -151,6 +151,8 @@ export interface Task {
   label: string
   reason: string
   detail?: string
+  window?: string
+  window_label?: string
   source_event_id: string | null
   visibility: Visibility
   duration_min: number
@@ -377,6 +379,8 @@ export interface TaskPlanItem {
   reason: string
   detail: string
   evidence: string[]
+  window: string
+  window_label: string
   duration_min: number
   points: number
   priority: number

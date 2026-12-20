@@ -31,6 +31,8 @@ const PLAN: TaskPlan = {
       reason: '14:20 记录了进食，先核对今天这一餐',
       detail: '先确认食盆余量，再按平时份量喂食',
       evidence: ['14:20 进食'],
+      window: 'soon',
+      window_label: '30 分钟内',
       duration_min: 3,
       points: 10,
       priority: 1,
@@ -103,12 +105,14 @@ describe('照护页的采纳与处理', () => {
 
     expect(await screen.findByText(PLAN.items[0].detail)).toBeTruthy()
     expect(screen.getByText('14:20 进食')).toBeTruthy()
+    expect(screen.getByText(/30 分钟内 · 3 分钟/)).toBeTruthy()
     await user.click(await screen.findByRole('button', { name: '加入今日待办' }))
 
     expect(adoptTaskPlan).toHaveBeenCalledWith(
       'care_feed',
       '14:20 记录了进食，先核对今天这一餐',
       '先确认食盆余量，再按平时份量喂食',
+      'soon',
     )
     expect(await screen.findByText('已加入今日待办', { selector: '.task-state' })).toBeTruthy()
     // 采纳成功后进入「今天要做的」，用户下一步就是完成或略过

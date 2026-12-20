@@ -149,6 +149,7 @@ LINE_USER_TEMPLATE = """宠物：{pet}
 CARE_USER_TEMPLATE = """宠物档案：{pet}
 当前时间：{now}
 自动识别覆盖：{coverage}
+最近 7 天识别记录：{recent_behaviors}
 
 今日事件（时间 / 行为 / 来源 / 置信度 / 是否演示 / 画面依据）：
 {events}
@@ -513,6 +514,7 @@ def care_advice(context: dict[str, Any]) -> dict[str, Any] | None:
         pet=f"{pet.get('name', '宠物')}，{'猫' if pet.get('species') == 'cat' else '狗'}，{pet.get('breed', '未知品种')}，{pet.get('age_years', '?')} 岁",
         now=context.get("now") or "当前时间未知",
         coverage=context.get("coverage") or "自动识别覆盖范围未知",
+        recent_behaviors=context.get("recent_behaviors") or "（最近 7 天没有可识别记录）",
         events=event_lines,
         anomalies=anomaly_lines,
         pending=context.get("pending", 0),
@@ -655,24 +657,37 @@ def pet_line(context: dict[str, Any]) -> dict[str, Any] | None:
 
 # ---------------------------------------------------------------- 能力五：任务编排（LLM 从固定库挑选）
 
-PLAN_SYSTEM = """你是宠物远程照护助手的任务编排。输入是今日事件、异常记录、照护动作库、今日已处理动作与最近照护反馈。
-你要从动作库里挑选 2–3 个今天最该做的动作，并给出具体执行提示。
+TASK_WINDOWS = {
+    "now": "现在",
+    "soon": "30 分钟内",
+    "later": "2 小时内",
+    "tonight": "今晚",
+    "bedtime": "睡前",
+    "tomorrow_morning": "明早",
+}
+
+PLAN_SYSTEM = """你是宠物远程照护助手的任务编排。输入是今日事件、异常记录、照护动作库、今日已处理动作、最近几天记录与照护反馈。
+你要从动作库里挑选 2–3 个今天最该做的动作，并给出具体执行提示和时间窗。
 必须只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 围栏：
-{"tasks": [{"action_id": string, "reason": string, "detail": string, "priority": integer, "evidence_event_ids": [string]}]}
+{"tasks": [{"action_id": string, "reason": string, "detail": string, "window": string, "priority": integer, "evidence_event_ids": [string]}]}
 硬性规则：
 - action_id 必须严格取自输入给出的动作库，不得发明、改写或拼接新 id。
 - reason 说明为什么现在做这件事，不超过 64 字；必须引用输入里具体的时间、行为、待办或缺口，不能只写“今天需要照护”“日常保持”。
 - detail 是给主人的具体执行提示，不超过 90 字；只能基于输入事实和该动作的步骤，不能编造观察结论，不能改变动作本身。
+- window 必须从输入提供的时间窗里选一个，不能自造；靠近危险区、疑似呕吐等优先 now；当前已经超过 21:00 不要选 tonight，超过 22:30 不要选 bedtime；不确定时选 soon。
 - evidence_event_ids 只能引用输入事件里的编号，最多 2 个；没有合适事件时给空数组，不能编造编号。
 - priority 是 1–3 的整数，1 表示最先做，同一批里不能重复。
 - 今日待办、已完成、已略过的动作都不要重复选；最近经常略过的动作除非今天出现明确新证据，否则不要优先选。
 - 今日没有事件与异常时，可以选基础照护，reason 要写明“今天没有可确认的记录，先做基础照护”，不能假装看到行为。
 - 未自动覆盖的行为（例如饮水、挠抓）没有记录不代表没有发生，不能据此下结论或制造焦虑。
+- 可以参考宠物的品种、年龄、体重、绝育情况和最近 7 天的识别记录，让任务更贴合这只宠物；但记录条数不是健康结论。
 - 不得推断病因、不得下诊断、不得提用药或治疗、不得作因果断言。"""
 
 PLAN_USER_TEMPLATE = """宠物：{pet}
 当前时间：{now}
 自动识别覆盖：{coverage}
+可选时间窗（必须从中选）：{windows}
+最近 7 天识别记录：{recent_behaviors}
 
 今日事件（编号 / 时间 / 行为 / 来源 / 置信度 / 是否演示 / 画面依据）：
 {events}
@@ -729,6 +744,17 @@ def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
     by_action = {str(a.get("action_id")): a for a in library}
 
     pet = context.get("pet") or {}
+    pet_bits = [
+        "猫" if pet.get("species") == "cat" else "狗",
+        f"{pet.get('age_years', '?')} 岁",
+    ]
+    if pet.get("breed"):
+        pet_bits.append(str(pet["breed"]))
+    if pet.get("weight_kg"):
+        pet_bits.append(f"{pet['weight_kg']} 千克")
+    if isinstance(pet.get("neutered"), bool):
+        pet_bits.append("已绝育" if pet["neutered"] else "未绝育")
+    pet_text = f"{pet.get('name', '宠物')}（{'，'.join(pet_bits)}）"
     events = [event for event in (context.get("events") or []) if isinstance(event, dict)]
     anomalies = [item for item in (context.get("anomalies") or []) if isinstance(item, dict)]
     valid_events = {str(e.get("event_id")) for e in events if e.get("event_id")}
@@ -749,10 +775,13 @@ def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
         f"{'、'.join(a.get('tags') or [])} / 步骤：{'；'.join(str(step) for step in (a.get('steps') or [])[:3])}"
         for a in library
     )
+    windows = "、".join(f"{key}={label}" for key, label in TASK_WINDOWS.items())
     user = PLAN_USER_TEMPLATE.format(
-        pet=f"{pet.get('name', '宠物')}（{'猫' if pet.get('species') == 'cat' else '狗'}，{pet.get('age_years', '?')} 岁）",
+        pet=pet_text,
         now=context.get("now") or "当前时间未知",
         coverage=context.get("coverage") or "自动识别覆盖范围未知",
+        windows=windows,
+        recent_behaviors=context.get("recent_behaviors") or "（最近 7 天没有可识别记录）",
         events=event_lines,
         anomalies=anomaly_lines,
         pending=context.get("pending", 0),
@@ -799,6 +828,9 @@ def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
             detail = "；".join(str(step) for step in (by_action.get(aid, {}).get("steps") or [])[:2])[:90]
         if not detail:
             continue
+        window = _safe_text(item.get("window"), 30)
+        if window not in TASK_WINDOWS:
+            window = "soon"
         if any(term in reason or term in detail for term in FORBIDDEN_TERMS):
             # 一条越界就整批不采信，避免把诊断口径漏进任务说明
             return None
@@ -820,6 +852,7 @@ def plan_tasks(context: dict[str, Any]) -> list[dict[str, Any]] | None:
             "action_id": aid,
             "reason": reason,
             "detail": detail,
+            "window": window,
             "evidence_event_ids": evidence_ids[:2],
         }))
 

@@ -148,6 +148,9 @@
 | `action_id` | string | 对应固定动作库条目 |
 | `label` | string | 任务标题 |
 | `reason` | string | 生成原因，须可回溯到事件 |
+| `detail` | string? | 给主人的具体做法，可由 AI 任务建议带入 |
+| `window` | string? | AI 排定的时间窗键，如 `soon` / `bedtime` |
+| `window_label` | string? | 时间窗展示文本，如「30 分钟内」「睡前」 |
 | `source_event_id` | `string \| null` | 来源事件；手动任务为 `null` |
 | `visibility` | `'checkable' \| 'timer_only'` | 可判定或仅计时 |
 | `duration_min` | number | 预计时长 |
@@ -472,7 +475,7 @@
 
 **五条硬约束**（改动前务必读）：
 
-1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途输出今日小结（`headline / observations / missing / advice / note`）、任务编排（`action_id / reason / detail / priority / evidence_event_ids`）、`trend / note / advice` 或 `line / mood`。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
+1. **输出必须结构化**。VLM 只输出 `behavior_code / confidence / reason`；LLM 按用途输出今日小结（`headline / observations / missing / advice / note`）、任务编排（`action_id / reason / detail / window / priority / evidence_event_ids`）、`trend / note / advice` 或 `line / mood`。都不允许改写 `task_id`、积分、装扮、状态机等确定性字段。
 2. **行为码白名单**。模型输出的行为码不在 3.5 枚举内一律丢弃并降级，防止「发明新行为」污染下游固定映射。
 4. **降级不翻车**。未配 Key / 无可用画面 / 超时 / HTTP 错误 / JSON 解析失败 / 字段不合法，全部收敛成规则结果，演示现场行为与接入大模型之前完全一致。
 5. **隐私口径一致**。LLM 只接收结构化事件文本，不接收原始画面；VLM 的本机抓帧作为 dataURL 传入，用完即弃、不落库、不写日志。
@@ -563,7 +566,7 @@
 | `degraded` | boolean | 是否降级到固定规则文案 |
 | `notice` | string | 内部状态说明，不面向用户展示 |
 
-输入由后端组装：宠物档案、当前时间、自动识别覆盖范围、今日事件的时刻/行为/来源/置信度/是否演示/画面依据、异常记录、今日完成与略过的动作、最近几天照护反馈、固定动作库标题。**只传结构化文本，不传原始画面与用户隐私**。没有事件时 `observations` 仍会保留一条「没有可确认记录」的真实表述。前端在今日页以「今日照护手记」卡片展示；`notice` 只描述记录来源，不放实现层措辞。
+输入由后端组装：宠物档案、当前时间、自动识别覆盖范围、最近 7 天识别记录、今日事件的时刻/行为/来源/置信度/是否演示/画面依据、异常记录、今日完成与略过的动作、最近几天照护反馈、固定动作库标题。**只传结构化文本，不传原始画面与用户隐私**。没有事件时 `observations` 仍会保留一条「没有可确认记录」的真实表述；模型输出中的后台字段口径会被过滤。前端在今日页以「今日照护手记」卡片展示；`notice` 只描述记录来源，不放实现层措辞。
 
 `GET /ai/anomaly-note` → `data: AnomalyNote`
 
@@ -597,18 +600,21 @@
 | `reason` | string | 模型给出的挑选理由，≤64 字；必须带具体时间/事件/待办/缺口 |
 | `detail` | string | 具体执行提示，≤90 字；只基于事件事实与动作步骤，禁止诊断和用药 |
 | `evidence` | string[] | 由模型返回的事件编号经白名单校验后映射成可读记录，最多 2 条 |
+| `window` | string | AI 选择的时间窗：`now` / `soon` / `later` / `tonight` / `bedtime` / `tomorrow_morning` |
+| `window_label` | string | 时间窗的中文显示文本，由后端映射，不采信模型自由文本 |
 | `duration_min` / `points` | number | 取自动作库 |
 | `priority` | number | 展示顺序，从 1 开始 |
 | `source` | string | `llm` 或 `rules` |
 
 约束与降级：
 - 模型返回的 `action_id` 若不在库内、或与当前物种不匹配，整条丢弃；全部丢弃时退回规则匹配（`source=rules`）。
-- 输入提供动作步骤、今日事件的时间/来源/置信度/是否演示、待办/完成/略过状态、最近几天的完成与略过次数。
+- 输入提供宠物品种/年龄/体重/绝育情况、最近 7 天识别记录、动作步骤、今日事件的时间/来源/置信度/是否演示、待办/完成/略过状态、最近几天的完成与略过次数。
 - 返回项数上限 3；今日待办、已完成、已略过的动作统一从候选中排除；最近反复略过的动作会在提示中被降权。
 - 无 Key 或模型输出非法时，按事件映射和动作步骤给出同样结构，`degraded=true`；前端不区分展示，只呈现建议本身。
-- 模型输出被截断、JSON 非法、证据编号越界或命中诊断措辞时，不会把半截内容写入任务。
+- 模型输出被截断、JSON 非法、证据编号越界或命中诊断措辞时，不会把半截内容写入任务；非法或缺失的时间窗回落到 `soon`。
+- 采纳时后端用 `window` 计算确定的 `due_at`，模型不能写具体钟点；`window_label` 只作展示。
 
-`POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string, detail?: string}`。
+`POST /ai/task-plan/adopt` 请求体 `{action_id: string, reason?: string, detail?: string, window?: string}`。
 
 返回 `data: {task: Task, reused: boolean}`。**幂等**：同一天、同一 `action_id` 且仍在待办中时，返回既有任务并置 `reused=true`，不重复建单；`action_id` 不在库内或与物种不匹配返回 `4001`。
 

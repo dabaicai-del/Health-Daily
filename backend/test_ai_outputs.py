@@ -42,6 +42,7 @@ class PlanOutputTests(unittest.TestCase):
             "skipped_actions": [],
             "unavailable_actions": [],
             "recent_feedback": ["按量喂食：完成 1 次，略过 0 次"],
+            "recent_behaviors": "最近 7 天识别记录：进食 2 条、活动中 1 条",
             "library": [{
                 "action_id": "care_feed",
                 "title": "按量喂食",
@@ -57,6 +58,7 @@ class PlanOutputTests(unittest.TestCase):
                 "action_id": "care_feed",
                 "reason": "14:20 有进食记录，今天这餐需要核对",
                 "detail": "先确认食盆余量，再按平时份量喂食",
+                "window": "soon",
                 "priority": 1,
                 "evidence_event_ids": ["ev_1"],
             }]
@@ -66,10 +68,11 @@ class PlanOutputTests(unittest.TestCase):
             result = ai.plan_tasks(self.context())
 
         self.assertEqual(result[0]["detail"], "先确认食盆余量，再按平时份量喂食")
+        self.assertEqual(result[0]["window"], "soon")
         self.assertEqual(result[0]["evidence_event_ids"], ["ev_1"])
         self.assertGreaterEqual(chat.call_args.kwargs["max_tokens"], 1000)
         user = chat.call_args.args[0][1]["content"]
-        for fact in ("21:10", "14:20", "食盆边低头进食", "步骤：", "按量喂食：完成 1 次"):
+        for fact in ("21:10", "14:20", "食盆边低头进食", "步骤：", "按量喂食：完成 1 次", "30 分钟内", "最近 7 天识别记录"):
             self.assertIn(fact, user)
 
     def test_drops_unknown_evidence_and_already_handled_actions(self):
@@ -148,6 +151,7 @@ class CareAdviceOutputTests(unittest.TestCase):
             "done_actions": ["按量喂食"],
             "skipped_actions": [],
             "recent_feedback": [],
+            "recent_behaviors": "最近 7 天识别记录：进食 2 条、活动中 1 条",
             "actions": ["换一碗新鲜水", "按量喂食", "陪玩十分钟"],
         }
 
@@ -167,7 +171,7 @@ class CareAdviceOutputTests(unittest.TestCase):
         self.assertEqual(result["missing"], ["饮水等行为尚未自动覆盖"])
         self.assertGreaterEqual(chat.call_args.kwargs["max_tokens"], 800)
         user = chat.call_args.args[0][1]["content"]
-        for fact in ("14:20", "食盆边低头进食", "完成动作：", "自动识别只覆盖"):
+        for fact in ("14:20", "食盆边低头进食", "完成动作：", "自动识别只覆盖", "最近 7 天识别记录"):
             self.assertIn(fact, user)
 
     def test_empty_observations_without_events_gets_a_truthful_placeholder(self):
