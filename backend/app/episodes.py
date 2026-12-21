@@ -200,10 +200,17 @@ class EpisodeBuilder:
         code = prediction.code if prediction.usable else ""
         rule = self.rules.get(code) if code else None
 
-        # 1) 先处理所有已开段：本帧不支持它、或断档超时，就关掉
+        # 1) 先处理所有已开段：先看是否已断档超时，再看本帧是否支持它。
+        # 断档检查必须先于 supports：否则两次相隔一分钟的 active 会被当成
+        # 同一段持续 active，把两次采样之间的空白时间也算进持续时间。
         for open_code in list(self._open):
             open_rule = self.rules[open_code]
             state = self._open[open_code]
+            if prediction.at - state.last_seen > open_rule.max_gap + 1e-9:
+                done = self._close(open_code, state.last_seen)
+                if done:
+                    closed.append(done)
+                continue
             supports = (
                 open_code == code
                 and prediction.confidence >= open_rule.exit
@@ -215,10 +222,6 @@ class EpisodeBuilder:
                 if prediction.frame_ref:
                     state.frames.append(prediction.frame_ref)
                 continue
-            if prediction.at - state.last_seen > open_rule.max_gap + 1e-9:
-                done = self._close(open_code, state.last_seen)
-                if done:
-                    closed.append(done)
 
         # 2) 再看能不能开新段
         if rule is None or not code or rule.kind == "burst" and code in self._open:

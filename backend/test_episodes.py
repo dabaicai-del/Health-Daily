@@ -87,6 +87,19 @@ class Sustained(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertAlmostEqual(result[0].end, 5.0)
 
+    def test_gap_beyond_tolerance_does_not_bridge_same_behavior(self):
+        rules = {"eating": ep.Rule(enter=0.6, exit=0.4, min_duration=0.5, cooldown=0.0, max_gap=1.0)}
+        predictions = [
+            ep.RawPrediction(0.0, "eating", 0.9, "old"),
+            ep.RawPrediction(2.0, "eating", 0.9, "new-1"),
+            ep.RawPrediction(2.6, "eating", 0.9, "new-2"),
+        ]
+        result = run(predictions, rules=rules)
+        # 0→2 秒已断档，不能把空白时间算成持续进食；第二段从 2 秒重新开。
+        self.assertEqual(len(result), 1)
+        self.assertAlmostEqual(result[0].start, 2.0)
+        self.assertAlmostEqual(result[0].end, 2.6)
+
     def test_unknown_frames_never_open(self):
         self.assertEqual(run(series("unknown", 0.99, 0.0, 10.0)), [])
 

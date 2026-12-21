@@ -352,13 +352,13 @@ cd frontend && npm run fonts
 ```bash
 python backend/smoke_test.py     # 43 项契约冒烟（需先起后端）：UTC+8 归日、confirm 幂等、积分不重复结算、白名单、采纳幂等、装扮回滚、记录删除
 cd backend && python test_local_vision.py   # 13 项：本机基线视觉通道的映射与拒识纪律，不需要 torch
-cd backend && python test_episodes.py       # 34 项：episode 状态机与 IoU 跟踪，不需要 torch
+cd backend && python test_episodes.py       # 35 项：episode 状态机与 IoU 跟踪，不需要 torch
 cd backend && python test_edge.py           # 32 项：触发优先级、上云预算、静默兜底、融合判定，不需要 torch
 cd backend && python test_capabilities.py   # 18 项：能力表与阈值口径，不需要 torch
 cd backend && python test_calendar.py       # 17 项：iCalendar 导出（CRLF/75 字节折行/时区/转义）
 cd backend && python test_avatar_state.py   # 11 项：形象状态映射
 cd backend && python test_behavior_veto.py  # 7 项：进食降级门控（低置信 + 无容器）
-cd backend && python test_episode_service.py # 11 项：观测→片段组装 + 重复检测冷却
+cd backend && python test_episode_service.py # 12 项：观测→片段组装 + 重复检测冷却
 cd backend && python test_product_metrics.py # 7 项：产品漏斗口径（只报计数）
 cd backend && python test_store_tables.py    # 16 项：查询镜像表与 JSON 瘦身迁移
 cd backend && python test_single_instance.py # 3 项：数据库排他锁
@@ -447,7 +447,7 @@ python scripts/evaluate_behaviors.py report `
 片段级行为理解（状态机 + 时序头，实测与复现见 [`docs/behavior-episode.md`](docs/behavior-episode.md)）：
 
 ```powershell
-python backend/test_episodes.py      # 34 项时序语义单测，不需要 torch
+python backend/test_episodes.py      # 35 项时序语义单测，不需要 torch
 
 python scripts/train_sequence_model.py --head gru --out models/behavior-seq-gru
 python scripts/build_episodes.py --model models/behavior-prs3-native/model.pt `

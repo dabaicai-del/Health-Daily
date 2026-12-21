@@ -1611,11 +1611,20 @@ def event_episodes(date: str | None = None) -> dict[str, Any]:
         key=lambda o: o["at"],
     )
     items = episode_service.build_episodes(rows, source=STATE.get("active_source") or "camera")
+    if items:
+        notice = "连续观察已按时间整理，供你回看当天宠物的活动变化。"
+    elif not rows:
+        notice = "今天还没有观测记录。"
+    else:
+        notice = (
+            f"今天有 {len(rows)} 条观测，但没有形成连续片段；"
+            "观测间隔较大或持续时间不足时，不会把两次观察之间算作一直在活动。"
+        )
     return ok({
         "date": day,
         "items": items,
         "observations": len(rows),
-        "notice": "连续观察已按时间整理，供你回看当天宠物的活动变化。",
+        "notice": notice,
     })
 
 

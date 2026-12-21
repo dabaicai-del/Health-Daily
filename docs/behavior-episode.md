@@ -4,7 +4,7 @@
 > 本文件定义 episode 数据结构、八类的时序规则、状态机语义、跟踪器，以及**实测到了什么、没测到什么**。
 >
 > 配套代码：`backend/app/episodes.py`（状态机 + 跟踪器，纯标准库）、
-> `backend/test_episodes.py`（34 项语义单测）、`scripts/sequence_model.py`（帧级 CNN + 时序头）、
+> `backend/test_episodes.py`（35 项语义单测）、`scripts/sequence_model.py`（帧级 CNN + 时序头）、
 > `scripts/train_sequence_model.py`、`scripts/build_episodes.py`。
 > 评测口径见 [`eval-protocol.md`](eval-protocol.md)。
 
@@ -135,10 +135,13 @@ episode 是"一段"，event 是"一次"。两者的关系见第六节的「还�
   不是真实时间。真实延时要在域内固定帧率的流上测。
 - **没有跑过真实检测框**（见第四节）。
 
+### 5.4 采样间隔与片段可组成性
+
+同一行为两次观测的间隔超过该类规则 `max_gap` 时，前后不能续成一段；否则会把两次采样之间的空白算成持续行为。`GET /events/episodes` 已读取产品观测行并提供只读展示，移动端当前约 60 秒一轮的观测通常不足以组成连续片段——页面会说明原因，不推断中间状态。
+
 ## 六、还没做的事（不要对外宣称）
 
-1. **没有接进 `/events/detect`**。episode 目前是离线产物；进产品要改 `docs/api.md` 的
-   `DetectedEvent`（加可选 `episode` 字段）与前端事件页。**没做就是没做。**
+1. **已提供只读接口和页面，但未接进 `/events/detect` 主链路**：`GET /events/episodes` 和事件页「行为片段」展示由观测行组装的只读片段，不写库、不参与事件判定与任务生成；还没有把 `episode` 字段放进 `DetectedEvent`。
 2. **没有本地时序服务**。`scripts/serve_behavior_model.py` 仍只做单帧三分类。
 3. **没有滑动窗口实时化**。现在是把已抽好的 12 帧一次性喂给模型；实时链路要按环形缓冲取窗，
    这属于 P3 的端侧循环。**当前实现是离线回放**（`scripts/run_edge_loop.py` 跑完即退出，

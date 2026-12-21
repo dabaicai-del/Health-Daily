@@ -50,6 +50,14 @@ class BuildEpisodes(unittest.TestCase):
         # 0.5 低于 eating 的 enter=0.60，不该成段
         self.assertEqual(episode_service.build_episodes(series("eating", 0.5, 8)), [])
 
+    def test_sparse_samples_do_not_become_a_continuous_episode(self):
+        # 连续观察可以隔 60 秒才写入一条观测；两次都叫 active 不等于一直处于活动中。
+        rows = [
+            obs("2026-12-13T10:00:00Z", "active", 0.9),
+            obs("2026-12-13T10:01:00Z", "active", 0.9),
+        ]
+        self.assertEqual(episode_service.build_episodes(rows), [])
+
     def test_unknown_does_not_join_episodes(self):
         rows = series("eating", 0.9, 4) + [
             obs(f"2026-12-13T10:00:0{4 + i}Z", "unknown", 0.99) for i in range(3)
