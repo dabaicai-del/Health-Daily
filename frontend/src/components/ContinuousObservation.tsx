@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, usingMock } from '../api/client'
-import { createFrameSource, type FrameSource } from '../capture'
+import { CaptureError, createFrameSource, type FrameSource } from '../capture'
 
 type Observation = { at: number; behavior: string; confidence: number }
 
-export function ContinuousObservation({ species, onRunningChange }: {
+export function ContinuousObservation({ species, onRunningChange, captureBusy }: {
   species: 'cat' | 'dog'; onRunningChange: (running: boolean) => void
+  captureBusy: boolean
 }) {
   const [running, setRunning] = useState(false)
   const [notice, setNotice] = useState('')
+  const [failureCode, setFailureCode] = useState<string | null>(null)
   const [advice, setAdvice] = useState('')
   const lastBehavior = useRef('')
   const [observations, setObservations] = useState<Observation[]>([])
@@ -51,6 +53,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
       return
     }
     stop()
+    setFailureCode(null)
     const generation = generationRef.current
     const source = createFrameSource('webcam', { facingMode: 'environment' })
     sourceRef.current = source
@@ -115,6 +118,7 @@ export function ContinuousObservation({ species, onRunningChange }: {
     } catch (error) {
       if (generation !== generationRef.current) return
       stop()
+      setFailureCode(error instanceof CaptureError ? error.code : 'unknown')
       setNotice(error instanceof Error ? error.message : '摄像头打开失败')
     }
   }
@@ -127,12 +131,35 @@ export function ContinuousObservation({ species, onRunningChange }: {
     <section className="section">
       <h2 className="section-title">陪它待一会儿</h2>
       <div className="card observation-card">
-        <p className="hint">把镜头对准它，微光·独白会留意画面里的变化。请保持页面前台显示。</p>
-        <button className="btn-secondary" onClick={running ? stop : start}>
-          {running ? '停止连续观察' : '开启手机摄像头观察'}
+        <p className="hint">连续观察会使用这台设备的本机摄像头，不会沿用上方选定的网络摄像头。每轮取三帧，约每分钟一次，最长 30 分钟；请保持页面在前台。</p>
+        <button className="btn-secondary" onClick={running ? stop : start} disabled={!running && captureBusy}>
+          {running ? '停止连续观察' : '开启连续观察'}
         </button>
         {running && <video className="observation-preview" ref={previewRef} autoPlay playsInline muted aria-label="连续观察实时预览" />}
         <div role="status" className="hint">{notice}</div>
+        {!running && failureCode && (
+          <div className="capture-recovery" role="alert">
+            {failureCode === 'permission_denied'
+              ? '请在浏览器或设备设置中允许摄像头访问，再回来重试。'
+              : failureCode === 'no_device'
+                ? '没有找到本机摄像头。可连接摄像头，或在上方用本地视频做单次识别。'
+                : failureCode === 'busy'
+                  ? '摄像头可能正被其他软件占用。关闭会议软件后重试，也可以改用本地视频。'
+                  : '检查摄像头连接后重试，也可以改用本地视频。'}
+            <div className="capture-recovery-actions">
+              <button type="button" onClick={() => void start()} disabled={captureBusy}>重新尝试</button>
+              {failureCode === 'permission_denied' && window.pawnews?.openCameraSettings && (
+                <button type="button" onClick={() => {
+                  const showSteps = () => setNotice('在 Windows 设置 → 隐私和安全性 → 摄像头中允许桌面应用访问，然后重试。')
+                  void window.pawnews?.openCameraSettings?.().then(({ opened }) => {
+                    if (!opened) showSteps()
+                  }).catch(showSteps)
+                }}>打开摄像头权限</button>
+              )}
+              <button type="button" onClick={() => document.getElementById('event-frame-file')?.click()}>选择图片或视频</button>
+            </div>
+          </div>
+        )}
         {advice && <aside className="observation-advice" aria-live="polite"><strong>照护建议</strong><p>{advice}</p></aside>}
         <details className="observation-details"><summary>观察设置与技术记录</summary>
         <p className="hint">每轮三帧，完成后间隔 60 秒，最长 30 分钟。离开前台自动停止。</p>

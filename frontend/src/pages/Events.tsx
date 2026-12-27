@@ -59,8 +59,10 @@ export default function Events() {
   const [captureBusy, setCaptureBusy] = useState(false)
   const [observing, setObserving] = useState(false)
   const [captureNotice, setCaptureNotice] = useState('')
+  const [captureFailure, setCaptureFailure] = useState<CaptureError | null>(null)
   const [episodes, setEpisodes] = useState<BehaviorEpisode[] | null>(null)
   const [episodeNotice, setEpisodeNotice] = useState('')
+  const mediaFileInputRef = useRef<HTMLInputElement>(null)
   const captureRef = useRef<FrameSource | null>(null)
 
   const loadSources = useCallback(() => {
@@ -98,6 +100,10 @@ export default function Events() {
       await api.setMediaSource(source)
       const next = await api.mediaSources()
       setSources(next)
+      setAiFrame(null)
+      setAiFrames([])
+      setCaptureNotice('')
+      setCaptureFailure(null)
       setEvent(null)
       setToast(`已切换到${SOURCE_LABEL[source]}`)
     } catch (error) {
@@ -174,6 +180,9 @@ export default function Events() {
   async function handleFrame(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    e.currentTarget.value = ''
+    setCaptureFailure(null)
+    setCaptureNotice('')
     setAiSource('video')
     setAiFrame(null)
     setAiFrames([])
@@ -216,10 +225,11 @@ export default function Events() {
 
   async function captureFrame() {
     if (!sources) return
+    setCaptureFailure(null)
     if (usingMock) { setCaptureNotice('当前为演示模式，请在下方选择一种行为进行演示。'); return }
     const active = sources.active_source
     if (active === 'video') {
-      document.getElementById('event-frame-file')?.click()
+      mediaFileInputRef.current?.click()
       return
     }
     if (active === 'simulated') {
@@ -227,6 +237,8 @@ export default function Events() {
       return
     }
     setCaptureBusy(true)
+    setAiFrame(null)
+    setAiFrames([])
     setCaptureNotice('正在连接并等待画面…')
     captureRef.current?.close()
     captureRef.current = null
@@ -260,7 +272,11 @@ export default function Events() {
       setAiFrames([frame.dataUrl])
       setCaptureNotice(`已从${SOURCE_LABEL[active]}抓取 ${frame.width}×${frame.height} 单帧，可开始识别。`)
     } catch (error) {
-      setCaptureNotice(error instanceof CaptureError ? (error.hint || error.message) : '取帧失败，请检查设备后重试。')
+      const failure = error instanceof CaptureError
+        ? error
+        : new CaptureError('unknown', '取帧失败', '检查摄像头连接后重试')
+      setCaptureFailure(failure)
+      setCaptureNotice(failure.message)
     } finally {
       captureRef.current?.close()
       captureRef.current = null
@@ -339,16 +355,18 @@ export default function Events() {
 
   return (
     <>
-      <ContinuousObservation species={species} onRunningChange={setObserving} />
       <section className="section">
-        <h2 className="section-title">画面来源</h2>
+        <h2 className="section-title">选择画面来源</h2>
         <div className="card">
+          <p className="hint">连接摄像头只显示实时画面，不会自动开始识别。选好来源后，可手动识别一帧，也可单独开启连续观察。</p>
           <div className="chips">
             {sources.items.map((item) => (
               <button
                 key={item.source}
                 className={`chip${sources.active_source === item.source ? ' active' : ''}`}
                 onClick={() => switchSource(item.source)}
+                disabled={captureBusy || aiBusy}
+                aria-pressed={sources.active_source === item.source}
               >
                 {item.label}
               </button>
@@ -357,7 +375,7 @@ export default function Events() {
           <div className="source-summary" aria-live="polite">
             <div><span>当前来源</span><strong>{SOURCE_LABEL[sources.active_source]}</strong></div>
             <div><span>当前状态</span><strong>{sourceStatus}</strong></div>
-            <div><span>下一步</span><strong>{sources.active_source === 'simulated' ? '选择一个演示行为' : '抓取一帧，或选择本机图片'}</strong></div>
+            <div><span>下一步</span><strong>{sources.active_source === 'simulated' ? '选择一个演示行为' : '到下方进行单次识别'}</strong></div>
 
           </div>
           {/* 演示入口收进折叠区：这条页面的主线是看真实画面，不是造事件 */}
@@ -411,8 +429,8 @@ export default function Events() {
         ))}
       </section>
 
-      <section className="section">
-        <h2 className="section-title">画面识别</h2>
+      <section className="section" id="single-observation">
+        <h2 className="section-title">单次画面识别</h2>
         <div className="card">
           <div className="hint" role="note" style={{ marginBottom: 10 }}>
             {aiStatus?.recognition_notice ?? (aiStatus?.vision
@@ -420,15 +438,15 @@ export default function Events() {
               : '当前暂不支持画面识别；示例规则不会分析真实画面。')}
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            抓取一帧画面，或选择本机图片／短视频。识别结果会先供你核对，确认前不会生成照护任务。
+            使用上面选定的画面来源抓取一帧，或选择本机图片／短视频。识别结果会先供你核对，确认前不会生成照护任务。
           </div>
           <div className="ai-frame-row" aria-label="单帧识别步骤">
-            <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || observing}>
-              {captureBusy ? '正在取帧…' : `1. 从${SOURCE_LABEL[sources.active_source]}抓取`}
+            <button className="btn-secondary" onClick={captureFrame} disabled={captureBusy || aiBusy || observing}>
+              {captureBusy ? '正在取帧…' : `从${SOURCE_LABEL[sources.active_source]}抓取`}
             </button>
             <label className="ai-frame-pick">
-              {aiFrame ? '2. 已选画面（点击更换）' : '2. 选择图片或视频'}
-              <input id="event-frame-file" type="file" accept="image/*,video/*" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
+              {aiFrame ? '更换图片或视频' : '选择图片或视频'}
+              <input id="event-frame-file" ref={mediaFileInputRef} type="file" accept="image/*,video/*" onChange={handleFrame} disabled={captureBusy || aiBusy} hidden />
             </label>
             <label className="ai-frame-pick">
               拍摄照片
@@ -437,16 +455,36 @@ export default function Events() {
             {aiFrame && <img className="ai-frame-thumb" src={aiFrame} alt="本机抓帧预览" />}
             {aiFrames.length > 1 && <span className="badge">视频 {aiFrames.length} 帧</span>}
             <button className="btn-primary" onClick={aiDetect} disabled={aiBusy || captureBusy || !aiFrame}>
-              {aiBusy ? '正在识别…' : '3. 开始识别'}
+              {aiBusy ? '正在识别…' : '开始识别'}
             </button>
           </div>
           {captureNotice && <div className="hint" style={{ marginTop: 8 }}>{captureNotice}</div>}
+
+          {captureFailure && (
+            <div className="capture-recovery" role="alert">
+              <div>{captureFailure.hint || '检查设备后重试，或改用本机图片／视频。'}</div>
+              <div className="capture-recovery-actions">
+                <button type="button" onClick={() => void captureFrame()} disabled={captureBusy || aiBusy || observing}>重新取帧</button>
+                <button type="button" onClick={() => mediaFileInputRef.current?.click()} disabled={captureBusy || aiBusy}>选择图片或视频</button>
+                {captureFailure.code === 'permission_denied' && window.pawnews?.openCameraSettings && (
+                  <button type="button" onClick={() => {
+                    const showSteps = () => setCaptureNotice('在 Windows 设置 → 隐私和安全性 → 摄像头中开启访问后，再重新取帧。')
+                    void window.pawnews?.openCameraSettings?.().then(({ opened }) => {
+                      if (!opened) showSteps()
+                    }).catch(showSteps)
+                  }} disabled={captureBusy}>打开摄像头权限</button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="hint" style={{ marginTop: 8 }}>
             画面不清晰时，建议更换图片后重试。
           </div>
         </div>
       </section>
+
+      <ContinuousObservation species={species} onRunningChange={setObserving} captureBusy={captureBusy} />
 
       {unreliable && (
         <section className="section">
@@ -538,7 +576,7 @@ export default function Events() {
               kind="events"
               title="暂无识别记录"
               description="完成一次画面识别后，识别结果会按时间记录在此。"
-              action={<button className="btn-secondary" onClick={() => document.getElementById('event-frame-file')?.click()}>选择图片</button>}
+              action={<button className="btn-secondary" onClick={() => mediaFileInputRef.current?.click()} disabled={captureBusy || aiBusy}>选择图片或视频</button>}
             />
           )}
           {history.map((item) => (

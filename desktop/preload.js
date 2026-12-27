@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('pawnews', {
   },
   /** 打开 sources.json 所在文件夹，方便用户改地址后重启 */
   revealSources: () => invoke('app:reveal-sources'),
+  /** 打开系统摄像头隐私设置，方便用户恢复桌面应用权限 */
+  openCameraSettings: process.platform === 'win32' ? () => invoke('app:open-camera-settings') : undefined,
   /** 系统通知：只在真的产生了新任务时调，不要拿来做"已保存"这种提示 */
   notify: (payload) => invoke('app:notify', payload),
   /** 托盘菜单等原生入口发来的导航请求；返回取消订阅函数 */

@@ -11,7 +11,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { NativeCaptureBridge } from '../capture'
+import { CaptureError, type NativeCaptureBridge } from '../capture'
 import { LiveCamera } from './LiveCamera'
 
 const PREVIEW_URL = 'http://127.0.0.1:9/preview/cam-1'
@@ -99,6 +99,27 @@ describe('LiveCamera 的网络摄像头态', () => {
 
     expect(await screen.findByText(/没有可用的画面来源/)).toBeTruthy()
     expect(screen.getByText('示例画面 · 非实时')).toBeTruthy()
+  })
+
+  it('权限被拒绝时提供系统设置入口和重试', async () => {
+    const user = userEvent.setup()
+    const openSettings = vi.fn().mockResolvedValue({ opened: true })
+    const bridge = installBridge({
+      open: vi.fn()
+        .mockRejectedValueOnce(new CaptureError('permission_denied', '没有拿到摄像头权限', '允许应用使用摄像头后重试'))
+        .mockResolvedValue({ type: 'url', url: PREVIEW_URL }),
+    })
+    ;(window as unknown as { pawnews: { capture: NativeCaptureBridge; openCameraSettings: typeof openSettings } }).pawnews.openCameraSettings = openSettings
+    render(<LiveCamera petName="团子" events={[]} />)
+
+    await user.selectOptions(await screen.findByLabelText('画面来源'), 'cam-1')
+    await user.click(screen.getByRole('button', { name: '接入摄像头' }))
+    await user.click(await screen.findByRole('button', { name: '打开摄像头权限' }))
+    expect(openSettings).toHaveBeenCalledOnce()
+
+    await user.click(screen.getByRole('button', { name: '重新尝试' }))
+    expect(await screen.findByText('LIVE')).toBeTruthy()
+    expect(bridge.open).toHaveBeenCalledTimes(2)
   })
 })
 

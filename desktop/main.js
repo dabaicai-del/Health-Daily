@@ -218,6 +218,12 @@ function stopBackend() {
 }
 
 function registerIpc() {
+  ipcMain.handle('app:open-camera-settings', async () => {
+    if (process.platform !== 'win32') return ok({ opened: false })
+    try { await shell.openExternal('ms-settings:privacy-webcam') } catch { return ok({ opened: false }) }
+    return ok({ opened: true })
+  })
+
   ipcMain.handle('capture:list-sources', async () => {
     try {
       return ok(registry.list())

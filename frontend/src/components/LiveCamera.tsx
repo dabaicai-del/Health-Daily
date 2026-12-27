@@ -86,6 +86,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
   const [now, setNow] = useState(() => new Date())
   const [live, setLive] = useState<Live | null>(null)
   const [notice, setNotice] = useState('')
+  const [noticeCode, setNoticeCode] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -167,11 +168,12 @@ export function LiveCamera({ petName, events, avatar }: Props) {
   }, [fullscreen])
 
   /** 打开选定的来源。切换来源时先释放旧流，避免两路同时占设备。 */
-  async function openSource(id: string) {
+  async function openSource(id: string, nextFacing = facing) {
     if (pending) return
     const camera = cameraById.get(id)
     if (camera && !camera.available) {
       setFailed(true)
+      setNoticeCode('network')
       setNotice(`${camera.label} 当前不可用：${camera.reason || '原因未知'}`)
       return
     }
@@ -181,25 +183,31 @@ export function LiveCamera({ petName, events, avatar }: Props) {
       sourceRef.current = null
       const isWebcam = id === WEBCAM
       const source = isWebcam
-        ? createFrameSource('webcam', { facingMode: facing })
+        ? createFrameSource('webcam', { facingMode: nextFacing })
         : createFrameSource('rtsp', { sourceId: id })
-      const preview = await source.open()
       sourceRef.current = source
+      const preview = await source.open()
+      if (sourceRef.current !== source) {
+        source.close()
+        return
+      }
       setLive({
         kind: isWebcam ? 'webcam' : 'rtsp',
         label: isWebcam
-          ? `本机 · ${facingLabel}镜头`
+          ? '本机摄像头'
           : `网络摄像头 · ${camera?.label ?? id}`,
         preview,
       })
       setFailed(false)
       setNotice('')
+      setNoticeCode(null)
     } catch (error) {
       // open() 中途失败也要释放，避免流泄漏导致摄像头指示灯常亮
       sourceRef.current?.close()
       sourceRef.current = null
       setLive(null)
       setFailed(true)
+      setNoticeCode(error instanceof CaptureError ? error.code : 'unknown')
       setNotice(
         error instanceof CaptureError && error.hint
           ? `${error.message}，${error.hint}`
@@ -218,6 +226,20 @@ export function LiveCamera({ petName, events, avatar }: Props) {
     setLive(null)
     setFailed(false)
     setNotice('')
+    setNoticeCode(null)
+  }
+
+  function retrySource() {
+    setNotice('')
+    setNoticeCode(null)
+    void openSource(choice)
+  }
+
+  function openCameraSettings() {
+    const showSteps = () => setNotice('在 Windows 设置 → 隐私和安全性 → 摄像头中允许桌面应用访问，然后重试。')
+    void window.pawnews?.openCameraSettings?.().then(({ opened }) => {
+      if (!opened) showSteps()
+    }).catch(showSteps)
   }
 
   function toggleSource() {
@@ -234,7 +256,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
     setFacing(next)
     if (live?.kind === 'webcam') {
       setLive(null)
-      void openSource(WEBCAM)
+      void openSource(WEBCAM, next)
     } else {
       setNotice(`已选择${next === 'user' ? '前置' : '后置'}镜头，接入时生效`)
     }
@@ -328,6 +350,7 @@ export function LiveCamera({ petName, events, avatar }: Props) {
                   // 选到不可用的来源时当场说明原因，而不是等用户点了接入才失败
                   const picked = cameraById.get(value)
                   setFailed(Boolean(picked && !picked.available))
+                  setNoticeCode(picked && !picked.available ? 'network' : null)
                   setNotice(
                     picked && !picked.available
                       ? `${picked.label} 当前不可用：${picked.reason || '原因未知'}`
@@ -444,11 +467,28 @@ export function LiveCamera({ petName, events, avatar }: Props) {
         <figcaption className="live-cam-caption">
           <span className="live-cam-caption-no">FIG. 00</span>
           {notice
-            ? <em className="live-cam-notice">{notice}</em>
+            ? <em className="live-cam-notice">{failed ? '摄像头尚未接入' : notice}</em>
             : live
-              ? (live.kind === 'webcam' ? '镜头已连接 · 画面只在本机解码' : '网络摄像头已连接 · 画面由原生侧拉取，不上传')
+              ? (live.kind === 'webcam'
+                  ? '镜头已连接 · 画面只在本机解码 · 识别请在观察页手动开始'
+                  : '网络摄像头已连接 · 画面不上传 · 识别请在观察页手动开始')
               : '接入摄像头后，这里显示房间的实时画面'}
         </figcaption>
+        {failed && (
+          <div className="live-cam-recovery" role="alert">
+            <strong>{notice || '摄像头暂时没有接入'}</strong>
+            <div className="live-cam-recovery-actions">
+              <button type="button" onClick={retrySource} disabled={pending}>重新尝试</button>
+              {noticeCode === 'permission_denied' && window.pawnews?.openCameraSettings && (
+                <button type="button" onClick={openCameraSettings} disabled={pending}>打开摄像头权限</button>
+              )}
+              {noticeCode === 'network' && canAddCamera && (
+                <button type="button" onClick={() => setAdding(true)} disabled={pending}>检查网络摄像头设置</button>
+              )}
+              <a href="/events#single-observation">改用图片或视频</a>
+            </div>
+          </div>
+        )}
       </figure>
 
       {adding && canAddCamera && (

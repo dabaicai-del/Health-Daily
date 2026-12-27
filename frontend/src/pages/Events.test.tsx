@@ -174,4 +174,38 @@ describe('观察页的确认流程', () => {
     expect(await screen.findByText('仅验证活动与合并进食/饮水')).toBeTruthy()
   })
 
+  it('本机摄像头权限失败后提供系统设置、重试和视频替代入口', async () => {
+    const user = userEvent.setup()
+    const getUserMedia = vi.fn().mockRejectedValue(new DOMException('blocked', 'NotAllowedError'))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    })
+    const openSettings = vi.fn().mockResolvedValue({ opened: true })
+    ;(window as unknown as { pawnews: { openCameraSettings: typeof openSettings } }).pawnews = {
+      openCameraSettings: openSettings,
+    }
+    mediaSources.mockResolvedValue({
+      items: [{ source: 'camera', label: '本机摄像头', availability: 'available', note: '' }],
+      active_source: 'camera',
+    })
+    renderEvents()
+
+    await user.click(await screen.findByRole('button', { name: '从本机摄像头抓取' }))
+    const hint = await screen.findByText('允许应用使用摄像头后，回到这里重新尝试')
+    const recovery = within(hint.parentElement!)
+    await user.click(screen.getByRole('button', { name: '打开摄像头权限' }))
+    expect(openSettings).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: '重新取帧' })).toBeTruthy()
+    const mediaInput = screen.getByLabelText('选择图片或视频', { selector: 'input[type="file"]' })
+    const openFilePicker = vi.spyOn(mediaInput, 'click')
+    try {
+      await user.click(recovery.getByRole('button', { name: '选择图片或视频' }))
+      expect(openFilePicker).toHaveBeenCalledOnce()
+    } finally {
+      openFilePicker.mockRestore()
+    }
+    expect(getUserMedia).toHaveBeenCalledOnce()
+  })
+
 })

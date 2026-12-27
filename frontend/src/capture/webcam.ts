@@ -66,7 +66,11 @@ export function createWebcamSource(
       } catch (error) {
         const name = (error as DOMException)?.name
         if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'AbortError') {
-          throw new CaptureError('permission_denied', '没有拿到摄像头权限', '在地址栏或系统设置里允许本页使用摄像头')
+          throw new CaptureError(
+            'permission_denied',
+            '没有拿到摄像头权限',
+            '允许应用使用摄像头后，回到这里重新尝试',
+          )
         }
         if (name === 'NotFoundError' || name === 'OverconstrainedError') {
           throw new CaptureError('no_device', '没有找到可用的摄像头', '检查设备是否插好，或改用视频文件演示')

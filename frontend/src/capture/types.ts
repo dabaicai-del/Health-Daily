@@ -108,6 +108,8 @@ declare global {
   interface Window {
     pawnews?: {
       capture?: NativeCaptureBridge
+      /** Open the operating system camera privacy settings from the desktop app. */
+      openCameraSettings?: () => Promise<{ opened: boolean }>
       /** 桌面壳的系统通知。浏览器里没有这个桥，调用方必须自己判空。 */
       notify?: (payload: { title: string; body: string }) =>
         Promise<{ shown: boolean; reason?: string }>

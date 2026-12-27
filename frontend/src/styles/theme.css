@@ -2747,6 +2747,69 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-right: 6px;
 }
 
+.live-cam-recovery {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.live-cam-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.live-cam-recovery-actions button,
+.live-cam-recovery-actions a {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.live-cam-recovery-actions button:disabled { opacity: 0.6; cursor: default; }
+
+.capture-recovery {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.capture-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.capture-recovery-actions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.capture-recovery-actions button:disabled { opacity: 0.6; cursor: default; }
+
 @media (max-width: 620px) {
   .live-cam-bar { height: auto; min-height: 38px; padding: 6px 10px; flex-wrap: wrap; gap: 4px 8px; }
   .live-cam-spec { display: none; }
